@@ -234,7 +234,7 @@ const BookPage = () => {
             <div className="flex flex-col gap-4 min-w-0">
               {picked ? (
                 <div className="p-5 lg:flex-1" style={cardStyle}>
-                  <div className="lg:sticky lg:top-6">
+                  <div className="lg:sticky lg:top-22">
                     {/* CR-047: one game per run of neighbouring hours, all paid together */}
                     <div
                       className="mb-5"

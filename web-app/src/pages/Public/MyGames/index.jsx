@@ -16,11 +16,13 @@ import { Button } from "@/components/ui/button";
 import { useMyGamesHooks } from "./hooks";
 import VenueShortcuts from "./components/VenueShortcuts";
 import PlaySpots from "./components/PlaySpots";
+import HostingSessions from "./components/HostingSessions";
 import PlayHistory from "./components/PlayHistory";
 import MyTournaments from "./components/MyTournaments";
 import PublicLayout from "../../../components/layout/PublicLayout";
 import ResultState from "../../../components/ResultState";
 import SectionLabel from "../../../components/SectionLabel";
+import CourtBand, { BandFact } from "../../../components/CourtBand";
 import Spinner from "../../../components/Spinner";
 import StatusDot from "../../../components/StatusDot";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
@@ -130,6 +132,9 @@ const MyGamesPage = () => {
     playSpots,
     playHistory,
     tournamentTeams,
+    hosting,
+    canHost,
+    nextUp,
     page,
     pages,
     totalPast,
@@ -188,20 +193,12 @@ const MyGamesPage = () => {
   return (
     <PublicLayout>
       <div className="space-y-6">
-        <div>
-          <h1
-            className="m-0 font-semibold leading-tight"
-            style={{ fontSize: 26, letterSpacing: "-0.5px", color: "var(--color-text-dark)" }}
-          >
-            My games
-          </h1>
-          {player && (
-            <p className="m-0" style={{ fontSize: 13.5, color: "var(--color-text-secondary)" }}>
-              {player.email}
-            </p>
-          )}
-        </div>
+        {/* PLAN-009 design pass: the court band, with what's next */}
+        <CourtBand title="Play" lead={player ? `Your games, spots and teams — ${player.email}` : "Your games, spots and teams."}>
+          {nextUp && <BandFact>{nextUp}</BandFact>}
+        </CourtBand>
 
+        <HostingSessions hosting={hosting} canHost={canHost} />
         <PlaySpots spots={playSpots} />
         <MyTournaments teams={tournamentTeams} />
         <VenueShortcuts recent={recent} following={following} />

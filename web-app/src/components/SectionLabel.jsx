@@ -1,28 +1,17 @@
 /**
- * Form section label — uppercase micro-label with an accent tick.
- * Groups fields inside a drawer; use instead of a <Divider>.
+ * PLAN-009: a section's title in the player app — sentence case, in the
+ * brand's display face, so a page reads as a few clear parts rather than a
+ * stack of micro-labels.
  */
-const SectionLabel = ({ children }) => (
-  <div className="flex items-center gap-2 mb-4">
-    <span
-      style={{
-        width: 3,
-        height: 14,
-        borderRadius: 2,
-        background: "var(--color-secondary-color)",
-      }}
-    />
-    <span
-      className="uppercase"
-      style={{
-        fontSize: 11,
-        fontWeight: 600,
-        letterSpacing: "0.08em",
-        color: "var(--color-text-muted)",
-      }}
+const SectionLabel = ({ children, action }) => (
+  <div className="flex items-baseline justify-between gap-3 mb-3">
+    <h2
+      className="m-0"
+      style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 600, letterSpacing: "-0.01em", color: "var(--color-text-dark)" }}
     >
       {children}
-    </span>
+    </h2>
+    {action}
   </div>
 );
 

@@ -140,3 +140,39 @@ export const pauseQueueSchema = z.object({ paused: z.boolean() });
 
 // POST /admin/open-play/signups/:playSignupId/rest
 export const restSpotSchema = z.object({ resting: z.boolean() });
+
+// ── PLAN-009: a player hosts Open Play on their booking ──────────────────────
+
+const hostedFields = {
+  title: z.string().trim().min(1, "Give the session a name").max(100),
+  description: optionalString(500),
+  minLevel: level(),
+  maxLevel: level(),
+  capacity: z.coerce
+    .number({ invalid_type_error: "Enter how many players can join" })
+    .int("Enter a whole number of players")
+    .min(4, "At least 4 players")
+    .max(64, "At most 64 players"),
+  // Paid to the host at the court — shown to players, never charged here
+  pricePerHead: z.coerce
+    .number({ invalid_type_error: "Enter the fee as a number" })
+    .min(0, "The fee can't be negative")
+    .max(10000, "The fee is too high")
+    .refine((v) => Math.round(v * 100) === v * 100, "Use at most 2 decimals")
+    .default(0),
+};
+
+// POST /player/play/hosted
+export const hostSessionSchema = z.object({
+  bookingKeys: z.array(z.string().regex(/^[0-9a-f]{16}$/, "Pick your booking")).min(1, "Pick your booking").max(8),
+  ...hostedFields,
+});
+
+// PUT /player/play/hosted/:playToken
+export const updateHostedSchema = z.object(hostedFields);
+
+// POST /player/play/hosted/:playToken/signups/:signupCode/remove
+export const hostSignupParamsSchema = z.object({
+  playToken: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, "This session link isn't valid"),
+  signupCode: z.string().regex(/^[A-Z0-9]{4,12}$/, "Spot not found"),
+});

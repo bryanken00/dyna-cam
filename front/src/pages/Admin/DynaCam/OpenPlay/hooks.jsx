@@ -151,7 +151,8 @@ export const useOpenPlayHooks = () => {
             ]
           : []),
         { key: "copy", label: "Copy player link", icon: <Copy className="w-4 h-4" />, onClick: () => handleCopyLink(record) },
-        ...(canWrite && open
+        // PLAN-009: a player hosts it on their booking — only they change it (staff can still cancel)
+        ...(canWrite && open && !record.hosted
           ? [{ key: "edit", label: "Edit", icon: <Pencil className="w-4 h-4" />, onClick: () => handleEdit(record) }]
           : []),
         ...(canRefund && open
@@ -196,6 +197,11 @@ export const useOpenPlayHooks = () => {
             <div className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
               {decodeHTML(r.venueName)} · {decodeHTML(r.courtNames || "")}
             </div>
+            {r.hosted && (
+              <div className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>
+                Hosted by {decodeHTML(r.hostName || "a player")} on their booking
+              </div>
+            )}
           </button>
         ),
       },
@@ -222,7 +228,14 @@ export const useOpenPlayHooks = () => {
         key: "fee",
         width: 100,
         render: (_, r) => (
-          <span style={{ fontSize: 13.5 }}>{r.pricePerHead > 0 ? formatPeso(r.pricePerHead) : "Free"}</span>
+          <span style={{ fontSize: 13.5 }}>
+            {r.pricePerHead > 0 ? formatPeso(r.pricePerHead) : "Free"}
+            {r.hosted && r.pricePerHead > 0 && (
+              <span className="block" style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                to the host
+              </span>
+            )}
+          </span>
         ),
       },
       {

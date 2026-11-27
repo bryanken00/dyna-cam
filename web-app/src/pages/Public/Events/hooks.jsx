@@ -1,10 +1,17 @@
 import { useMemo } from "react";
+import dayjs from "dayjs";
 
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatPeso } from "../../../utils/dynaCam";
 import { levelRange } from "../../../utils/openPlay";
-import { dateRange } from "../../../utils/tournaments";
 import { useGetTournaments } from "../../../services/requests/public/tournaments";
+
+/** "12" / "12–13" / "30–2" — the days of an event, under its month. */
+const dayRange = (start, end) => {
+  const a = dayjs(start);
+  const b = dayjs(end);
+  return a.isSame(b, "day") ? a.format("D") : `${a.format("D")}–${b.format("D")}`;
+};
 
 /**
  * `/events` (PLAN-009 phase E): tournaments at every venue — registration open
@@ -18,21 +25,30 @@ export const useEventsHooks = () => {
         key: t.key,
         to: `/events/${t.key}`,
         name: decodeHTML(t.name),
-        when: dateRange(t.startDate, t.endDate),
+        month: dayjs(t.startDate).format("MMM"),
+        days: dayRange(t.startDate, t.endDate),
+        weekday: dayjs(t.startDate).format("dddd"),
+        closes: dayjs(t.registrationClosesAt).format("MMM D"),
         venue: decodeHTML(t.venue.name),
         open: t.registrationOpen,
         live: t.status === "Live",
         divisions: t.divisions.map((d) => ({
           name: decodeHTML(d.name),
-          line: [
-            levelRange(d.minLevel, d.maxLevel),
-            d.teamSize === 2 ? "doubles" : "singles",
-            d.entryFee > 0 ? `${formatPeso(d.entryFee)} / team` : "free",
-            d.spotsLeft > 0 ? `${d.spotsLeft} left` : "full",
-          ].join(" · "),
+          level: levelRange(d.minLevel, d.maxLevel),
+          format: d.teamSize === 2 ? "Doubles" : "Singles",
+          fee: d.entryFee > 0 ? formatPeso(d.entryFee) : "Free",
+          spotsLeft: d.spotsLeft,
         })),
       })),
     [data],
   );
-  return { events, isLoading, isFetching, loadError: error, refetch };
+  return {
+    events,
+    openCount: events.filter((e) => e.open).length,
+    liveCount: events.filter((e) => e.live).length,
+    isLoading,
+    isFetching,
+    loadError: error,
+    refetch,
+  };
 };

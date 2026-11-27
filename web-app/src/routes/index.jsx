@@ -20,6 +20,7 @@ const PublicProfile = lazy(() => import("../pages/Public/Profile"));
 // PLAN-009 phase C: Open Play — the week's sessions, and one session's page
 const OpenPlay = lazy(() => import("../pages/Public/OpenPlay"));
 const OpenPlaySession = lazy(() => import("../pages/Public/OpenPlaySession"));
+const HostOpenPlay = lazy(() => import("../pages/Public/HostOpenPlay"));
 // PLAN-009 phase E: tournaments, one tournament, and the partner's invite
 const Events = lazy(() => import("../pages/Public/Events"));
 const Event = lazy(() => import("../pages/Public/Event"));
@@ -45,6 +46,7 @@ const RootRoutes = () => {
         <Route path="/me/games" element={page(<PublicMyGames />)} />
         <Route path="/me/profile" element={page(<PublicProfile />)} />
         <Route path="/open-play" element={page(<OpenPlay />)} />
+        <Route path="/open-play/host" element={page(<HostOpenPlay />)} />
         <Route path="/open-play/:playToken" element={page(<OpenPlaySession />)} />
         <Route path="/events" element={page(<Events />)} />
         <Route path="/events/:tournamentKey" element={page(<Event />)} />

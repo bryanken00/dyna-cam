@@ -218,3 +218,31 @@ export const getMyClubsApi = async () => (await playerAxios.get("/api/v1/player/
 // → { status: "Active"|"Pending" }
 export const joinClubApi = async (key) => (await playerAxios.post(`/api/v1/player/clubs/${key}/join`, {})).data;
 export const leaveClubApi = async (key) => (await playerAxios.post(`/api/v1/player/clubs/${key}/leave`, {})).data;
+
+// ── PLAN-009: hosting Open Play on my booking (the fee is paid to me at the court) ──
+
+// → { bookings: [{ key, venueName, courtName, startAt, endAt, minutes, group }], minHours }
+export const getHostableBookingsApi = async () => (await playerAxios.get("/api/v1/player/play/hostable-bookings")).data;
+// body: { bookingKeys, title, description?, minLevel?, maxLevel?, capacity, pricePerHead } → { playToken, url }
+export const hostSessionApi = async (body) => (await playerAxios.post("/api/v1/player/play/hosted", body)).data;
+// → { sessions: [{ key, title, startAt, endAt, state, venueName, capacity, taken, requests, fee }] }
+export const getMyHostedApi = async () => (await playerAxios.get("/api/v1/player/play/hosted")).data;
+// → { session: { key, title, description, minLevel, maxLevel, capacity, pricePerHead, state },
+//     players: [{ signupCode, name, level }], requests: [{ signupCode, name, level, askedAt }] }
+export const getHostedSessionApi = async (playToken) => (await playerAxios.get(`/api/v1/player/play/hosted/${playToken}`)).data;
+export const updateHostedApi = async ({ playToken, body }) => (await playerAxios.put(`/api/v1/player/play/hosted/${playToken}`, body)).data;
+export const cancelHostedApi = async (playToken) => (await playerAxios.post(`/api/v1/player/play/hosted/${playToken}/cancel`, {})).data;
+export const removeHostedPlayerApi = async ({ playToken, signupCode }) =>
+  (await playerAxios.post(`/api/v1/player/play/hosted/${playToken}/signups/${signupCode}/remove`, {})).data;
+// PLAN-009: joining a hosted session is a request — the host confirms or declines it
+export const confirmHostedRequestApi = async ({ playToken, signupCode }) =>
+  (await playerAxios.post(`/api/v1/player/play/hosted/${playToken}/signups/${signupCode}/confirm`, {})).data;
+export const declineHostedRequestApi = async ({ playToken, signupCode }) =>
+  (await playerAxios.post(`/api/v1/player/play/hosted/${playToken}/signups/${signupCode}/decline`, {})).data;
+
+// ── PLAN-009: in-app notifications ───────────────────────────────────────────
+// → { notifications: [{ id, kind, title, body, link, read, at }], unread }
+export const getNotificationsApi = async () => (await playerAxios.get("/api/v1/player/notifications")).data;
+// body: { ids? } — none = all
+export const readNotificationsApi = async (ids) =>
+  (await playerAxios.post("/api/v1/player/notifications/read", ids ? { ids } : {})).data;

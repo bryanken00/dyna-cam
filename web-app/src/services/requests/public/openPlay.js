@@ -1,7 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import dayjs from "dayjs";
 
 import { getOpenPlaySessionApi, getOpenPlaySessionsApi } from "../../api/public/openPlay";
 import {
+  cancelHostedApi,
+  getHostableBookingsApi,
+  getHostedSessionApi,
+  getMyHostedApi,
+  hostSessionApi,
+  confirmHostedRequestApi,
+  declineHostedRequestApi,
+  removeHostedPlayerApi,
+  updateHostedApi,
   cancelPlaySpotApi,
   getMyPlayQueueApi,
   getMyPlaySpotsApi,
@@ -15,10 +25,27 @@ import { usePlayerSignedIn } from "../../../store/playerStore";
 
 const retryUnless401 = (count, error) => error?.response?.status !== 401 && count < 2;
 
-export const useGetOpenPlaySessions = ({ from, days = 7, kind }) =>
+export const useGetOpenPlaySessions = ({ from, days = 7, kind, enabled = true }) =>
   useQuery({
     queryKey: ["openPlay", "list", from, days, kind || "all"],
     queryFn: () => getOpenPlaySessionsApi({ from, days, kind }),
+    enabled,
+    staleTime: 30 * 1000,
+    placeholderData: (previous) => previous,
+  });
+
+/**
+ * PLAN-009: Open Play four weeks at a time from `from` (the day strip and the
+ * list load the next four weeks as the player scrolls), up to `maxDays` ahead.
+ */
+export const OPEN_PLAY_PAGE_DAYS = 28;
+export const useGetOpenPlayPages = ({ from, kind, maxDays = 365 }) =>
+  useInfiniteQuery({
+    queryKey: ["openPlay", "pages", from, kind || "all"],
+    initialPageParam: from,
+    queryFn: ({ pageParam }) => getOpenPlaySessionsApi({ from: pageParam, days: OPEN_PLAY_PAGE_DAYS, kind }),
+    getNextPageParam: (last, all) =>
+      all.length * OPEN_PLAY_PAGE_DAYS >= maxDays ? undefined : dayjs(last.data.from).add(OPEN_PLAY_PAGE_DAYS, "day").format("YYYY-MM-DD"),
     staleTime: 30 * 1000,
   });
 
@@ -67,3 +94,57 @@ export const useGetMyPlayQueue = (signupCode, enabled) =>
     refetchInterval: 10 * 1000,
     retry: retryUnless401,
   });
+
+// ── PLAN-009: hosting Open Play — ["player", "hostable"] · ["player", "hosted"] · ["player", "hosted", token]
+
+export const useGetHostableBookings = () => {
+  const signedIn = usePlayerSignedIn();
+  return useQuery({
+    queryKey: ["player", "hostable"],
+    queryFn: getHostableBookingsApi,
+    enabled: signedIn,
+    staleTime: 30 * 1000,
+    retry: retryUnless401,
+  });
+};
+
+export const useGetMyHosted = () => {
+  const signedIn = usePlayerSignedIn();
+  return useQuery({
+    queryKey: ["player", "hosted"],
+    queryFn: getMyHostedApi,
+    enabled: signedIn,
+    staleTime: 15 * 1000,
+    refetchInterval: 60 * 1000, // new requests to join
+    retry: retryUnless401,
+  });
+};
+
+export const useGetHostedSession = (playToken, enabled = true) =>
+  useQuery({
+    queryKey: ["player", "hosted", playToken],
+    queryFn: () => getHostedSessionApi(playToken),
+    enabled: !!playToken && enabled,
+    staleTime: 10 * 1000,
+    refetchInterval: 30 * 1000, // requests come in while the host has it open
+    retry: (count, error) => ![401, 404].includes(error?.response?.status) && count < 2,
+  });
+
+const useHostMutation = (mutationFn) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["openPlay"] });
+      queryClient.invalidateQueries({ queryKey: ["player", "hosted"] });
+      queryClient.invalidateQueries({ queryKey: ["player", "hostable"] });
+    },
+  });
+};
+
+export const useHostSession = () => useHostMutation(hostSessionApi);
+export const useUpdateHosted = () => useHostMutation(updateHostedApi);
+export const useCancelHosted = () => useHostMutation(cancelHostedApi);
+export const useRemoveHostedPlayer = () => useHostMutation(removeHostedPlayerApi);
+export const useConfirmHostedRequest = () => useHostMutation(confirmHostedRequestApi);
+export const useDeclineHostedRequest = () => useHostMutation(declineHostedRequestApi);

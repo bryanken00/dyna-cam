@@ -4,6 +4,7 @@ import { selectRows } from "./dbRows.js";
 import { BOOKING_SLOT_MINUTES, quote } from "./bookingPrice.js";
 import { findConflict } from "./courtTimeline.js";
 import { MIN_CHECKOUT_SECONDS, onlineHoldUntil, REFUND_QUEUED } from "./bookingPayments.js";
+import { bookingHostsSession, cancelSessionsOfBooking } from "./hostedPlay.js";
 
 /**
  * PLAN-003: court bookings — the writes the desk (Admin) and, from Phase C,
@@ -578,6 +579,9 @@ export const cancelBooking = async (
     }
   }
 
+  // PLAN-009: Open Play the player hosts on this booking goes with it
+  const cancelledPlaySignupIds = await cancelSessionsOfBooking(conn, { bookingId: booking.bookingId, now });
+
   await conn.execute(
     `UPDATE bookings
      SET status = 'Cancelled', cancelledAt = ?, cancelledBy = ?, cancelReason = ?,
@@ -595,6 +599,7 @@ export const cancelBooking = async (
       venueId: booking.venueId,
       closeCheckoutId: booking.checkoutId || null,
       refundPaymentIds,
+      cancelledPlaySignupIds,
     },
   };
 };
@@ -621,6 +626,10 @@ export const moveBooking = async (
   }
   if (!court || court.venueId !== booking.venueId) {
     return fail(400, "Pick a court at this booking's venue");
+  }
+  // PLAN-009: Open Play hosted on it is tied to its time and court
+  if (await bookingHostsSession(conn, booking.bookingId)) {
+    return fail(409, "This booking hosts an Open Play session — cancel the session first to move it");
   }
   // Phase H: a player moves their own booking once, before the cut-off
   if (asPlayer) {

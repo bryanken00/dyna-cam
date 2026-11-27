@@ -6,6 +6,8 @@ import { bookingManageUrl } from "./clips.js";
 import { findConflict } from "./courtTimeline.js";
 import { sendBookingEmail, sendOrderConfirmedEmail } from "./bookingEmails.js";
 import { settlePlayInvoice } from "./playPayments.js";
+import { sendPlayEmail } from "./openPlayEmails.js";
+import { notifyPlaySpot } from "./playerNotifications.js";
 import { settleTeamInvoice } from "./tournamentPayments.js";
 
 /**
@@ -844,7 +846,7 @@ export const handleRefundEvent = async (db, refundId, { companyId = null } = {})
  */
 export const runPaymentFollowUps = async (
   db,
-  { closeCheckoutId = null, venueId = null, refundPaymentIds = [] } = {},
+  { closeCheckoutId = null, venueId = null, refundPaymentIds = [], cancelledPlaySignupIds = [] } = {},
   { accountId = null, reason = "CANCELLATION" } = {}
 ) => {
   if (closeCheckoutId) {
@@ -856,6 +858,11 @@ export const runPaymentFollowUps = async (
   const refunds = refundPaymentIds.length
     ? await sendRefunds(db, { paymentIds: refundPaymentIds, reason, accountId })
     : [];
+  // PLAN-009: a cancelled booking's hosted Open Play — tell its players
+  for (const id of cancelledPlaySignupIds) {
+    await sendPlayEmail(db, id, "Cancelled");
+    await notifyPlaySpot(db, id, "Cancelled");
+  }
   const sum = (list) => list.reduce((total, r) => total + (r.amount || 0), 0);
   return {
     refunded: sum(refunds.filter((r) => r.ok)),

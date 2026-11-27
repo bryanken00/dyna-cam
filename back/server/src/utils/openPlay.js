@@ -321,7 +321,7 @@ export const cancelPlaySession = async (conn, { session, reason = null, now }) =
   );
   const [spots] = await conn.execute(
     `SELECT ps.* FROM play_signups ps
-     WHERE ps.playSessionId = ? AND ps.status IN ('Pending', 'Confirmed', 'CheckedIn') FOR UPDATE`,
+     WHERE ps.playSessionId = ? AND ps.status IN ('Pending', 'Requested', 'Confirmed', 'CheckedIn') FOR UPDATE`,
     [session.playSessionId]
   );
   const followUps = [];

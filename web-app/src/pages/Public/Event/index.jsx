@@ -10,6 +10,7 @@ import PublicLayout from "../../../components/layout/PublicLayout";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 import ResultState from "../../../components/ResultState";
 import Spinner from "../../../components/Spinner";
+import CourtBand, { BandFact } from "../../../components/CourtBand";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatPeso } from "../../../utils/dynaCam";
 import { levelRange } from "../../../utils/openPlay";
@@ -126,14 +127,13 @@ const EventPage = () => {
   return (
     <PublicLayout wide>
       <div className="space-y-5 max-w-3xl">
-        <div className="pt-2">
-          <p className="m-0" style={{ fontSize: 12.5, fontWeight: 600, letterSpacing: "0.04em", color: "var(--color-text-muted)" }}>
-            TOURNAMENT{tournament.status === "Live" ? " · ON NOW" : tournament.status === "Finished" ? " · FINISHED" : tournament.status === "Cancelled" ? " · CANCELLED" : ""}
-          </p>
-          <h1 className="m-0 mt-1 font-semibold leading-tight" style={{ fontSize: 26, letterSpacing: "-0.5px", color: "var(--color-text-dark)" }}>
-            {tournament.name}
-          </h1>
-        </div>
+        {/* PLAN-009 design pass: the tournament on the court band */}
+        <CourtBand title={tournament.name} lead={`${tournament.venue}, ${tournament.when}`}>
+          {tournament.status === "Live" && <BandFact>On now</BandFact>}
+          {tournament.status === "Finished" && <BandFact>Finished</BandFact>}
+          {tournament.status === "Cancelled" && <BandFact>Cancelled</BandFact>}
+          {tournament.registrationOpen && <BandFact>Registration open until {tournament.closes}</BandFact>}
+        </CourtBand>
 
         <div className="p-4 space-y-2.5" style={card}>
           <div className="flex items-start gap-2.5" style={row}>
@@ -198,7 +198,7 @@ const EventPage = () => {
           <section key={d.key} className="space-y-3">
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div className="min-w-0">
-                <h2 className="m-0 font-semibold" style={{ fontSize: 18, color: "var(--color-text-dark)" }}>
+                <h2 className="m-0 font-semibold" style={{ fontFamily: "var(--font-display)", fontSize: 20, color: "var(--color-text-dark)" }}>
                   {decodeHTML(d.name)}
                 </h2>
                 <p className="m-0" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>

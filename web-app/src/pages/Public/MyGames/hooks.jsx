@@ -8,12 +8,25 @@ import {
   useGetPlayerMe,
   useGetRecentVenues,
 } from "../../../services/requests/public/player";
-import { useGetMyPlaySpots } from "../../../services/requests/public/openPlay";
+import { useGetHostableBookings, useGetMyHosted, useGetMyPlaySpots } from "../../../services/requests/public/openPlay";
 import { useGetMyTeams } from "../../../services/requests/public/tournaments";
 import { teamLine } from "../../../utils/tournaments";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatTimeRange } from "../../../utils/dynaCam";
 import { getImageUrl } from "../../../utils/upload";
+
+/** The soonest thing still to play — a booking or an Open Play spot — in a few words, or null. */
+const nextUp = (bookings, spots) => {
+  const items = [
+    ...bookings.map((b) => ({ at: b.startAt, what: `${decodeHTML(b.courtName)} at ${decodeHTML(b.venueName)}` })),
+    ...spots.map((s) => ({ at: s.startAt, what: s.title })),
+  ].sort((a, b) => (a.at < b.at ? -1 : 1));
+  const first = items[0];
+  if (!first) return null;
+  const when = dayjs(first.at);
+  const day = when.isSame(dayjs(), "day") ? "today" : when.isSame(dayjs().add(1, "day"), "day") ? "tomorrow" : when.format("ddd, MMM D");
+  return `Next: ${first.what}, ${day} at ${when.format("h:mm A")}`;
+};
 
 /** PLAN-009 phase B: a venue tile on the Play tab. */
 const toTile = (v) => ({
@@ -88,13 +101,38 @@ export const useMyGamesHooks = () => {
         key: s.signupCode,
         to: `/open-play/${s.session.key}`,
         title: decodeHTML(s.session.title),
-        when: `${dayjs(s.session.startAt).format("ddd, MMM D")} · ${formatTimeRange(s.session.startAt, s.session.endAt)}`,
+        startAt: s.session.startAt,
+        when: `${dayjs(s.session.startAt).format("ddd, MMM D")}, ${formatTimeRange(s.session.startAt, s.session.endAt)}`,
         where: decodeHTML(s.session.venueName),
         live: s.session.state === "Live",
         pending: s.status === "Pending",
+        // PLAN-009: asked to join a player-hosted session; the host hasn't answered
+        waiting: s.status === "Requested" ? decodeHTML(s.session.host || "the host") : "",
       })),
     [spotsData],
   );
+
+  // PLAN-009: Open Play I host on my bookings, and whether a booking could host one
+  const { data: hostedData } = useGetMyHosted();
+  const { data: hostableData } = useGetHostableBookings();
+  const hosting = useMemo(
+    () =>
+      (hostedData?.data?.sessions || [])
+        .filter((s) => s.state === "Scheduled" || s.state === "Live")
+        .map((s) => ({
+          key: s.key,
+          to: `/open-play/${s.key}`,
+          title: decodeHTML(s.title),
+          when: `${dayjs(s.startAt).format("ddd, MMM D")}, ${formatTimeRange(s.startAt, s.endAt)}`,
+          where: decodeHTML(s.venueName),
+          live: s.state === "Live",
+          taken: s.taken,
+          capacity: s.capacity,
+          requests: s.requests || 0,
+        })),
+    [hostedData],
+  );
+  const canHost = (hostableData?.data?.bookings || []).length > 0;
 
   const handleOlder = useCallback(() => setPage((p) => p + 1), []);
   const handleNewer = useCallback(() => setPage((p) => Math.max(1, p - 1)), []);
@@ -110,6 +148,13 @@ export const useMyGamesHooks = () => {
     playSpots,
     playHistory,
     tournamentTeams,
+    hosting,
+    canHost,
+    // PLAN-009 design pass: the court band's "Next" fact
+    nextUp: nextUp(
+      page === 1 ? log?.upcoming || [] : [],
+      playSpots.filter((s) => !s.waiting),
+    ),
     page,
     pages: pagination.pages,
     totalPast: pagination.total,

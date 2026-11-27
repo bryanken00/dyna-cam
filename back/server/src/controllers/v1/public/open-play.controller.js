@@ -23,7 +23,7 @@ const router = express.Router();
 const TIMEZONE = process.env.TIMEZONE || "Asia/Manila";
 
 const COLUMNS = `s.playSessionId, s.playToken, s.kind, s.title, s.description, s.coachName, s.startAt, s.endAt,
-  cb.publicToken AS clubToken, cb.name AS clubName,
+  cb.publicToken AS clubToken, cb.name AS clubName, hp.name AS hostName,
   s.minLevel, s.maxLevel, s.capacity, s.pricePerHead, s.status, s.venueId,
   v.name AS venueName, v.address, v.logoUrl, v.latitude, v.longitude,
   (SELECT COUNT(*) FROM play_signups ps WHERE ps.playSessionId = s.playSessionId AND ${LIVE_SIGNUP}) AS spotsTaken,
@@ -35,7 +35,8 @@ const COLUMNS = `s.playSessionId, s.playToken, s.kind, s.title, s.description, s
 const FROM = `FROM play_sessions s
   JOIN venues v ON v.venueId = s.venueId AND v.status = 'Active'
   JOIN companies co ON co.companyId = v.companyId AND co.status = 'Active'
-  LEFT JOIN clubs cb ON cb.clubId = s.clubId`;
+  LEFT JOIN clubs cb ON cb.clubId = s.clubId
+  LEFT JOIN players hp ON hp.playerId = s.hostPlayerId`;
 
 const sessionView = (row, now) => {
   const taken = Number(row.spotsTaken);
@@ -47,6 +48,9 @@ const sessionView = (row, now) => {
     // PLAN-009 phase F: a clinic's coach; members of a club only
     coachName: row.coachName || null,
     club: row.clubToken ? { key: row.clubToken, name: row.clubName } : null,
+    // PLAN-009: hosted by a player — the fee is paid to them at the court
+    host: row.hostName ? { firstName: firstName(row.hostName) } : null,
+    payToHost: Boolean(row.hostName),
     startAt: row.startAt,
     endAt: row.endAt,
     state: sessionState(row, now),
@@ -131,7 +135,9 @@ router.get(
        ORDER BY ps.dateCreated ASC, ps.id ASC`,
       [session.playSessionId]
     );
-    const payOnline = Number(session.pricePerHead) === 0 || (await venuePaysOnline(req.db, session.venueId));
+    // A player-hosted session's fee is paid to the host at the court: joining never needs a checkout
+    const payOnline =
+      Boolean(session.hostName) || Number(session.pricePerHead) === 0 || (await venuePaysOnline(req.db, session.venueId));
     return res.sendSuccess("Session", {
       session: {
         ...sessionView(session, now),

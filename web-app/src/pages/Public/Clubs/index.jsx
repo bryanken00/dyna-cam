@@ -8,13 +8,14 @@ import PublicLayout from "../../../components/layout/PublicLayout";
 import ResultState from "../../../components/ResultState";
 import SearchInput from "../../../components/SearchInput";
 import SectionLabel from "../../../components/SectionLabel";
-import Spinner from "../../../components/Spinner";
+import CourtBand, { BandFact } from "../../../components/CourtBand";
+import ListSkeleton from "../../../components/ListSkeleton";
 
 const card = { background: "var(--color-surface)", border: "1px solid var(--color-line)", borderRadius: "var(--radius-card)", textDecoration: "none" };
 
 const ClubRow = ({ c }) => (
   <li>
-    <Link to={c.to} className="p-4 flex items-center gap-3" style={card}>
+    <Link to={c.to} className="press p-4 flex items-center gap-3" style={card}>
       <span className="inline-flex items-center justify-center h-11 w-11 shrink-0" style={{ background: "var(--color-surface-sunken)", borderRadius: 12 }}>
         <UsersRound className="h-5 w-5" style={{ color: "var(--color-text-secondary)" }} />
       </span>
@@ -23,7 +24,7 @@ const ClubRow = ({ c }) => (
           {c.name}
         </span>
         <span className="block truncate" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-          {c.venue} · {c.members} member{c.members === 1 ? "" : "s"}
+          {c.venue}, {c.members} member{c.members === 1 ? "" : "s"}
           {c.status === "Pending" ? " · waiting for approval" : c.approval && !c.status ? " · approval to join" : ""}
         </span>
       </span>
@@ -38,14 +39,9 @@ const ClubsPage = () => {
   return (
     <PublicLayout>
       <div className="space-y-5">
-        <div className="pt-2">
-          <h1 className="m-0 font-semibold leading-tight" style={{ fontSize: 28, letterSpacing: "-0.5px", color: "var(--color-text-dark)" }}>
-            Clubs
-          </h1>
-          <p className="m-0 mt-1.5" style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
-            Play with the same crowd — members-only sessions and events.
-          </p>
-        </div>
+        <CourtBand title="Clubs" lead="Play with the same crowd — members-only sessions and the club's regulars.">
+          {mine.length > 0 && <BandFact>{mine.length === 1 ? "You're in 1 club" : `You're in ${mine.length} clubs`}</BandFact>}
+        </CourtBand>
         {mine.length > 0 && (
           <section>
             <SectionLabel>My clubs</SectionLabel>
@@ -60,7 +56,7 @@ const ClubsPage = () => {
           <SectionLabel>Find a club</SectionLabel>
           <SearchInput value={search} onChange={handleSearch} placeholder="Search by club or venue" width="100%" />
           {isLoading ? (
-            <Spinner className="py-12" />
+            <ListSkeleton rows={3} />
           ) : loadError ? (
             <div style={card}>
               <ResultState

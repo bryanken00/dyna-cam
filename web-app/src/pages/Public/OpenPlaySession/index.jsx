@@ -3,6 +3,7 @@ import {
   CalendarDays,
   CircleAlert,
   CreditCard,
+  Hourglass,
   LayoutGrid,
   Loader2,
   MapPin,
@@ -22,6 +23,9 @@ import PublicLayout from "../../../components/layout/PublicLayout";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 import ResultState from "../../../components/ResultState";
 import SectionLabel from "../../../components/SectionLabel";
+import CourtBand, { BandFact } from "../../../components/CourtBand";
+import PaddleRack from "../../../components/PaddleRack";
+import HostPanel from "./components/HostPanel";
 import MyQueue from "./components/MyQueue";
 import Spinner from "../../../components/Spinner";
 
@@ -34,7 +38,27 @@ const rowStyle = { fontSize: 14, color: "var(--color-text-secondary)" };
 const rowIcon = "h-4 w-4 shrink-0 mt-0.5";
 
 /** "You're in" / "Pay to keep your spot" — the player's spot, with its actions. */
-const MySpot = ({ mine, cancelBy, onPay, onCancel, isPaying, isCancelling }) => {
+const MySpot = ({ mine, cancelBy, payHostLine, hostName, onPay, onCancel, isPaying, isCancelling }) => {
+  // PLAN-009: asked to join a player-hosted session — waiting for the host
+  if (mine.status === "Requested") {
+    return (
+      <div className="p-4 space-y-3" style={{ ...cardStyle, borderColor: "var(--color-warning)" }}>
+        <div className="flex items-start gap-3">
+          <Hourglass className="size-5 shrink-0 mt-0.5" style={{ color: "var(--color-warning)" }} />
+          <div>
+            <div style={{ fontSize: 15.5, fontWeight: 600, color: "var(--color-text-dark)" }}>Waiting for {hostName} to confirm</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+              You asked to join. You&apos;ll get an email and a notification when {hostName} answers.
+            </div>
+          </div>
+        </div>
+        <Button size="lg" variant="outline" className="h-12" onClick={onCancel} disabled={isCancelling}>
+          {isCancelling ? <Loader2 className="animate-spin" /> : null}
+          Withdraw request
+        </Button>
+      </div>
+    );
+  }
   const pending = mine.status === "Pending";
   return (
     <div className="p-4 space-y-3" style={{ ...cardStyle, borderColor: pending ? "var(--color-warning)" : "var(--color-success)" }}>
@@ -49,7 +73,9 @@ const MySpot = ({ mine, cancelBy, onPay, onCancel, isPaying, isCancelling }) => 
               ? cancelBy
                 ? `Paid. Can't make it? Cancel by ${cancelBy} for a refund.`
                 : "Paid."
-              : "Free. Can't make it? Give your spot up so someone else can play."}
+              : payHostLine
+                ? `${payHostLine} Can't make it? Give your spot up so someone else can play.`
+                : "Free. Can't make it? Give your spot up so someone else can play."}
         </div>
       </div>
       <div className="flex gap-2 flex-wrap">
@@ -94,12 +120,31 @@ const OpenPlaySessionPage = () => {
     handlePay,
     handleCancel,
     handleShare,
+    isHost,
+    hostPlayers,
+    hostRequests,
+    handleAnswer,
+    answeringCode,
+    editing,
+    editError,
+    handleEditStart,
+    handleEditCancel,
+    handleEditField,
+    handleEditSave,
+    isSavingEdit,
+    handleRemovePlayer,
+    removingCode,
+    handleCancelHosted,
+    isCancellingHosted,
     isJoining,
     isPaying,
     isCancelling,
   } = useOpenPlaySessionHooks();
 
   if (profileRedirect) return <Navigate to={profileRedirect} replace />;
+  // PLAN-009: hosted by a player — they collect the fee at the court
+  const hostName = session?.host || "the host";
+  const payHostLine = session?.payToHost && session.paid ? `Pay ${session.fee} to ${hostName} at the court.` : "";
   if (isLoading) {
     return (
       <PublicLayout>
@@ -132,14 +177,14 @@ const OpenPlaySessionPage = () => {
   return (
     <PublicLayout>
       <div className="space-y-4">
-        <div className="pt-2">
-          <p className="m-0" style={{ fontSize: 12.5, fontWeight: 600, letterSpacing: "0.04em", color: "var(--color-text-muted)" }}>
-            {session.clinic ? "CLINIC" : "OPEN PLAY"}{session.state === "Live" ? " · ON NOW" : session.state !== "Scheduled" ? ` · ${session.state.toUpperCase()}` : ""}
-          </p>
-          <h1 className="m-0 mt-1 font-semibold leading-tight" style={{ fontSize: 26, letterSpacing: "-0.5px", color: "var(--color-text-dark)" }}>
-            {session.title}
-          </h1>
-        </div>
+        {/* PLAN-009 design pass: the session on the court band */}
+        <CourtBand title={session.title} lead={`${session.clinic ? "Clinic" : "Open Play"} at ${session.venue}${session.host ? `, hosted by ${session.host}` : ""}`}>
+          {session.state === "Live" && <BandFact>On now</BandFact>}
+          {session.state === "Cancelled" && <BandFact>Cancelled</BandFact>}
+          {session.state === "Ended" && <BandFact>Over</BandFact>}
+          <BandFact>{session.paid ? `${session.fee} per player` : "Free"}</BandFact>
+          {session.state !== "Cancelled" && session.state !== "Ended" && <BandFact>{session.spots}</BandFact>}
+        </CourtBand>
 
         <div className="p-4 space-y-2.5" style={cardStyle}>
           <div className="flex items-start gap-2.5" style={rowStyle}>
@@ -190,13 +235,18 @@ const OpenPlaySessionPage = () => {
           )}
           <div className="flex items-start gap-2.5" style={rowStyle}>
             <Users className={rowIcon} />
-            <span>
-              {session.spotsLine} · <strong style={{ color: session.full ? "var(--color-error)" : "inherit" }}>{session.spots}</strong>
+            <span className="flex items-center gap-3 flex-wrap">
+              <PaddleRack taken={session.taken} capacity={session.capacity} />
+              <span>
+                {session.spotsLine}, <strong style={{ color: session.full ? "var(--color-error)" : "inherit" }}>{session.spots.toLowerCase()}</strong>
+              </span>
             </span>
           </div>
           <div className="flex items-start gap-2.5" style={rowStyle}>
             <CreditCard className={rowIcon} />
-            <span>{session.paid ? `${session.fee} per player, paid online` : "Free"}</span>
+            <span>
+              {!session.paid ? "Free" : session.payToHost ? `${session.fee} per player, paid to ${hostName} at the court` : `${session.fee} per player, paid online`}
+            </span>
           </div>
           {session.description && (
             <p className="m-0 pt-1" style={{ fontSize: 13.5, color: "var(--color-text-secondary)" }}>
@@ -222,12 +272,36 @@ const OpenPlaySessionPage = () => {
         {/* PLAN-009 phase D: my place in line while it runs */}
         <MyQueue queue={queue} />
 
-        {mine ? (
-          <MySpot mine={mine} cancelBy={cancelBy} onPay={handlePay} onCancel={handleCancel} isPaying={isPaying} isCancelling={isCancelling} />
+        {isHost ? (
+          <HostPanel
+            open={open}
+            fee={session.paid ? session.fee : ""}
+            players={hostPlayers}
+            requests={hostRequests}
+            onAnswer={handleAnswer}
+            answeringCode={answeringCode}
+            editing={editing}
+            editError={editError}
+            onEditStart={handleEditStart}
+            onEditCancel={handleEditCancel}
+            onEditField={handleEditField}
+            onEditSave={handleEditSave}
+            isSavingEdit={isSavingEdit}
+            onRemove={handleRemovePlayer}
+            removingCode={removingCode}
+            onCancelSession={handleCancelHosted}
+            isCancellingSession={isCancellingHosted}
+          />
+        ) : mine ? (
+          <MySpot mine={mine} cancelBy={cancelBy} payHostLine={payHostLine} hostName={hostName} onPay={handlePay} onCancel={handleCancel} isPaying={isPaying} isCancelling={isCancelling} />
         ) : !open ? (
           <div className="p-4" style={cardStyle}>
             <p className="m-0" style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
-              {session.state === "Cancelled" ? "The venue cancelled this session." : "This session is over."}
+              {session.state === "Cancelled"
+                ? session.host
+                  ? "This session was cancelled."
+                  : "The venue cancelled this session."
+                : "This session is over."}
             </p>
           </div>
         ) : !signedIn ? (
@@ -255,7 +329,13 @@ const OpenPlaySessionPage = () => {
               disabled={isJoining || session.full || (session.paid && !session.payOnline)}
             >
               {isJoining ? <Loader2 className="animate-spin" /> : <Users className="size-5" />}
-              {session.full ? "This session is full" : session.paid ? `Join · ${session.fee}` : "Join — it's free"}
+              {session.full
+                ? "This session is full"
+                : session.payToHost
+                  ? `Ask ${hostName} to join${session.paid ? ` · ${session.fee} at the court` : ""}`
+                  : !session.paid
+                    ? "Join — it's free"
+                    : `Join · ${session.fee}`}
             </Button>
           </div>
         )}
@@ -268,7 +348,7 @@ const OpenPlaySessionPage = () => {
         )}
 
         <section>
-          <SectionLabel>Who's going · {session.players.length}</SectionLabel>
+          <SectionLabel>Who's going ({session.players.length})</SectionLabel>
           {session.players.length === 0 ? (
             <p className="m-0" style={{ fontSize: 13.5, color: "var(--color-text-muted)" }}>
               Nobody yet — be the first.
@@ -278,11 +358,19 @@ const OpenPlaySessionPage = () => {
               {session.players.map((p, i) => (
                 <li
                   key={`${p.firstName}-${i}`}
-                  className="px-3 py-1.5"
-                  style={{ fontSize: 13, border: "1px solid var(--color-line)", borderRadius: 999, color: "var(--color-text-dark)" }}
+                  className="inline-flex items-center gap-2 pl-1 pr-3 py-1"
+                  style={{ fontSize: 13, border: "1px solid var(--color-line)", borderRadius: 999, color: "var(--color-text-dark)", background: "var(--color-surface)" }}
                 >
-                  {p.firstName}
-                  {p.level && <span style={{ color: "var(--color-text-muted)" }}> · {p.level}</span>}
+                  <span
+                    className="inline-flex items-center justify-center size-7 rounded-full"
+                    style={{ background: "var(--color-brand-blue-soft)", color: "var(--color-brand-blue)", fontWeight: 700, fontSize: 12 }}
+                  >
+                    {p.firstName.charAt(0).toUpperCase()}
+                  </span>
+                  <span>
+                    {p.firstName}
+                    {p.level && <span className="block" style={{ fontSize: 11.5, color: "var(--color-text-muted)", lineHeight: 1.2 }}>{p.level}</span>}
+                  </span>
                 </li>
               ))}
             </ul>

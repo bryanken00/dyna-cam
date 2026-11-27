@@ -2,21 +2,14 @@ import { Link, Navigate } from "react-router";
 import {
   CalendarCheck,
   ChevronRight,
-  Clock,
   CreditCard,
-  Heart,
-  LayoutGrid,
   Loader2,
   LocateFixed,
   LogIn,
-  MapPin,
-  Navigation,
   Play,
   RotateCcw,
-  Sparkles,
   Store,
   Ticket,
-  Users,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -26,7 +19,9 @@ import PublicLayout from "../../../components/layout/PublicLayout";
 import DiscoverTabs from "../../../components/layout/DiscoverTabs";
 import ResultState from "../../../components/ResultState";
 import SearchInput from "../../../components/SearchInput";
-import Spinner from "../../../components/Spinner";
+import CourtBand, { BandFact } from "../../../components/CourtBand";
+import ListSkeleton from "../../../components/ListSkeleton";
+import VenueCard from "./components/VenueCard";
 import PickChip from "../../../components/PickChip";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 
@@ -37,7 +32,6 @@ const cardStyle = {
 };
 
 const metaStyle = { fontSize: 13, color: "var(--color-text-secondary)" };
-const metaIcon = "h-3.5 w-3.5 shrink-0";
 
 /** "Already booked?" — CR-045: a player's bookings are in My games (no Find my booking). */
 const FindBookingCard = () => (
@@ -108,6 +102,7 @@ const VenuesPage = () => {
     signInAvailable,
     venues,
     total,
+    openToday,
     search,
     handleSearch,
     handleClearSearch,
@@ -135,24 +130,23 @@ const VenuesPage = () => {
       <div className="space-y-4">
         {/* PLAN-009 phase C: Courts | Open Play */}
         <DiscoverTabs />
-        <div className="pt-2 pb-1">
-          <h1
-            className="m-0 font-semibold leading-tight"
-            style={{ fontSize: 28, letterSpacing: "-0.5px", color: "var(--color-text-dark)" }}
-          >
-            Book a court
-          </h1>
-          <p className="m-0 mt-1.5" style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
-            {signedIn
+        {/* PLAN-009 design pass: the court band */}
+        <CourtBand
+          title="Book a court"
+          lead={
+            signedIn
               ? "Pick a venue, then a day, a court and a time."
-              : "Sign in with Google, then pick a venue, a day, a court and a time."}
-          </p>
-        </div>
+              : "Sign in with Google, then pick a venue, a day, a court and a time."
+          }
+        >
+          {total > 0 && <BandFact>{total === 1 ? "1 venue" : `${total} venues`}</BandFact>}
+          {openToday > 0 && <BandFact>{openToday} open today</BandFact>}
+        </CourtBand>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start">
           <div className="space-y-4 min-w-0">
             {isLoading ? (
-              <Spinner className="py-16" tip="Loading venues…" />
+              <ListSkeleton rows={4} />
             ) : loadError ? (
               <div style={cardStyle}>
                 <ResultState
@@ -262,112 +256,9 @@ const VenuesPage = () => {
                     />
                   </div>
                 ) : (
-                  <ul className="p-0 list-none space-y-3">
+                  <ul className="p-0 list-none grid gap-3 2xl:grid-cols-2">
                     {venues.map((v) => (
-                      <li key={v.key} className="min-w-0 relative">
-                        <Link
-                          to={v.to}
-                          className="h-full p-4 flex items-center gap-3.5"
-                          style={{ ...cardStyle, textDecoration: "none" }}
-                        >
-                          <span
-                            className="inline-flex items-center justify-center h-14 w-14 shrink-0 overflow-hidden"
-                            style={{
-                              background: "var(--color-surface-sunken)",
-                              border: "1px solid var(--color-line)",
-                              borderRadius: 14,
-                            }}
-                          >
-                            {v.logo ? (
-                              <img src={v.logo} alt="" className="h-full w-full object-contain p-1.5" />
-                            ) : (
-                              <span style={{ fontSize: 20, fontWeight: 600, color: "var(--color-text-secondary)" }}>
-                                {v.name.charAt(0).toUpperCase()}
-                              </span>
-                            )}
-                          </span>
-                          <span className="min-w-0 flex-1 space-y-1">
-                            <span
-                              className={`block truncate ${v.directionsUrl ? "pr-34" : "pr-10"}`}
-                              style={{ fontSize: 15.5, fontWeight: 600, color: "var(--color-text-dark)" }}
-                            >
-                              {v.name}
-                            </span>
-                            {v.address && (
-                              <span className="flex items-start gap-1.5" style={metaStyle}>
-                                <MapPin className={`${metaIcon} mt-0.5`} />
-                                <span className="line-clamp-2">{v.address}</span>
-                              </span>
-                            )}
-                            <span className="flex items-center gap-x-3 gap-y-1 flex-wrap" style={metaStyle}>
-                              {v.distance && (
-                                <span className="inline-flex items-center gap-1.5" style={{ fontWeight: 600 }}>
-                                  <LocateFixed className={metaIcon} />
-                                  {v.distance}
-                                </span>
-                              )}
-                              <span className="inline-flex items-center gap-1.5">
-                                <LayoutGrid className={metaIcon} />
-                                {v.courts}
-                              </span>
-                              <span
-                                className="inline-flex items-center gap-1.5"
-                                style={v.openToday ? undefined : { color: "var(--color-text-muted)" }}
-                              >
-                                <Clock className={metaIcon} />
-                                {v.today}
-                              </span>
-                              {v.followers > 0 && (
-                                <span className="inline-flex items-center gap-1.5">
-                                  <Users className={metaIcon} />
-                                  {v.followers === 1 ? "1 follower" : `${v.followers} followers`}
-                                </span>
-                              )}
-                            </span>
-                            {(v.courtFacts || v.amenityText) && (
-                              <span className="flex items-start gap-1.5" style={{ ...metaStyle, color: "var(--color-text-muted)" }}>
-                                <Sparkles className={`${metaIcon} mt-0.5`} />
-                                <span className="line-clamp-2">
-                                  {[v.courtFacts, v.amenityText].filter(Boolean).join(" · ")}
-                                </span>
-                              </span>
-                            )}
-                          </span>
-                          <span
-                            className="hidden sm:inline-flex items-center gap-1 shrink-0"
-                            style={{ fontSize: 13.5, fontWeight: 600, color: "var(--color-link)" }}
-                          >
-                            Book
-                          </span>
-                          <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--color-text-muted)" }} />
-                        </Link>
-                        {/* PLAN-009 phase B: follow the venue (its own button, not inside the card's link) */}
-                        <button
-                          type="button"
-                          onClick={() => handleFollow(v)}
-                          disabled={followPending}
-                          aria-pressed={v.following}
-                          aria-label={v.following ? `Unfollow ${v.name}` : `Follow ${v.name}`}
-                          className="absolute top-2.5 right-3 inline-flex items-center justify-center h-8 w-8 rounded-md transition-colors hover:bg-(--color-surface-sunken) disabled:opacity-60"
-                          style={{ color: v.following ? "var(--color-error)" : "var(--color-text-muted)" }}
-                        >
-                          <Heart className="h-4.5 w-4.5" fill={v.following ? "currentColor" : "none"} />
-                        </button>
-                        {/* CR-050: its own link (not inside the card's link) */}
-                        {v.directionsUrl && (
-                          <a
-                            href={v.directionsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="absolute top-3 right-12 inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors hover:bg-(--color-surface-sunken)"
-                            style={{ fontSize: 12, fontWeight: 600, color: "var(--color-link)", textDecoration: "none" }}
-                            aria-label={`Directions to ${v.name} (Google Maps)`}
-                          >
-                            <Navigation className="h-3.5 w-3.5" />
-                            Directions
-                          </a>
-                        )}
-                      </li>
+                      <VenueCard key={v.key} v={v} signedIn={signedIn} onFollow={handleFollow} followPending={followPending} />
                     ))}
                   </ul>
                 )}
@@ -376,7 +267,7 @@ const VenuesPage = () => {
           </div>
 
           {/* Beside the list on wide screens; under it on phones */}
-          <div className="space-y-4 min-w-0 lg:sticky lg:top-6">
+          <div className="space-y-4 min-w-0 lg:sticky lg:top-22">
             <FindBookingCard />
             <div className="hidden lg:block">
               <HowItWorksCard />

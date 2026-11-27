@@ -71,6 +71,9 @@ router.use("/v1/player/tournaments", playerTournamentsRoute);
 // PLAN-009 phase F: a signed-in player's clubs
 import playerClubsRoute from "../controllers/v1/player/clubs.controller.js";
 router.use("/v1/player/clubs", playerClubsRoute);
+// PLAN-009: a signed-in player's in-app notifications
+import playerNotificationsRoute from "../controllers/v1/player/notifications.controller.js";
+router.use("/v1/player/notifications", playerNotificationsRoute);
 router.use("/v1/player", playerRoute);
 
 // PLAN-002 pairing — a 6-digit key is the credential, once (no login)

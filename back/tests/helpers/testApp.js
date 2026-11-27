@@ -144,6 +144,8 @@ export const loadTestEnv = (overrides = {}) => {
     RATE_LIMIT_PLAYER_SESSION_POINTS: "1000",
     RATE_LIMIT_PLAYER_SIGN_IN_POINTS: "1000",
     UPLOAD_URL_SECRET: crypto.randomBytes(32).toString("hex"),
+    // PLAN-009: player links go to APP_URL unless a test sets the player app (a dev .env may)
+    PLAYER_APP_URL: "",
     SENDGRID_API_KEY: "", // never send real email (a test that wants SendGrid fakes it)
     // Never reach Xendit (a test that wants online payment points XENDIT_API_URL at a fake)
     XENDIT_SECRET_KEY: "",

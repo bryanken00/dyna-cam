@@ -1,18 +1,12 @@
 import { useState } from "react";
-import dayjs from "dayjs";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import MonthCalendar, { ArrowButton } from "./MonthCalendar";
+import { mondayOf } from "../utils/calendar";
 import PickChip from "./PickChip";
 
 const DATE = "YYYY-MM-DD";
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-
-/** The Monday of `date`'s week (weeks run Monday to Sunday). */
-const mondayOf = (date) => {
-  const d = dayjs(date);
-  return d.subtract((d.day() + 6) % 7, "day");
-};
 
 /** "November 2026", or "Nov – Dec 2026" when a week spans two months. */
 const weekLabel = (start) => {
@@ -20,81 +14,6 @@ const weekLabel = (start) => {
   if (start.month() === end.month()) return start.format("MMMM YYYY");
   if (start.year() === end.year()) return `${start.format("MMM")} – ${end.format("MMM YYYY")}`;
   return `${start.format("MMM YYYY")} – ${end.format("MMM YYYY")}`;
-};
-
-const ArrowButton = ({ label, disabled, onClick, children }) => (
-  <Button
-    type="button"
-    variant="outline"
-    size="icon"
-    aria-label={label}
-    disabled={disabled}
-    onClick={onClick}
-    className="size-9 shrink-0"
-  >
-    {children}
-  </Button>
-);
-
-/** The month view in the Calendar popover: past and closed days can't be picked. */
-const MonthCalendar = ({ date, today, isOpenDay, onPick }) => {
-  const [month, setMonth] = useState(() => dayjs(date || today).startOf("month"));
-  const first = mondayOf(month);
-  const days = Array.from({ length: 42 }, (_, i) => first.add(i, "day"));
-  const weeks = days[35].month() === month.month() ? 6 : 5;
-  const atFirstMonth = !month.isAfter(dayjs(today).startOf("month"));
-
-  return (
-    <div className="w-70">
-      <div className="flex items-center justify-between mb-2">
-        <ArrowButton label="Previous month" disabled={atFirstMonth} onClick={() => setMonth(month.subtract(1, "month"))}>
-          <ChevronLeft />
-        </ArrowButton>
-        <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-dark)" }}>
-          {month.format("MMMM YYYY")}
-        </span>
-        <ArrowButton label="Next month" onClick={() => setMonth(month.add(1, "month"))}>
-          <ChevronRight />
-        </ArrowButton>
-      </div>
-      <div className="grid grid-cols-7 gap-1 text-center">
-        {WEEKDAYS.map((w) => (
-          <span key={w} style={{ fontSize: 11, color: "var(--color-text-muted)" }} className="py-1">
-            {w}
-          </span>
-        ))}
-        {days.slice(0, weeks * 7).map((d) => {
-          const value = d.format(DATE);
-          const inMonth = d.month() === month.month();
-          const disabled = value < today || !isOpenDay(d);
-          const selected = value === date;
-          return (
-            <button
-              key={value}
-              type="button"
-              disabled={disabled}
-              aria-pressed={selected}
-              aria-label={`${d.format("dddd, MMMM D")}${disabled && value >= today ? " (closed)" : ""}`}
-              onClick={() => onPick(value)}
-              className="h-9 rounded-lg transition-colors disabled:cursor-not-allowed hover:bg-(--color-surface-sunken)"
-              style={{
-                fontSize: 13.5,
-                fontWeight: selected || value === today ? 600 : 400,
-                border: `1px solid ${selected ? "var(--color-text-dark)" : "transparent"}`,
-                background: selected ? "var(--color-surface-sunken)" : "transparent",
-                color: disabled ? "var(--color-text-muted)" : "var(--color-text-dark)",
-                opacity: disabled ? 0.45 : inMonth ? 1 : 0.6,
-                textDecoration: value === today ? "underline" : "none",
-                textUnderlineOffset: 3,
-              }}
-            >
-              {d.format("D")}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
 };
 
 /**
@@ -134,7 +53,7 @@ const BookingDatePicker = ({ date, today, openDays, onPick }) => {
             <MonthCalendar
               date={date}
               today={today}
-              isOpenDay={isOpenDay}
+              isDisabled={(d) => !isOpenDay(d)}
               onPick={(value) => {
                 onPick(value);
                 setCalendarOpen(false);

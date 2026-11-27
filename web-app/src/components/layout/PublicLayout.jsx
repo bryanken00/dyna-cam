@@ -2,6 +2,7 @@ import { Link, useLocation } from "react-router";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 import ThemeToggle from "../ThemeToggle";
+import NotificationBell from "../player/NotificationBell";
 import PlayerAccountMenu from "../player/PlayerAccountMenu";
 import DGMark from "../brand/DGMark";
 import Wordmark from "../brand/Wordmark";
@@ -20,12 +21,12 @@ import { useLayoutStore } from "../../store/layoutStore";
  *   Phones: a slim top bar (brand, account, theme), the page in one column, and
  *   the bottom tab bar.
  *
- * `wide` gives pages with a two-column desktop layout more room (CR-032); the
- * others keep a readable column. `footer` is the small print under the page.
+ * `wide` pages fill the space beside the sidebar, as in Admin (PLAN-009), and
+ * line up with the top bar; the others keep a readable column. `footer` is the small print under the page.
  * `signIn` also offers "Sign in" in the phone top bar to a signed-out visitor.
  */
 const PublicLayout = ({ children, footer, wide = false, signIn = false }) => {
-  const width = wide ? "max-w-6xl" : "max-w-2xl";
+  const width = wide ? "max-w-none" : "max-w-2xl";
   const { pathname } = useLocation();
   const collapsed = useLayoutStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useLayoutStore((s) => s.toggleSidebar);
@@ -66,6 +67,10 @@ const PublicLayout = ({ children, footer, wide = false, signIn = false }) => {
               {title}
             </span>
           </div>
+          {/* PLAN-009: the player's notifications */}
+          <div className="ml-auto">
+            <NotificationBell />
+          </div>
         </header>
 
         {/* Phones only: the brand, account and theme */}
@@ -76,17 +81,18 @@ const PublicLayout = ({ children, footer, wide = false, signIn = false }) => {
               <Wordmark size={15.5} />
             </Link>
             <div className="flex items-center gap-2">
+              <NotificationBell />
               <PlayerAccountMenu showSignIn={signIn} />
               <ThemeToggle />
             </div>
           </div>
         </header>
 
-        <main className={`flex-1 w-full mx-auto ${width} px-4 py-6 md:px-8 md:py-8`}>{children}</main>
+        <main className={`flex-1 w-full mx-auto ${width} px-4 py-6 md:px-6`}>{children}</main>
 
         {footer && (
           <footer
-            className={`w-full mx-auto ${width} px-4 md:px-8 pb-6 text-center`}
+            className={`w-full mx-auto ${width} px-4 md:px-6 pb-6 text-center`}
             style={{
               fontSize: 12.5,
               color: "var(--color-text-muted)",

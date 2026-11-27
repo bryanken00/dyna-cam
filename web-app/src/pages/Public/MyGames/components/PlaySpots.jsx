@@ -19,7 +19,7 @@ const PlaySpots = ({ spots }) =>
               className="p-4 flex items-center gap-3"
               style={{
                 background: "var(--color-surface)",
-                border: `1px solid ${s.pending ? "var(--color-warning)" : "var(--color-line)"}`,
+                border: `1px solid ${s.pending || s.waiting ? "var(--color-warning)" : "var(--color-line)"}`,
                 borderRadius: "var(--radius-card)",
                 textDecoration: "none",
               }}
@@ -38,8 +38,11 @@ const PlaySpots = ({ spots }) =>
                   {s.live ? "On now · " : ""}
                   {s.when}
                 </span>
-                <span className="block truncate" style={{ fontSize: 12.5, color: s.pending ? "var(--color-warning)" : "var(--color-text-muted)" }}>
-                  {s.pending ? "Not paid yet — open to pay" : s.where}
+                <span
+                  className="block truncate"
+                  style={{ fontSize: 12.5, color: s.pending || s.waiting ? "var(--color-warning)" : "var(--color-text-muted)" }}
+                >
+                  {s.pending ? "Not paid yet — open to pay" : s.waiting ? `Waiting for ${s.waiting} to confirm` : s.where}
                 </span>
               </span>
               <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--color-text-muted)" }} />

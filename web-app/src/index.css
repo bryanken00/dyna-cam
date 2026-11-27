@@ -594,3 +594,54 @@ summary:focus-visible {
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--color-text-muted) 70%, transparent);
 }
+
+/* ── PLAN-009: the player app ─────────────────────────────────────────────── */
+
+/* The court band's lime ball rolls in once, the first time a band shows. */
+@keyframes court-ball-in {
+  from {
+    transform: translate(-90px, 30px);
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.court-ball {
+  transform-box: fill-box;
+  animation: court-ball-in 1100ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+/* A card or tile answers a tap: it presses in, and shows focus for the keyboard. */
+.press {
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease;
+}
+.press:active {
+  transform: scale(0.985);
+}
+.press:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+/* Follow: the heart pops when it changes. */
+@keyframes heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.heart-pop {
+  animation: heart-pop 320ms ease-out;
+}

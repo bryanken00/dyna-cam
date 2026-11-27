@@ -165,4 +165,45 @@
 - [x] A top bar from tablets up: fold the sidebar to an icon rail (remembered) and the page's place ("Discover / Courts")
 - [x] Lint and build pass; changelog entry updated
 
+## Design pass: court band, paddle rack, quieter details
+
+- [x] Court band header on Courts, Open Play, Tournaments, Coaching, Clubs and Play
+- [x] Venue, Open Play (paddle rack, day tiles, grouped by day), tournament and club cards redrawn; Play's next-up fact on its band; session and tournament pages on the band
+- [x] Skeletons while lists load; press / follow feedback; reduced motion respected
+- [x] Lint and build pass
+
+## Players host Open Play
+
+- [x] Migration 054: `play_sessions.hostPlayerId`, `play_session_bookings` (a booking hosts once)
+- [x] `/player/play/hostable-bookings` (own, Confirmed, paid/free, ≥ 3 h, not over, not hosting) and `POST /player/play/hosted`
+- [x] Host: list / edit / cancel their sessions, remove a player; joining a hosted session is instant (fee paid to the host)
+- [x] Cancelling a hosting booking cancels its session; moving it is refused; Admin can't edit a hosted session
+- [x] Public / Admin views show the host (first name) and "pay the host"
+- [x] Tests: ≥ 3 h rule, someone else's booking, unpaid booking, double hosting, join without checkout, booking cancel cascades, move refused
+- [x] `web-app/`: Host a session page, host panel on the session page, "Host" on the Play tab and Open Play band
+- [x] `front/`: Hosted by … in Open Play, no Edit for hosted sessions
+- [x] Lint, tests and builds pass; changelog entry
+
+## Open Play days: endless strip and calendar
+
+- [x] Day strip loads four more weeks as it scrolls (to a year), ‹ › arrows, the month's name sticks at the left edge
+- [x] Calendar popover: a month with session dots; picking a far day loads up to it and scrolls there
+- [x] No day picked: every loaded session, then Show later dates; All days clears a pick
+- [x] Booking date picker uses the shared `MonthCalendar`
+- [x] `web-app` lint and build pass
+- [ ] Tried in the browser
+
 - [ ] `plan.md` status set to `Done`
+
+## Hosted Open Play: the host confirms each player
+
+- [x] Migration 055: `play_signups.status` gets `Requested` and `Declined`; `player_notifications`
+- [x] Join a hosted session → `Requested` (not counted against the cap; refused when full or when you host it); cancel your request
+- [x] Host confirms (cap checked) or declines a request; requests show in the host's session and list
+- [x] Emails: the host on each request; the player when declined (confirmed = the existing email)
+- [x] `utils/playerNotifications.js` + `/player/notifications` (list, unread count, mark read)
+- [x] App notifications: request (host), confirmed, declined, taken off, session cancelled (player)
+- [x] Tests: request flow, cap on confirm, decline, cancel request, notifications, someone else's 404
+- [x] `web-app/`: Ask to join, Waiting for the host, host's Requests with Confirm / Decline, a bell with the notifications
+- [x] `front/`: Admin's spots sheet shows Requested / Declined
+- [x] Lint, tests and builds pass; changelog entry

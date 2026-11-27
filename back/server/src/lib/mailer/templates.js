@@ -406,6 +406,35 @@ export const openPlayConfirmedEmail = (o) => ({
   ),
 });
 
+/**
+ * PLAN-009: to the host of a player-hosted session — a player asked to join.
+ * @param {{ hostName, requesterName, requesterLevel, title, venueName, courts, day, time, sessionUrl, directionsUrl }} o
+ */
+export const openPlayJoinRequestEmail = (o) => ({
+  subject: `${o.requesterName} asked to join ${o.title}`,
+  html: layout(
+    "Someone wants to play",
+    `${p(`${hi(o.hostName)} ${escapeHtml(o.requesterName)}${o.requesterLevel ? ` (${escapeHtml(o.requesterLevel)})` : ""} asked to join your session. Open it to confirm or decline.`)}
+     ${playFacts(o)}
+     ${playLink(o, "Confirm or decline")}
+     ${muted("They don't have a place until you confirm them.")}`
+  ),
+});
+
+/**
+ * PLAN-009: the host of a player-hosted session said no to a request.
+ * @param {{ playerName, hostName, title, venueName, courts, day, time, sessionUrl }} o
+ */
+export const openPlayRequestDeclinedEmail = (o) => ({
+  subject: `Not this time: ${o.title}, ${o.day}`,
+  html: layout(
+    "The host couldn't fit you in",
+    `${p(`${hi(o.playerName)} ${escapeHtml(o.hostName)} couldn't take you for this session.`)}
+     ${playFacts(o)}
+     ${muted("Find another session in Open Play.")}`
+  ),
+});
+
 /** The reminder before the session starts. */
 export const openPlayReminderEmail = (o) => ({
   subject: `Today: ${o.title} at ${o.venueName}, ${o.time}`,

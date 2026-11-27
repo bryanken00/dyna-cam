@@ -191,6 +191,8 @@ export const useVenuesPageHooks = () => {
     signInAvailable: data?.data?.signInAvailable !== false,
     venues: shown,
     total: venues.length,
+    // PLAN-009 design pass: the court band's live fact
+    openToday: venues.filter((v) => v.openToday).length,
     search,
     handleSearch: setSearch,
     handleClearSearch: () => {

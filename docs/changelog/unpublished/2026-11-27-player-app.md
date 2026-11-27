@@ -8,7 +8,9 @@ ref: PLAN-009
 Players get their own DGSports app. On a computer or tablet its places are in a sidebar on the
 left; on a phone they're in a bottom tab bar (Discover, Play, Clubs, Profile). In it they can find a venue near them, book and pay, check in, cancel or move a booking,
 see their games, and edit their profile. Links in booking emails and the return from paying or
-signing in now open it, and the old booking addresses still work.
+signing in now open it, and the old booking addresses still work. Each section opens on a
+blue court banner with what's on (for example how many Open Play sessions are today), and Open
+Play shows each session's places as a paddle rack.
 
 ## Dev notes
 

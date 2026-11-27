@@ -87,6 +87,7 @@ const SESSION_COLUMNS = (now) => ({
   sql: `s.playSessionId, s.venueId, v.name AS venueName, s.seriesId, s.kind, s.title, s.description,
     s.startAt, s.endAt, s.minLevel, s.maxLevel, s.capacity, s.pricePerHead, s.status, s.playToken,
     s.coachName, s.clubId, (SELECT name FROM clubs cb WHERE cb.clubId = s.clubId) AS clubName,
+    s.hostPlayerId IS NOT NULL AS hosted, (SELECT name FROM players hp WHERE hp.playerId = s.hostPlayerId) AS hostName,
     s.cancelReason, s.dateCreated, s.dateUpdated,
     (SELECT COUNT(*) FROM play_signups ps WHERE ps.playSessionId = s.playSessionId AND ${LIVE_SIGNUP}) AS spotsTaken,
     (SELECT GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR ', ')
@@ -99,6 +100,7 @@ const toSession = (row, now) => ({
   ...row,
   pricePerHead: Number(row.pricePerHead),
   spotsTaken: Number(row.spotsTaken),
+  hosted: Boolean(row.hosted),
   state: sessionState(row, now),
   shareUrl: openPlayUrl(row.playToken),
 });
@@ -400,6 +402,11 @@ router.put(
         await req.db.rollback(conn);
         return res.sendError("Session not found", 404);
       }
+      // PLAN-009: a player hosts it on their own booking — they change it, staff may only cancel
+      if (session.hostPlayerId) {
+        await req.db.rollback(conn);
+        return res.sendError("A player hosts this session on their booking — only they can change it", 409);
+      }
       const badClub = await clubProblem(conn, req.body.clubId, session.venueId);
       if (badClub) {
         await req.db.rollback(conn);
@@ -561,7 +568,7 @@ const cancelSpot = (refund) =>
         return res.sendError("Spot not found", 404);
       }
       const { spot, session } = found;
-      if (!["Pending", "Confirmed", "CheckedIn"].includes(spot.status)) {
+      if (!["Pending", "Requested", "Confirmed", "CheckedIn"].includes(spot.status)) {
         await req.db.rollback(conn);
         return res.sendError("This spot is already cancelled", 409);
       }

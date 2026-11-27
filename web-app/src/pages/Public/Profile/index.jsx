@@ -16,6 +16,7 @@ import { useProfilePageHooks } from "./hooks";
 import PublicLayout from "../../../components/layout/PublicLayout";
 import ResultState from "../../../components/ResultState";
 import Spinner from "../../../components/Spinner";
+import CourtBand from "../../../components/CourtBand";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 import SportCard from "./components/SportCard";
 import { PHONE_MAX_LENGTH, PHONE_PLACEHOLDER, formatPhoneOnChange } from "../../../utils/phoneFormat";
@@ -113,19 +114,14 @@ const ProfilePage = () => {
   return (
     <PublicLayout>
       <div className="space-y-4">
-        <div className="pt-2 pb-1">
-          <h1
-            className="m-0 font-semibold leading-tight"
-            style={{ fontSize: 28, letterSpacing: "-0.5px", color: "var(--color-text-dark)" }}
-          >
-            {firstTime ? "Complete your profile" : "Your profile"}
-          </h1>
-          <p className="m-0 mt-1.5" style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
-            {firstTime
+        <CourtBand
+          title={firstTime ? "Complete your profile" : "Your profile"}
+          lead={
+            firstTime
               ? "We filled in what Google shared. Check your name — the venue sees it on your bookings. A phone number helps them reach you."
-              : "The name and phone number on your bookings."}
-          </p>
-        </div>
+              : "The name and phone number on your bookings, and your level for Open Play and tournaments."
+          }
+        />
 
         <div className="p-5" style={cardStyle}>
           {/* The Google account it belongs to */}

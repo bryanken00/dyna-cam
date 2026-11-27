@@ -29,13 +29,24 @@ import {
 
 const SPOT_LABEL = {
   Pending: "Paying",
+  // PLAN-009: a player-hosted session — waiting for the host to confirm, or declined
+  Requested: "Waiting for host",
   Confirmed: "In",
   CheckedIn: "Here",
   Cancelled: "Cancelled",
   Expired: "Didn't pay",
+  Declined: "Host declined",
 };
-const SPOT_TONE = { Pending: "warning", Confirmed: "success", CheckedIn: "success", Cancelled: "muted", Expired: "muted" };
-const LIVE = ["Pending", "Confirmed", "CheckedIn"];
+const SPOT_TONE = {
+  Pending: "warning",
+  Requested: "warning",
+  Confirmed: "success",
+  CheckedIn: "success",
+  Cancelled: "muted",
+  Expired: "muted",
+  Declined: "muted",
+};
+const LIVE = ["Pending", "Requested", "Confirmed", "CheckedIn"];
 
 /**
  * PLAN-009 phase C — one Open Play session: when, where, who's in (check them

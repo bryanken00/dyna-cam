@@ -405,3 +405,31 @@ Money actions in each (refund) also need `payments` write, as bookings do.
 - 2026-11-27: From tablets up, a top bar like the Admin portal's: a button that folds the sidebar
   to an icon rail (with tooltips; remembered in the browser) and where you are ("Discover /
   Courts").
+- 2026-11-27: Design pass on the player app ("looks plain"): each section opens on a court band (a
+  court from above in the brand blue, title in Space Grotesk, one live fact; the lime ball rolls
+  in once). Open Play shows its spots as a paddle rack. Meta strings become icon rows, section
+  headings sentence case; skeletons while loading; motion only answers taps (press, follow pop).
+- 2026-11-27: Players host Open Play (asked by the client). A signed-in player hosts a session on
+  their own Confirmed (paid or free) booking of at least 3 hours — the session is the booking's
+  window on its court (several of their bookings with the same window = several courts). The
+  booking already holds the court, so the session writes no court block; it's linked to its
+  bookings (`play_session_bookings`). The fee, if any, is paid to the host at the court, outside
+  the system: joining is instant, spots are Free in the system, the page says "Pay ₱… to the host".
+  Cancelling the booking cancels the session (players told); a hosting booking can't be moved. The
+  host edits name, levels, cap and fee, removes a player, or cancels. Staff see "Hosted by …" in
+  Admin → Open Play and may cancel it, not edit it. No host-run queue yet.
+- 2026-11-27: Wide pages (Courts, a venue's booking page, Open Play, Tournaments, a booking) fill the
+  space beside the sidebar as in Admin, lined up with the top bar, instead of a centred 1152px
+  column; the Courts list goes two-up on very wide screens. Sticky side panels clear the top bar.
+- 2026-11-27: Open Play and Coaching's day strip has no end: it loads four more weeks as it scrolls
+  (up to a year; ‹ › on tablets and up; each month's name sticks at the strip's left edge
+  while that month scrolls by). A Calendar button opens a
+  month with a dot per session and jumps to any day. With no day picked, the list is every session
+  loaded so far, with Show later dates. The booking date picker shares the month calendar
+  (`components/MonthCalendar.jsx`).
+- 2026-11-27: Joining a player-hosted session is a request (asked by the client): the spot is
+  `Requested` (not counted against the cap) until the host confirms it (→ Confirmed, the player is
+  emailed and told in the app) or declines it (→ `Declined`). The host is told of each request by
+  email and in the app. New: a player's in-app notifications (`player_notifications`, a bell in the
+  player app) — join requests, confirmed / declined, taken off, session cancelled. A venue's own
+  session is unchanged: free → in at once, paid → held while the player pays online, in once paid.
