@@ -76,7 +76,7 @@ const SignedInPage = () => {
   const failed = error || (start.isError && ERRORS.expired);
 
   return (
-    <PublicLayout>
+    <PublicLayout wide>
       {failed ? (
         <ResultState
           status="error"

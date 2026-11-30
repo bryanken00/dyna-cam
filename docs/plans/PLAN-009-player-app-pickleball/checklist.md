@@ -174,6 +174,7 @@
 - [x] API: `/me/settings` is a sign-in return page (`utils/googleSignIn.js` + test)
 - [x] You pages (Play, Clubs, Settings, Profile) wide like Discover's; lists two-up on large screens
 - [x] Phones: list grids one column (no sideways scroll), Discover tabs fit the row, checked at 360 and 390 px
+- [x] Every page wide: session, tournament, club, Host Open Play, team invite — details left, the action in a sticky right column (after the details on phones)
 - [x] `web-app` lint and build pass; API lint and tests pass; changelog entry
 - [ ] Tried in the browser
 

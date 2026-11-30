@@ -97,14 +97,14 @@ const EventPage = () => {
   if (profileRedirect) return <Navigate to={profileRedirect} replace />;
   if (isLoading) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <Spinner className="py-24" tip="Loading the tournament…" />
       </PublicLayout>
     );
   }
   if (notFound || loadError || !tournament) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <div style={card}>
           <ResultState
             status={notFound ? "404" : "error"}
@@ -124,9 +124,12 @@ const EventPage = () => {
     );
   }
 
+  // The right-hand column (your entries, signing in) only when there's something for it
+  const hasSide = myTeams.length > 0 || Boolean(actionError) || (tournament.registrationOpen && !signedIn);
+
   return (
     <PublicLayout wide>
-      <div className="space-y-5 max-w-3xl">
+      <div className="space-y-5">
         {/* PLAN-009 design pass: the tournament on the court band */}
         <CourtBand title={tournament.name} lead={`${tournament.venue}, ${tournament.when}`}>
           {tournament.status === "Live" && <BandFact>On now</BandFact>}
@@ -135,97 +138,104 @@ const EventPage = () => {
           {tournament.registrationOpen && <BandFact>Registration open until {tournament.closes}</BandFact>}
         </CourtBand>
 
-        <div className="p-4 space-y-2.5" style={card}>
-          <div className="flex items-start gap-2.5" style={row}>
-            <CalendarDays className={icon} />
-            <span>{tournament.when}</span>
-          </div>
-          <div className="flex items-start gap-2.5" style={row}>
-            <MapPin className={icon} />
-            <span>
-              {tournament.venue} · {tournament.courts}
-              {tournament.address && (
-                <>
-                  <br />
-                  <span style={{ color: "var(--color-text-muted)" }}>{tournament.address}</span>
-                </>
-              )}
-            </span>
-          </div>
-          <div className="flex items-start gap-2.5" style={row}>
-            <Users className={icon} />
-            <span>{tournament.registrationOpen ? `Registration open until ${tournament.closes}` : "Registration is closed"}</span>
-          </div>
-          {tournament.description && (
-            <p className="m-0 pt-1 whitespace-pre-line" style={{ fontSize: 13.5, color: "var(--color-text-secondary)" }}>
-              {tournament.description}
-            </p>
-          )}
-          {tournament.directionsUrl && (
-            <Button asChild size="sm" variant="outline">
-              <a href={tournament.directionsUrl} target="_blank" rel="noopener noreferrer">
-                <Navigation />
-                Directions
-              </a>
-            </Button>
-          )}
-        </div>
-
-        {myTeams.map((t) => (
-          <MyEntry key={t.teamCode} team={t} onPay={handlePay} onCopyInvite={handleCopyInvite} onWithdraw={handleWithdraw} isPaying={isPaying} />
-        ))}
-
-        {actionError && (
-          <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
-            <CircleAlert className="size-4 shrink-0 mt-0.5" />
-            {actionError}
-          </p>
-        )}
-
-        {tournament.registrationOpen && !signedIn && (
-          <div className="p-5" style={card}>
-            <ResultState
-              status="404"
-              icon={<Trophy className="w-6 h-6" strokeWidth={1.8} />}
-              title="Sign in to register a team"
-              description="Use your Google account — your entry and the tournament's emails go to it."
-              action={<GoogleSignInButton returnPath={returnPath} />}
-            />
-          </div>
-        )}
-
-        {divisions.map((d) => (
-          <section key={d.key} className="space-y-3">
-            <div className="flex items-start justify-between gap-3 flex-wrap">
-              <div className="min-w-0">
-                <h2 className="m-0 font-semibold" style={{ fontFamily: "var(--font-display)", fontSize: 20, color: "var(--color-text-dark)" }}>
-                  {decodeHTML(d.name)}
-                </h2>
-                <p className="m-0" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-                  {FORMAT_TEXT[d.format]} · {d.teamSize === 2 ? "doubles" : "singles"} · {levelRange(d.minLevel, d.maxLevel)} ·{" "}
-                  {d.entryFee > 0 ? `${formatPeso(d.entryFee)} per team` : "free"} · {d.spotsLeft > 0 ? `${d.spotsLeft} places left` : "full"}
+        {/* Wide like Discover: the tournament and its divisions on the left, your entries / signing in on the right */}
+        <div className={`grid grid-cols-1 gap-5 lg:gap-6 lg:items-start ${hasSide ? "lg:grid-cols-[minmax(0,1fr)_400px]" : ""}`}>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <div className="p-4 space-y-2.5" style={card}>
+              <div className="flex items-start gap-2.5" style={row}>
+                <CalendarDays className={icon} />
+                <span>{tournament.when}</span>
+              </div>
+              <div className="flex items-start gap-2.5" style={row}>
+                <MapPin className={icon} />
+                <span>
+                  {tournament.venue} · {tournament.courts}
+                  {tournament.address && (
+                    <>
+                      <br />
+                      <span style={{ color: "var(--color-text-muted)" }}>{tournament.address}</span>
+                    </>
+                  )}
+                </span>
+              </div>
+              <div className="flex items-start gap-2.5" style={row}>
+                <Users className={icon} />
+                <span>{tournament.registrationOpen ? `Registration open until ${tournament.closes}` : "Registration is closed"}</span>
+              </div>
+              {tournament.description && (
+                <p className="m-0 pt-1 whitespace-pre-line" style={{ fontSize: 13.5, color: "var(--color-text-secondary)" }}>
+                  {tournament.description}
                 </p>
-              </div>
-            </div>
-            {tournament.registrationOpen && signedIn && !d.drawOut && d.spotsLeft > 0 && !inDivision(d) && (
-              <div className="flex gap-2 flex-wrap">
-                <Input
-                  className="h-11 w-56"
-                  placeholder="Team name (optional)"
-                  value={teamName}
-                  onChange={(e) => handleTeamName(e.target.value)}
-                  maxLength={60}
-                  aria-label="Team name"
-                />
-                <Button size="lg" className="h-11" onClick={() => handleRegister(d)} disabled={isRegistering}>
-                  {isRegistering ? <Loader2 className="animate-spin" /> : <Trophy />}
-                  {d.entryFee > 0 ? `Register · ${formatPeso(d.entryFee)}` : "Register — free"}
+              )}
+              {tournament.directionsUrl && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={tournament.directionsUrl} target="_blank" rel="noopener noreferrer">
+                    <Navigation />
+                    Directions
+                  </a>
                 </Button>
-              </div>
-            )}
-            <DivisionView division={d} />
-          </section>
-        ))}
+              )}
+            </div>
+          </div>
+          {hasSide && (
+            <div className="space-y-4 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-22">
+              {myTeams.map((t) => (
+                <MyEntry key={t.teamCode} team={t} onPay={handlePay} onCopyInvite={handleCopyInvite} onWithdraw={handleWithdraw} isPaying={isPaying} />
+              ))}
+              {actionError && (
+                <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
+                  <CircleAlert className="size-4 shrink-0 mt-0.5" />
+                  {actionError}
+                </p>
+              )}
+              {tournament.registrationOpen && !signedIn && (
+                <div className="p-5" style={card}>
+                  <ResultState
+                    status="404"
+                    icon={<Trophy className="w-6 h-6" strokeWidth={1.8} />}
+                    title="Sign in to register a team"
+                    description="Use your Google account — your entry and the tournament's emails go to it."
+                    action={<GoogleSignInButton returnPath={returnPath} />}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          <div className="space-y-6 min-w-0 lg:col-start-1 lg:row-start-2">
+            {divisions.map((d) => (
+              <section key={d.key} className="space-y-3">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="min-w-0">
+                    <h2 className="m-0 font-semibold" style={{ fontFamily: "var(--font-display)", fontSize: 20, color: "var(--color-text-dark)" }}>
+                      {decodeHTML(d.name)}
+                    </h2>
+                    <p className="m-0" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+                      {FORMAT_TEXT[d.format]} · {d.teamSize === 2 ? "doubles" : "singles"} · {levelRange(d.minLevel, d.maxLevel)} ·{" "}
+                      {d.entryFee > 0 ? `${formatPeso(d.entryFee)} per team` : "free"} · {d.spotsLeft > 0 ? `${d.spotsLeft} places left` : "full"}
+                    </p>
+                  </div>
+                </div>
+                {tournament.registrationOpen && signedIn && !d.drawOut && d.spotsLeft > 0 && !inDivision(d) && (
+                  <div className="flex gap-2 flex-wrap">
+                    <Input
+                      className="h-11 w-56"
+                      placeholder="Team name (optional)"
+                      value={teamName}
+                      onChange={(e) => handleTeamName(e.target.value)}
+                      maxLength={60}
+                      aria-label="Team name"
+                    />
+                    <Button size="lg" className="h-11" onClick={() => handleRegister(d)} disabled={isRegistering}>
+                      {isRegistering ? <Loader2 className="animate-spin" /> : <Trophy />}
+                      {d.entryFee > 0 ? `Register · ${formatPeso(d.entryFee)}` : "Register — free"}
+                    </Button>
+                  </div>
+                )}
+                <DivisionView division={d} />
+              </section>
+            ))}
+          </div>
+        </div>
       </div>
     </PublicLayout>
   );

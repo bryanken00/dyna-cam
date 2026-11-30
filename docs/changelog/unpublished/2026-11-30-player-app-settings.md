@@ -15,7 +15,9 @@ link to browse courts first. Play, Clubs, Settings and Profile now use the full 
 sidebar, like the Discover pages, with their lists two to a row on large screens. A light outline
 button on the blue banner no longer has white, unreadable text. On phones, no page runs off the
 right edge any more (Clubs and Tournaments did). Discover's four tabs now fit across the screen
-instead of scrolling sideways.
+instead of scrolling sideways. Every other page fills the width too: an Open Play session,
+a tournament, a club, Host Open Play and a team invite show their details on the left and what you
+can do (join, register, host) on the right on a computer, right after the details on a phone.
 
 ## Dev notes
 

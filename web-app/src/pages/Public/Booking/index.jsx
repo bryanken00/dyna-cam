@@ -101,7 +101,7 @@ const BookingPage = () => {
 
   if (isLoading) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <Spinner className="py-24" tip="Loading your booking…" />
       </PublicLayout>
     );
@@ -109,7 +109,7 @@ const BookingPage = () => {
 
   if (notFound) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <ResultState
           status="404"
           title="This booking link isn't valid"
@@ -126,7 +126,7 @@ const BookingPage = () => {
 
   if (loadError || !booking) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <ResultState
           status="error"
           title="Couldn't load your booking"

@@ -454,3 +454,9 @@ Money actions in each (refund) also need `payments` write, as bookings do.
   room. Checked at 360 and 390 px wide: no page scrolls sideways.
 - 2026-11-30: Settings' theme is one row you tap to change (Auto → Light → Dark → Auto, three dots
   show where you are) instead of three cards to pick from.
+- 2026-11-30: Every player-app page is wide now, not only the lists: an Open Play session, a
+  tournament (its `max-w-3xl` cap is gone), a club, Host Open Play and a team invite fill the space
+  beside the sidebar. Detail pages use the booking page's two columns on large screens — the details
+  on the left, the action (join / your spot / host panel, your entries / sign in, join the club, the
+  session form) in a sticky 400px column on the right; on phones the action comes right after the
+  details. A club and a team invite open on the court band. Loading and error states are wide too.

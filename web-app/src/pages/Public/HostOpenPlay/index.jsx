@@ -44,7 +44,7 @@ const HostOpenPlayPage = () => {
   if (profileRedirect) return <Navigate to={profileRedirect} replace />;
 
   return (
-    <PublicLayout>
+    <PublicLayout wide>
       <div className="space-y-5">
         <CourtBand
           title="Host Open Play"
@@ -77,8 +77,9 @@ const HostOpenPlayPage = () => {
             />
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-            <section>
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start" noValidate>
+            {/* Wide like Discover: your bookings on the left, the session on the right */}
+            <section className="min-w-0">
               <SectionLabel>Your booking</SectionLabel>
               <ul className="m-0 p-0 list-none space-y-2" role="group" aria-label="Your bookings">
                 {bookings.map((b) => {
@@ -129,52 +130,54 @@ const HostOpenPlayPage = () => {
               </p>
             </section>
 
-            <section className="space-y-4">
-              <SectionLabel>The session</SectionLabel>
-              <label className="block space-y-1.5">
-                <span style={label}>Name</span>
-                <Input className="h-11" maxLength={100} value={form.title} onChange={(e) => handleField("title", e.target.value)} placeholder="e.g., Saturday morning dinks" />
-              </label>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-6 min-w-0 lg:sticky lg:top-22">
+              <section className="space-y-4">
+                <SectionLabel>The session</SectionLabel>
                 <label className="block space-y-1.5">
-                  <span style={label}>Lowest level</span>
-                  <LevelSelect value={form.minLevel} onChange={(v) => handleField("minLevel", v)} label="Lowest level" />
+                  <span style={label}>Name</span>
+                  <Input className="h-11" maxLength={100} value={form.title} onChange={(e) => handleField("title", e.target.value)} placeholder="e.g., Saturday morning dinks" />
                 </label>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5">
+                    <span style={label}>Lowest level</span>
+                    <LevelSelect value={form.minLevel} onChange={(v) => handleField("minLevel", v)} label="Lowest level" />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span style={label}>Highest level</span>
+                    <LevelSelect value={form.maxLevel} onChange={(v) => handleField("maxLevel", v)} label="Highest level" />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span style={label}>Most players</span>
+                    <Input className="h-11" inputMode="numeric" value={form.capacity} onChange={(e) => handleField("capacity", e.target.value.replace(/\D/g, ""))} />
+                    <span className="block" style={hint}>
+                      Up to {maxPlayers} — about 4 to 8 a court.
+                    </span>
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span style={label}>Fee per player (₱, optional)</span>
+                    <Input className="h-11" inputMode="decimal" value={form.fee} onChange={(e) => handleField("fee", e.target.value)} placeholder="Free" />
+                    <span className="block" style={hint}>
+                      Players pay you at the court — the app doesn&apos;t collect it.
+                    </span>
+                  </label>
+                </div>
                 <label className="block space-y-1.5">
-                  <span style={label}>Highest level</span>
-                  <LevelSelect value={form.maxLevel} onChange={(v) => handleField("maxLevel", v)} label="Highest level" />
+                  <span style={label}>Notes for players (optional)</span>
+                  <Textarea rows={2} maxLength={500} value={form.description} onChange={(e) => handleField("description", e.target.value)} placeholder="e.g., Bring your own paddle. Games to 11." />
                 </label>
-                <label className="block space-y-1.5">
-                  <span style={label}>Most players</span>
-                  <Input className="h-11" inputMode="numeric" value={form.capacity} onChange={(e) => handleField("capacity", e.target.value.replace(/\D/g, ""))} />
-                  <span className="block" style={hint}>
-                    Up to {maxPlayers} — about 4 to 8 a court.
-                  </span>
-                </label>
-                <label className="block space-y-1.5">
-                  <span style={label}>Fee per player (₱, optional)</span>
-                  <Input className="h-11" inputMode="decimal" value={form.fee} onChange={(e) => handleField("fee", e.target.value)} placeholder="Free" />
-                  <span className="block" style={hint}>
-                    Players pay you at the court — the app doesn&apos;t collect it.
-                  </span>
-                </label>
-              </div>
-              <label className="block space-y-1.5">
-                <span style={label}>Notes for players (optional)</span>
-                <Textarea rows={2} maxLength={500} value={form.description} onChange={(e) => handleField("description", e.target.value)} placeholder="e.g., Bring your own paddle. Games to 11." />
-              </label>
-            </section>
+              </section>
 
-            {formError && (
-              <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
-                <CircleAlert className="size-4 shrink-0 mt-0.5" />
-                {formError}
-              </p>
-            )}
-            <Button type="submit" size="lg" className="w-full h-12 text-base" disabled={isSaving}>
-              {isSaving ? <Loader2 className="animate-spin" /> : <Megaphone />}
-              Host this session
-            </Button>
+              {formError && (
+                <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
+                  <CircleAlert className="size-4 shrink-0 mt-0.5" />
+                  {formError}
+                </p>
+              )}
+              <Button type="submit" size="lg" className="w-full h-12 text-base" disabled={isSaving}>
+                {isSaving ? <Loader2 className="animate-spin" /> : <Megaphone />}
+                Host this session
+              </Button>
+            </div>
           </form>
         )}
       </div>

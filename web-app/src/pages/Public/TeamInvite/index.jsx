@@ -8,6 +8,7 @@ import PublicLayout from "../../../components/layout/PublicLayout";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 import ResultState from "../../../components/ResultState";
 import Spinner from "../../../components/Spinner";
+import CourtBand, { BandFact } from "../../../components/CourtBand";
 
 const card = { background: "var(--color-surface)", border: "1px solid var(--color-line)", borderRadius: "var(--radius-card)" };
 
@@ -18,14 +19,14 @@ const TeamInvitePage = () => {
   if (profileRedirect) return <Navigate to={profileRedirect} replace />;
   if (isLoading) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <Spinner className="py-24" tip="Loading the invite…" />
       </PublicLayout>
     );
   }
   if (gone || loadError || !invite) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <div style={card}>
           <ResultState
             status={gone ? "404" : "error"}
@@ -37,33 +38,44 @@ const TeamInvitePage = () => {
     );
   }
   return (
-    <PublicLayout>
+    <PublicLayout wide>
       <div className="space-y-4">
-        <div className="p-6 space-y-3" style={card}>
-          <span className="inline-flex items-center justify-center h-12 w-12" style={{ background: "var(--color-surface-sunken)", borderRadius: 14 }}>
-            <Trophy className="h-6 w-6" style={{ color: "var(--color-text-secondary)" }} />
+        {/* Wide like Discover: the invite on the court band */}
+        <CourtBand
+          title={`Team ${invite.teamName}`}
+          lead={`${invite.captain ? `${invite.captain} invited you` : "You're invited"} to play ${invite.tournament}.`}
+        >
+          <BandFact>{invite.division}</BandFact>
+          <BandFact>{invite.when}</BandFact>
+        </CourtBand>
+
+        <div className="p-5 flex flex-col gap-4 sm:flex-row sm:items-center" style={card}>
+          <span className="inline-flex items-center justify-center h-11 w-11 shrink-0" style={{ background: "var(--color-surface-sunken)", borderRadius: 12 }}>
+            <Trophy className="h-5 w-5" style={{ color: "var(--color-link)" }} />
           </span>
-          <h1 className="m-0 font-semibold" style={{ fontSize: 22, color: "var(--color-text-dark)" }}>
-            {invite.captain ? `${invite.captain} invited you` : "You're invited"} to team {invite.teamName}
-          </h1>
-          <p className="m-0" style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
-            {invite.division} · {invite.tournament} · {invite.when} · {invite.venue}
-          </p>
+          <span className="min-w-0 flex-1">
+            <span className="block" style={{ fontSize: 15, fontWeight: 600, color: "var(--color-text-dark)" }}>
+              {invite.division} · {invite.tournament}
+            </span>
+            <span className="block" style={{ fontSize: 13.5, color: "var(--color-text-secondary)" }}>
+              {invite.when} · {invite.venue}
+            </span>
+          </span>
           {signedIn ? (
-            <Button size="lg" className="w-full h-12" onClick={handleJoin} disabled={isJoining}>
+            <Button size="lg" className="w-full sm:w-auto h-12 sm:min-w-52" onClick={handleJoin} disabled={isJoining}>
               {isJoining ? <Loader2 className="animate-spin" /> : <UserPlus />}
               Join the team
             </Button>
           ) : (
-            <GoogleSignInButton returnPath={returnPath} />
-          )}
-          {joinError && (
-            <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
-              <CircleAlert className="size-4 shrink-0 mt-0.5" />
-              {joinError}
-            </p>
+            <GoogleSignInButton returnPath={returnPath} className="w-full sm:w-auto" />
           )}
         </div>
+        {joinError && (
+          <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
+            <CircleAlert className="size-4 shrink-0 mt-0.5" />
+            {joinError}
+          </p>
+        )}
       </div>
     </PublicLayout>
   );
