@@ -5,7 +5,7 @@
 #   ./update-ip.sh                  # detect the IP (Windows Git Bash, macOS, Linux)
 #   ./update-ip.sh 192.168.0.100    # or give it
 #
-# Rewrites back/.env, front/.env, app/.env and edge/.env the same way run.sh /
+# Rewrites back/.env, front/.env, web-app/.env, app/.env and edge/.env the same way run.sh /
 # run-mac.sh do before starting: every http(s)://<private IPv4> and
 # http(s)://localhost (or 127.0.0.1) in a value becomes http(s)://<ip>. Kept as
 # they are:
@@ -16,7 +16,7 @@
 # Prints what changed, never the values.
 #
 # ⚠️ Each app reads its .env only when it starts — restart the API, the web app,
-#    the recorder box and Expo afterwards (or just use run.bat / run.sh).
+#    the player app, the recorder box and Expo afterwards (or just use run.bat / run.sh).
 
 set -u
 
@@ -64,7 +64,7 @@ fi
 
 echo "LAN IP $IP"
 
-node - "$IP" back/.env front/.env app/.env edge/.env <<'NODE'
+node - "$IP" back/.env front/.env web-app/.env app/.env edge/.env <<'NODE'
 const fs = require("fs");
 const [ip, ...files] = process.argv.slice(2);
 const PRIVATE = /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
@@ -124,5 +124,5 @@ for (const file of files) {
     console.log(`✓  ${file}: already ${ip}`);
   }
 }
-if (any) console.log("\nRestart the API, web app, recorder box and Expo so they read the new IP.");
+if (any) console.log("\nRestart the API, web app, player app, recorder box and Expo so they read the new IP.");
 NODE
