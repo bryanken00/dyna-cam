@@ -1,24 +1,25 @@
 import { Link, NavLink } from "react-router";
-import { LogOut } from "lucide-react";
+import { ChevronsUpDown, LogOut, Settings, UserRound } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { DISCOVER_NAV, PLAYER_RAIL_WIDTH, PLAYER_SIDEBAR_WIDTH, YOU_NAV, isNavActive } from "./playerNav";
-import ThemeToggle from "../ThemeToggle";
 import DGMark from "../brand/DGMark";
 import Wordmark from "../brand/Wordmark";
 import GoogleSignInButton from "../player/GoogleSignInButton";
 import { usePlayerSignedIn } from "../../store/playerStore";
-import { useGetPlayerMe, useSignOutPlayer } from "../../services/requests/public/player";
-
-const initials = (name = "") =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join("") || "?";
+import { useGetPlayerMe } from "../../services/requests/public/player";
+import { useConfirmSignOut } from "../../hooks/useConfirmSignOut";
+import { initials } from "../../utils/playerName";
 
 /** A label on the right of an icon, only when the sidebar is folded. */
 const Tip = ({ show, label, children }) =>
@@ -64,71 +65,110 @@ const Item = ({ item, pathname, collapsed }) => {
   );
 };
 
-/** The bottom corner: who's signed in (and Sign out), or Sign in. */
+/** Signed out: why to sign in, and Google's button (the folded rail: just the "G"). */
+const SignInCard = ({ collapsed }) =>
+  collapsed ? (
+    <Tip show label="Sign in with Google">
+      <span className="flex justify-center">
+        <GoogleSignInButton size="icon" label="" />
+      </span>
+    </Tip>
+  ) : (
+    <div
+      className="p-3 space-y-2.5"
+      style={{ background: "var(--color-surface-sunken)", border: "1px solid var(--color-line)", borderRadius: 12 }}
+    >
+      <div className="leading-snug">
+        <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-dark)" }}>Play with your account</div>
+        <div className="mt-0.5" style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+          Book courts, keep your game videos and join Open Play.
+        </div>
+      </div>
+      <GoogleSignInButton size="default" className="w-full" />
+    </div>
+  );
+
+/**
+ * The bottom corner, like the Admin portal's user footer: who's signed in — a
+ * menu with Profile, Settings and Sign out — or a card to sign in.
+ */
 const Account = ({ collapsed }) => {
   const signedIn = usePlayerSignedIn();
   const { data } = useGetPlayerMe();
-  const signOut = useSignOutPlayer();
+  const { handleSignOut, isSigningOut } = useConfirmSignOut();
   const player = data?.data?.player;
 
-  if (!signedIn) {
-    return collapsed ? (
-      <Tip show label="Sign in with Google">
-        <span className="flex justify-center">
-          <GoogleSignInButton size="icon" label="" />
-        </span>
-      </Tip>
-    ) : (
-      <GoogleSignInButton size="sm" label="Sign in" />
-    );
-  }
-  const avatar = (
-    <Avatar className="size-8 shrink-0">
-      {player?.photoUrl && <AvatarImage src={player.photoUrl} alt="" referrerPolicy="no-referrer" />}
-      <AvatarFallback style={{ fontSize: 12, fontWeight: 600 }}>{initials(player?.name)}</AvatarFallback>
-    </Avatar>
-  );
-  if (collapsed) {
-    return (
-      <Tip show label={player?.name || "Your profile"}>
-        <Link to="/me/profile" className="flex justify-center no-underline" aria-label="Your profile">
-          {avatar}
-        </Link>
-      </Tip>
-    );
-  }
+  if (!signedIn) return <SignInCard collapsed={collapsed} />;
+
+  const name = player?.name || "Your account";
   return (
-    <div className="flex items-center gap-2.5 min-w-0">
-      <Link to="/me/profile" className="flex items-center gap-2.5 min-w-0 flex-1 no-underline">
-        {avatar}
-        <span className="min-w-0 leading-tight">
-          <span className="block truncate" style={{ fontSize: 13.5, fontWeight: 600, color: "var(--color-text-dark)" }}>
-            {player?.name || "Your account"}
-          </span>
-          <span className="block truncate" style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-            {player?.email || ""}
-          </span>
-        </span>
-      </Link>
-      <button
-        type="button"
-        className="icon-btn w-8 h-8 shrink-0"
-        aria-label="Sign out"
-        title="Sign out"
-        onClick={() => signOut.mutate()}
-        disabled={signOut.isPending}
-      >
-        <LogOut className="w-4 h-4" />
-      </button>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={`w-full flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-(--color-surface-sunken) ${collapsed ? "justify-center" : ""}`}
+          aria-label="Account menu"
+        >
+          <Avatar className="size-8 shrink-0" style={{ border: "1px solid var(--color-line)" }}>
+            {player?.photoUrl && <AvatarImage src={player.photoUrl} alt="" referrerPolicy="no-referrer" />}
+            <AvatarFallback style={{ fontSize: 12, fontWeight: 600 }}>{initials(player?.name)}</AvatarFallback>
+          </Avatar>
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1 text-left leading-tight">
+                <span className="block truncate" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-dark)" }}>
+                  {name}
+                </span>
+                <span className="block truncate" style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}>
+                  {player?.email || ""}
+                </span>
+              </span>
+              <ChevronsUpDown className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--color-text-muted)" }} />
+            </>
+          )}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side={collapsed ? "right" : "top"} align={collapsed ? "end" : "start"} className="min-w-56">
+        {collapsed && player && (
+          <>
+            <DropdownMenuLabel className="font-normal">
+              <div className="truncate" style={{ fontSize: 13.5, fontWeight: 600, color: "var(--color-text-dark)" }}>
+                {player.name}
+              </div>
+              <div className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
+                {player.email}
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem asChild>
+          <Link to="/me/profile">
+            <UserRound />
+            Profile
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/me/settings">
+            <Settings />
+            Settings
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={handleSignOut} disabled={isSigningOut}>
+          <LogOut />
+          Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
 /**
  * PLAN-009: the player app's sidebar, from tablets up — the brand, Discover's
- * four lists, the player's own places, and their account and the theme at the
- * bottom. `collapsed` folds it to an icon rail (the top bar's toggle). Phones
- * get the bottom tab bar instead (PlayerTabs.jsx).
+ * four lists, the player's own places (Play, Clubs, Settings), and their
+ * account at the bottom. `collapsed` folds it to an icon rail (the top bar's
+ * toggle). Phones get the bottom tab bar instead (PlayerTabs.jsx).
  */
 const PlayerSidebar = ({ pathname, collapsed = false }) => (
   <aside
@@ -168,12 +208,8 @@ const PlayerSidebar = ({ pathname, collapsed = false }) => (
       </div>
     </nav>
 
-    <div className="shrink-0 p-3 space-y-3" style={{ borderTop: "1px solid var(--color-line)" }}>
+    <div className="shrink-0 px-2 py-2.5" style={{ borderTop: "1px solid var(--color-line)" }}>
       <Account collapsed={collapsed} />
-      <div className={`flex items-center ${collapsed ? "justify-center" : "justify-between"}`}>
-        {!collapsed && <span style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>Theme</span>}
-        <ThemeToggle />
-      </div>
     </div>
   </aside>
 );

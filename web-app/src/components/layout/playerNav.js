@@ -3,8 +3,8 @@ import {
   Compass,
   GraduationCap,
   LayoutGrid,
+  Settings,
   Trophy,
-  UserRound,
   Users,
   UsersRound,
 } from "lucide-react";
@@ -20,10 +20,11 @@ export const DISCOVER_NAV = [
   { to: "/coaching", label: "Coaching", icon: GraduationCap, match: ["/coaching"] },
 ];
 
+// Settings holds the profile and the theme (PLAN-009 sign-in and Settings pass)
 export const YOU_NAV = [
   { to: "/me/games", label: "Play", icon: CalendarCheck, match: ["/me/games", "/booking"] },
   { to: "/clubs", label: "Clubs", icon: UsersRound, match: ["/clubs"] },
-  { to: "/me/profile", label: "Profile", icon: UserRound, match: ["/me/profile"] },
+  { to: "/me/settings", label: "Settings", icon: Settings, match: ["/me/settings", "/me/profile"] },
 ];
 
 /** The phone tab bar: Discover stands for its four lists. */
@@ -40,12 +41,14 @@ export const PLAYER_SIDEBAR_WIDTH = 248;
 export const PLAYER_RAIL_WIDTH = 72;
 
 /**
- * The top bar's words for a path: { group, title } — "Discover / Courts", or just
- * "Play". A path no place claims (signing in) is the app's name.
+ * The top bar's words for a path: { group, title } — "Discover / Courts",
+ * "Settings / Profile", or just "Play". A path no place claims (signing in) is
+ * the app's name.
  */
 export const pageTitle = (pathname) => {
   const discover = DISCOVER_NAV.find((item) => isNavActive(item, pathname));
   if (discover) return { group: "Discover", title: discover.label };
+  if (isNavActive({ match: ["/me/profile"] }, pathname)) return { group: "Settings", title: "Profile" };
   const you = YOU_NAV.find((item) => isNavActive(item, pathname));
   if (you) return { group: null, title: you.label };
   return { group: null, title: "DGSports" };

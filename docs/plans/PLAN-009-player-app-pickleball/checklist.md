@@ -165,6 +165,18 @@
 - [x] A top bar from tablets up: fold the sidebar to an icon rail (remembered) and the page's place ("Discover / Courts")
 - [x] Lint and build pass; changelog entry updated
 
+## Design pass: sign-in, account corner and Settings
+
+- [x] Signed-out Play and Profile: court band + Sign in with Google, what signing in gives you, Browse courts (`components/player/SignInPrompt.jsx`)
+- [x] Sidebar account corner like Admin's: photo, name, email → menu (Profile, Settings, Sign out with a confirm); signed out, a card with a full-width Google button; folded rail keeps both
+- [x] Settings page `/me/settings`: profile summary + Edit profile, theme (Auto / Light / Dark), Sign out
+- [x] Settings replaces Profile in the sidebar and tab bar; the theme leaves the sidebar and phone top bar; the account menu gets Settings
+- [x] API: `/me/settings` is a sign-in return page (`utils/googleSignIn.js` + test)
+- [x] You pages (Play, Clubs, Settings, Profile) wide like Discover's; lists two-up on large screens
+- [x] Phones: list grids one column (no sideways scroll), Discover tabs fit the row, checked at 360 and 390 px
+- [x] `web-app` lint and build pass; API lint and tests pass; changelog entry
+- [ ] Tried in the browser
+
 ## Design pass: court band, paddle rack, quieter details
 
 - [x] Court band header on Courts, Open Play, Tournaments, Coaching, Clubs and Play

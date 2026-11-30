@@ -79,4 +79,9 @@ describe("player app address (PLAN-009)", () => {
     assert.equal(signIn.safeReturnPath("/me/profile"), "/me/profile");
     assert.equal(signIn.safeReturnPath("/me/profiles"), signIn.DEFAULT_RETURN_PATH);
   });
+
+  it("lets a sign-in return to the settings page (PLAN-009)", () => {
+    assert.equal(signIn.safeReturnPath("/me/settings"), "/me/settings");
+    assert.equal(signIn.safeReturnPath("/me/settingsx"), signIn.DEFAULT_RETURN_PATH);
+  });
 });

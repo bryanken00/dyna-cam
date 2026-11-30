@@ -14,7 +14,7 @@ const HostingSessions = ({ hosting, canHost }) =>
   (hosting.length > 0 || canHost) && (
     <section>
       <SectionLabel>You&apos;re hosting</SectionLabel>
-      <ul className="m-0 p-0 list-none space-y-3">
+      <ul className="m-0 p-0 list-none grid grid-cols-1 gap-3 lg:grid-cols-2">
         {hosting.map((s) => (
           <li key={s.key}>
             <Link to={s.to} className="press p-4 flex items-center gap-3" style={card}>

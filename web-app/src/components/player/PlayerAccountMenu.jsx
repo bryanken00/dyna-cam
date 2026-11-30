@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { History, LogOut, UserRound } from "lucide-react";
+import { History, LogOut, Settings, UserRound } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -13,26 +13,21 @@ import {
 
 import GoogleSignInButton from "./GoogleSignInButton";
 import { usePlayerSignedIn } from "../../store/playerStore";
-import { useGetPlayerMe, useSignOutPlayer } from "../../services/requests/public/player";
-
-const initials = (name = "") =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join("") || "?";
+import { useGetPlayerMe } from "../../services/requests/public/player";
+import { useConfirmSignOut } from "../../hooks/useConfirmSignOut";
+import { initials } from "../../utils/playerName";
 
 /**
- * PLAN-006: the player pages' account corner. Signed in: their Google photo
- * and a menu (Your profile, My games, Sign out). Signed out: a small "Sign in" button where
- * the page asks for one (`showSignIn`), nothing elsewhere.
+ * PLAN-006: the player pages' account corner (the phone top bar). Signed in:
+ * their Google photo and a menu (Your profile, My games, Settings, Sign out).
+ * Signed out: a small "Sign in" button where the page asks for one
+ * (`showSignIn`), nothing elsewhere.
  */
 const PlayerAccountMenu = ({ showSignIn = false }) => {
   const signedIn = usePlayerSignedIn();
   const location = useLocation();
   const { data } = useGetPlayerMe();
-  const signOut = useSignOutPlayer();
+  const { handleSignOut, isSigningOut } = useConfirmSignOut();
   const player = data?.data?.player;
 
   if (!signedIn) {
@@ -80,7 +75,14 @@ const PlayerAccountMenu = ({ showSignIn = false }) => {
             My games
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => signOut.mutate()} disabled={signOut.isPending}>
+        <DropdownMenuItem asChild>
+          <Link to="/me/settings">
+            <Settings />
+            Settings
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={handleSignOut} disabled={isSigningOut}>
           <LogOut />
           Sign out
         </DropdownMenuItem>

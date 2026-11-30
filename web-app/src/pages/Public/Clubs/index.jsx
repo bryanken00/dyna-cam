@@ -37,7 +37,7 @@ const ClubRow = ({ c }) => (
 const ClubsPage = () => {
   const { mine, all, search, handleSearch, isLoading, isFetching, loadError, refetch } = useClubsHooks();
   return (
-    <PublicLayout>
+    <PublicLayout wide>
       <div className="space-y-5">
         <CourtBand title="Clubs" lead="Play with the same crowd — members-only sessions and the club's regulars.">
           {mine.length > 0 && <BandFact>{mine.length === 1 ? "You're in 1 club" : `You're in ${mine.length} clubs`}</BandFact>}
@@ -45,7 +45,7 @@ const ClubsPage = () => {
         {mine.length > 0 && (
           <section>
             <SectionLabel>My clubs</SectionLabel>
-            <ul className="m-0 p-0 list-none space-y-3">
+            <ul className="m-0 p-0 list-none grid grid-cols-1 gap-3 lg:grid-cols-2">
               {mine.map((c) => (
                 <ClubRow key={c.key} c={c} />
               ))}
@@ -56,7 +56,7 @@ const ClubsPage = () => {
           <SectionLabel>Find a club</SectionLabel>
           <SearchInput value={search} onChange={handleSearch} placeholder="Search by club or venue" width="100%" />
           {isLoading ? (
-            <ListSkeleton rows={3} />
+            <ListSkeleton rows={4} grid />
           ) : loadError ? (
             <div style={card}>
               <ResultState
@@ -76,7 +76,7 @@ const ClubsPage = () => {
               {search ? "No club matches." : "No other clubs yet."}
             </p>
           ) : (
-            <ul className="m-0 p-0 list-none space-y-3">
+            <ul className="m-0 p-0 list-none grid grid-cols-1 gap-3 lg:grid-cols-2">
               {all.map((c) => (
                 <ClubRow key={c.key} c={c} />
               ))}

@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 /** PLAN-009: card-shaped placeholders while a list loads (instead of a spinner). */
 const ListSkeleton = ({ rows = 4, grid = false }) => (
-  <ul className={`m-0 p-0 list-none ${grid ? "grid gap-3 lg:grid-cols-2" : "space-y-3"}`} aria-busy="true" aria-label="Loading">
+  <ul className={`m-0 p-0 list-none ${grid ? "grid grid-cols-1 gap-3 lg:grid-cols-2" : "space-y-3"}`} aria-busy="true" aria-label="Loading">
     {Array.from({ length: rows }, (_, i) => (
       <li
         key={i}

@@ -1,7 +1,6 @@
 import { Link, useLocation } from "react-router";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
-import ThemeToggle from "../ThemeToggle";
 import NotificationBell from "../player/NotificationBell";
 import PlayerAccountMenu from "../player/PlayerAccountMenu";
 import DGMark from "../brand/DGMark";
@@ -14,12 +13,12 @@ import { useLayoutStore } from "../../store/layoutStore";
 /**
  * The player app's frame (PLAN-009).
  *
- *   Tablets and up: the sidebar on the left (PlayerSidebar.jsx) — every place,
- *   the account and the theme — and beside it a top bar like the Admin portal's:
- *   the button that folds the sidebar to an icon rail, and where you are
+ *   Tablets and up: the sidebar on the left (PlayerSidebar.jsx) — every place
+ *   and the account — and beside it a top bar like the Admin portal's: the
+ *   button that folds the sidebar to an icon rail, and where you are
  *   ("Discover / Courts"). The fold is remembered in this browser.
- *   Phones: a slim top bar (brand, account, theme), the page in one column, and
- *   the bottom tab bar.
+ *   Phones: a slim top bar (brand, notifications, account), the page in one
+ *   column, and the bottom tab bar. The theme is in Settings (/me/settings).
  *
  * `wide` pages fill the space beside the sidebar, as in Admin (PLAN-009), and
  * line up with the top bar; the others keep a readable column. `footer` is the small print under the page.
@@ -73,7 +72,7 @@ const PublicLayout = ({ children, footer, wide = false, signIn = false }) => {
           </div>
         </header>
 
-        {/* Phones only: the brand, account and theme */}
+        {/* Phones only: the brand, notifications and account */}
         <header className="md:hidden px-4 py-3" style={{ borderBottom: "1px solid var(--color-line)" }}>
           <div className="flex items-center justify-between gap-3">
             <Link to="/" className="inline-flex items-center gap-2" style={{ textDecoration: "none" }}>
@@ -83,7 +82,6 @@ const PublicLayout = ({ children, footer, wide = false, signIn = false }) => {
             <div className="flex items-center gap-2">
               <NotificationBell />
               <PlayerAccountMenu showSignIn={signIn} />
-              <ThemeToggle />
             </div>
           </div>
         </header>

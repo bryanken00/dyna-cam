@@ -54,7 +54,7 @@ const VenueRow = ({ title, venues }) =>
   venues.length > 0 && (
     <section>
       <SectionLabel>{title}</SectionLabel>
-      <div className="flex gap-3 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 sm:overflow-visible">
+      <div className="flex gap-3 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 sm:overflow-visible">
         {venues.map((v) => (
           <VenueTile key={v.key} venue={v} />
         ))}

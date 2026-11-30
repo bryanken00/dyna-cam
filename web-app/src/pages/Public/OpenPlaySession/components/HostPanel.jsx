@@ -17,7 +17,7 @@ const EditForm = ({ form, error, onField, onSave, onCancel, isSaving }) => (
       <span style={label}>Name</span>
       <Input className="h-11" maxLength={100} value={form.title} onChange={(e) => onField("title", e.target.value)} />
     </label>
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <label className="block space-y-1.5">
         <span style={label}>Lowest level</span>
         <LevelSelect value={form.minLevel} onChange={(v) => onField("minLevel", v)} label="Lowest level" />

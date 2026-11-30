@@ -31,7 +31,7 @@ const Status = ({ e }) => {
 /** One event: its dates as a calendar block, name, venue, and a row per division. */
 const EventCard = ({ e }) => (
   <li>
-    <Link to={e.to} className="press h-full p-4 flex gap-4" style={{ ...card, textDecoration: "none" }}>
+    <Link to={e.to} className="press h-full p-4 flex gap-3 sm:gap-4" style={{ ...card, textDecoration: "none" }}>
       <span
         className="w-16 shrink-0 self-start flex flex-col items-center justify-center py-2 rounded-2xl"
         style={{ background: "var(--color-brand-court)", color: "var(--color-brand-on-court)" }}
@@ -83,7 +83,7 @@ const EventCard = ({ e }) => (
           </span>
         )}
       </span>
-      <ChevronRight className="h-4 w-4 shrink-0 self-center" style={{ color: "var(--color-text-muted)" }} />
+      <ChevronRight className="hidden sm:block h-4 w-4 shrink-0 self-center" style={{ color: "var(--color-text-muted)" }} />
     </Link>
   </li>
 );
@@ -125,7 +125,7 @@ const EventsPage = () => {
             />
           </div>
         ) : (
-          <ul className="m-0 p-0 list-none grid gap-3 lg:grid-cols-2">
+          <ul className="m-0 p-0 list-none grid grid-cols-1 gap-3 lg:grid-cols-2">
             {events.map((e) => (
               <EventCard key={e.key} e={e} />
             ))}

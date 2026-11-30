@@ -31,7 +31,7 @@ const PlayHistory = ({ sessions }) =>
   sessions.length > 0 && (
     <section>
       <SectionLabel>Open Play history</SectionLabel>
-      <ul className="m-0 p-0 list-none space-y-3">
+      <ul className="m-0 p-0 list-none grid grid-cols-1 gap-3 lg:grid-cols-2">
         {sessions.map((s) => (
           <li key={s.key} className="p-4 space-y-2" style={card}>
             <Link to={s.to} className="block" style={{ textDecoration: "none" }}>

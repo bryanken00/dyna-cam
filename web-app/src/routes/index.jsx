@@ -17,6 +17,8 @@ const PublicSignedIn = lazy(() => import("../pages/Public/SignedIn"));
 const PublicMyGames = lazy(() => import("../pages/Public/MyGames"));
 // Profile: name + phone, completed on the first sign-in (PLAN-006)
 const PublicProfile = lazy(() => import("../pages/Public/Profile"));
+// Settings: the profile at a glance, the theme, Sign out (PLAN-009)
+const PublicSettings = lazy(() => import("../pages/Public/Settings"));
 // PLAN-009 phase C: Open Play — the week's sessions, and one session's page
 const OpenPlay = lazy(() => import("../pages/Public/OpenPlay"));
 const OpenPlaySession = lazy(() => import("../pages/Public/OpenPlaySession"));
@@ -45,6 +47,7 @@ const RootRoutes = () => {
         <Route path="/signed-in" element={page(<PublicSignedIn />)} />
         <Route path="/me/games" element={page(<PublicMyGames />)} />
         <Route path="/me/profile" element={page(<PublicProfile />)} />
+        <Route path="/me/settings" element={page(<PublicSettings />)} />
         <Route path="/open-play" element={page(<OpenPlay />)} />
         <Route path="/open-play/host" element={page(<HostOpenPlay />)} />
         <Route path="/open-play/:playToken" element={page(<OpenPlaySession />)} />

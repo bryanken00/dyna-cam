@@ -135,7 +135,7 @@ const HostOpenPlayPage = () => {
                 <span style={label}>Name</span>
                 <Input className="h-11" maxLength={100} value={form.title} onChange={(e) => handleField("title", e.target.value)} placeholder="e.g., Saturday morning dinks" />
               </label>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block space-y-1.5">
                   <span style={label}>Lowest level</span>
                   <LevelSelect value={form.minLevel} onChange={(v) => handleField("minLevel", v)} label="Lowest level" />

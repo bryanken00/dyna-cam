@@ -200,7 +200,7 @@ const BookPage = () => {
             />
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
             {/* Left: date, then courts and hours (CR-047: tap as many as you like) */}
             <div className="p-5 space-y-6 min-w-0" style={cardStyle}>
               {/* Date */}

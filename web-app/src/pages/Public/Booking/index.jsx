@@ -165,7 +165,7 @@ const BookingPage = () => {
 
   return (
     <PublicLayout wide footer="Keep this page's link — it's how you get back to your booking.">
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6 lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 lg:items-start">
         {/* Left: status, paying, check-in, the code (CR-035: two columns on wide screens) */}
         <div className="space-y-4 min-w-0">
           {/* Status */}

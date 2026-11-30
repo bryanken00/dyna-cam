@@ -12,27 +12,38 @@ const TABS = [
 
 /**
  * PLAN-009: Discover's lists on phones — courts, Open Play, tournaments,
- * coaching. From tablets up the sidebar lists them instead, so this hides.
+ * coaching. The four share the row equally (icon over label), so none is cut
+ * off and nothing scrolls sideways. From tablets up the sidebar lists them
+ * instead, so this hides.
  */
 const DiscoverTabs = () => (
-  <nav aria-label="Discover" className="md:hidden inline-flex max-w-full overflow-x-auto p-1 gap-1" style={{ background: "var(--color-surface-sunken)", borderRadius: 12 }}>
+  <nav
+    aria-label="Discover"
+    className="md:hidden grid grid-cols-4 w-full p-1 gap-1"
+    style={{ background: "var(--color-surface-sunken)", borderRadius: 12 }}
+  >
     {TABS.map(({ to, label, icon: Icon }) => (
       <NavLink
         key={to}
         to={to}
         end
-        className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg shrink-0 whitespace-nowrap"
+        className="min-w-0 flex flex-col items-center justify-center gap-1 h-14 px-0.5 rounded-lg"
         style={({ isActive }) => ({
           textDecoration: "none",
-          fontSize: 13.5,
+          fontSize: 11.5,
+          letterSpacing: "-0.01em",
           fontWeight: isActive ? 600 : 500,
           color: isActive ? "var(--color-text-dark)" : "var(--color-text-secondary)",
           background: isActive ? "var(--color-surface)" : "transparent",
           border: isActive ? "1px solid var(--color-line)" : "1px solid transparent",
         })}
       >
-        <Icon className="size-4" strokeWidth={1.9} />
-        {label}
+        {({ isActive }) => (
+          <>
+            <Icon className="size-4.5 shrink-0" strokeWidth={isActive ? 2.1 : 1.9} />
+            <span className="max-w-full truncate">{label}</span>
+          </>
+        )}
       </NavLink>
     ))}
   </nav>

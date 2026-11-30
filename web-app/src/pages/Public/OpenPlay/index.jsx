@@ -352,7 +352,7 @@ const OpenPlayPage = ({ kind = "OpenPlay" }) => {
             {groups.map((g) => (
               <section key={g.date}>
                 <SectionLabel>{g.heading}</SectionLabel>
-                <ul className="m-0 p-0 list-none grid gap-3 lg:grid-cols-2">
+                <ul className="m-0 p-0 list-none grid grid-cols-1 gap-3 lg:grid-cols-2">
                   {g.sessions.map((s) => (
                     <SessionCard key={s.key} s={s} />
                   ))}

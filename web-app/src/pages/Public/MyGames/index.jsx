@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
-  History,
   PlayCircle,
   RotateCcw,
 } from "lucide-react";
@@ -25,7 +24,7 @@ import SectionLabel from "../../../components/SectionLabel";
 import CourtBand, { BandFact } from "../../../components/CourtBand";
 import Spinner from "../../../components/Spinner";
 import StatusDot from "../../../components/StatusDot";
-import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
+import SignInPrompt from "../../../components/player/SignInPrompt";
 import { decodeHTML } from "../../../utils/decode-html";
 import {
   BOOKING_STATUS_TONE,
@@ -148,23 +147,19 @@ const MyGamesPage = () => {
 
   if (!signedIn) {
     return (
-      <PublicLayout>
-        <div className="p-6" style={cardStyle}>
-          <ResultState
-            status="404"
-            icon={<History className="w-6 h-6" strokeWidth={1.8} />}
-            title="Your games"
-            description="Sign in with Google to see your bookings and the videos of every game you've played."
-            action={<GoogleSignInButton returnPath="/me/games" />}
-          />
-        </div>
+      <PublicLayout wide>
+        <SignInPrompt
+          title="Your games"
+          lead="Sign in to see your bookings, the courts you've played and the video of every game."
+          returnPath="/me/games"
+        />
       </PublicLayout>
     );
   }
 
   if (isLoading) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <Spinner className="py-24" tip="Loading your games…" />
       </PublicLayout>
     );
@@ -172,7 +167,7 @@ const MyGamesPage = () => {
 
   if (loadError) {
     return (
-      <PublicLayout>
+      <PublicLayout wide>
         <ResultState
           status="error"
           title="Couldn't load your games"
@@ -191,7 +186,7 @@ const MyGamesPage = () => {
   const empty = upcoming.length === 0 && totalPast === 0;
 
   return (
-    <PublicLayout>
+    <PublicLayout wide>
       <div className="space-y-6">
         {/* PLAN-009 design pass: the court band, with what's next */}
         <CourtBand title="Play" lead={player ? `Your games, spots and teams — ${player.email}` : "Your games, spots and teams."}>
@@ -225,7 +220,7 @@ const MyGamesPage = () => {
             {upcoming.length > 0 && (
               <section>
                 <SectionLabel>Coming up</SectionLabel>
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                   {upcoming.map((b) => (
                     <BookingCard key={b.bookingCode} booking={b} />
                   ))}
@@ -236,7 +231,7 @@ const MyGamesPage = () => {
             {past.length > 0 && (
               <section>
                 <SectionLabel>Played and past</SectionLabel>
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                   {past.map((b) => (
                     <BookingCard key={b.bookingCode} booking={b} />
                   ))}

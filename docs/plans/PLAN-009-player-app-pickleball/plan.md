@@ -433,3 +433,24 @@ Money actions in each (refund) also need `payments` write, as bookings do.
   email and in the app. New: a player's in-app notifications (`player_notifications`, a bell in the
   player app) — join requests, confirmed / declined, taken off, session cancelled. A venue's own
   session is unchanged: free → in at once, paid → held while the player pays online, in once paid.
+- 2026-11-30: Sign-in and Settings pass ("looks plain"). A signed-out Play or Profile tab opens on
+  the court band with Sign in with Google, and below it what signing in gives you (book courts,
+  your game videos in Google Drive, Open Play and tournaments) and a Browse courts link. The
+  sidebar's bottom corner works like the Admin portal's: signed in, your photo, name and email open
+  a menu (Profile, Settings, Sign out, which asks first); signed out, a short card with a
+  full-width Sign in with Google. The theme leaves the sidebar and the phone top bar for a new
+  Settings page (`/me/settings`): your profile (Edit profile → `/me/profile`), the theme (Auto /
+  Light / Dark) and Sign out. Settings takes Profile's place in the sidebar and the phone tab bar,
+  and the top bar reads "Settings / Profile" on the profile page. `/me/settings` is added to the
+  pages a Google sign-in may return to.
+- 2026-11-30: The You pages (Play, Clubs, Settings, Profile) are wide like Discover's, filling the
+  space beside the sidebar instead of a narrow centred column: their lists go two-up on large
+  screens (Book again / Following three or four across), and Profile's form sits beside the
+  Pickleball card.
+- 2026-11-30: Phone fixes: every list grid gets a single `grid-cols-1` column below its breakpoint
+  (a grid without one sized its column to the longest line, so Clubs and Tournaments ran off the
+  right edge of a phone). Discover's tabs share the row equally on phones (icon over label) instead
+  of scrolling sideways, and a tournament card drops its chevron on phones to give the divisions
+  room. Checked at 360 and 390 px wide: no page scrolls sideways.
+- 2026-11-30: Settings' theme is one row you tap to change (Auto → Light → Dark → Auto, three dots
+  show where you are) instead of three cards to pick from.

@@ -11,7 +11,7 @@ const PlaySpots = ({ spots }) =>
   spots.length > 0 && (
     <section>
       <SectionLabel>Open Play</SectionLabel>
-      <ul className="m-0 p-0 list-none space-y-3">
+      <ul className="m-0 p-0 list-none grid grid-cols-1 gap-3 lg:grid-cols-2">
         {spots.map((s) => (
           <li key={s.key}>
             <Link

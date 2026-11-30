@@ -11,7 +11,7 @@ const MyTournaments = ({ teams }) =>
   teams.length > 0 && (
     <section>
       <SectionLabel>Tournaments</SectionLabel>
-      <ul className="m-0 p-0 list-none space-y-3">
+      <ul className="m-0 p-0 list-none grid grid-cols-1 gap-3 lg:grid-cols-2">
         {teams.map((t) => (
           <li key={t.key}>
             <Link

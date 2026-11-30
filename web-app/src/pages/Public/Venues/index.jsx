@@ -143,7 +143,7 @@ const VenuesPage = () => {
           {openToday > 0 && <BandFact>{openToday} open today</BandFact>}
         </CourtBand>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start">
           <div className="space-y-4 min-w-0">
             {isLoading ? (
               <ListSkeleton rows={4} />
@@ -256,7 +256,7 @@ const VenuesPage = () => {
                     />
                   </div>
                 ) : (
-                  <ul className="p-0 list-none grid gap-3 2xl:grid-cols-2">
+                  <ul className="p-0 list-none grid grid-cols-1 gap-3 2xl:grid-cols-2">
                     {venues.map((v) => (
                       <VenueCard key={v.key} v={v} signedIn={signedIn} onFollow={handleFollow} followPending={followPending} />
                     ))}

@@ -43,8 +43,19 @@ export const playerSignInConfigured = () => {
 
 // ── where the player goes back to ───────────────────────────────────────────
 
-/** Player pages a sign-in may return to: /book…, /booking…, /me/games, /me/profile, /open-play… (path + a plain query). */
-const RETURN_ROOTS = ["/book", "/booking", "/me/games", "/me/profile", "/open-play", "/events", "/team-invite", "/clubs", "/coaching"];
+/** Player pages a sign-in may return to: /book…, /booking…, /me/games, /me/profile, /me/settings, /open-play… (path + a plain query). */
+const RETURN_ROOTS = [
+  "/book",
+  "/booking",
+  "/me/games",
+  "/me/profile",
+  "/me/settings",
+  "/open-play",
+  "/events",
+  "/team-invite",
+  "/clubs",
+  "/coaching",
+];
 const PATH_CHARS = /^[A-Za-z0-9_/-]+$/;
 const QUERY_CHARS = /^[A-Za-z0-9_\-=&%.:+]*$/;
 export const DEFAULT_RETURN_PATH = "/me/games";
