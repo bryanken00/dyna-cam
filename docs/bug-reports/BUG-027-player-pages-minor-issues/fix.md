@@ -15,6 +15,11 @@
 - [x] Live view blames the Wi-Fi when the page is https and the box http
 - [x] Live view may stay on a spinner after a link renewal with sound on
 
+## Reopened 2026-11-30 (QA round 2)
+
+- [ ] `GoogleSignInButton`: let a caller ask for nothing (`hideWhenOff`) where its own text already explains it; use that on SignedIn and the prompts
+- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+
 ## Wrap-up
 
 - [x] `cd front && npm run lint && npm run build` passes

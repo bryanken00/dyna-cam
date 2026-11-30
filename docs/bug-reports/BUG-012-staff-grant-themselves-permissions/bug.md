@@ -1,6 +1,6 @@
 # BUG-012 · Staff with Users or Roles write can give themselves every permission
 
-> **Status:** Fixed · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Open · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -37,6 +37,17 @@ caller's own, and don't check that `permissionId` exists.
 the permissions of the role they themselves hold, and
 [users.controller.js:157-229](../../../back/server/src/controllers/v1/admin/users.controller.js#L157) can move a user into any
 non-Owner role. All stay inside the caller's company.
+
+## Reopened 2026-11-30 (QA round 2)
+
+The fix guards grants but not **removals**. Removing a colleague's override drops them back
+to their role's level, which can be above the remover's own:
+`DELETE /admin/user-permissions/:accountId/:permissionId`
+([user-permissions.controller.js:166-193](../../../back/server/src/controllers/v1/admin/user-permissions.controller.js#L166)) only refuses
+your own account, and `POST /:accountId/bulk` deletes every override not in the new list without
+checking the level that leaves. So a Users-write holder whose own access was cut by an override can
+have a second account they control lift it, and anyone can lift a colleague's restriction above
+their own level. (Found by the round-2 security review; confirmed in code.)
 
 ## Resolution
 

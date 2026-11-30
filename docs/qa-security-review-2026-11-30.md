@@ -20,6 +20,34 @@ sign-out and permissions, Account Settings save, the game page's Save preview, b
 check-in, player sign-in with two tabs) and set each bug to `Verified`. The hardening items
 below are not part of PLAN-010.
 
+## Round 2 (same day, on the fix branch)
+
+The same four passes re-ran on `fix/qa-2026-11-30`. Most fixes hold, and nothing new is critical.
+Reopened: BUG-012, BUG-014, BUG-015, BUG-018, BUG-023 and BUG-027, whose fixes had gaps or caused
+regressions (see each bug's "Reopened" section). New:
+
+| Bug | Severity | What |
+| --- | --- | --- |
+| [BUG-028](bug-reports/BUG-028-money-two-decimals-rejects-prices/bug.md) | High | Prices like ₱19.99 / ₱149.95 refused as "more than 2 decimals" |
+| [BUG-029](bug-reports/BUG-029-preview-then-save-different-stretch/bug.md) | Medium | Preview, then Save, saves a different stretch |
+| [BUG-030](bug-reports/BUG-030-deleted-court-rate-blocks-settings/bug.md) | Medium | A deleted court's rate or closure blocks saving Booking settings |
+| [BUG-031](bug-reports/BUG-031-venue-edit-loses-address-parts/bug.md) | Medium | Venue edit can drop the barangay / city (hypothesis) |
+| [BUG-032](bug-reports/BUG-032-sign-in-long-return-path-400/bug.md) | Low | Sign-in with 9+ picked hours shows a raw error |
+| [BUG-033](bug-reports/BUG-033-profile-next-crashes-page/bug.md) | Low | A crafted Profile link crashes the page |
+| [BUG-034](bug-reports/BUG-034-removed-club-member-rejoins/bug.md) | Low | A removed club member can rejoin (needs a decision) |
+| [BUG-035](bug-reports/BUG-035-admin-minor-issues-round-2/bug.md) | Low | 11 minor Admin issues |
+| [BUG-036](bug-reports/BUG-036-player-pages-minor-issues-round-2/bug.md) | Low | 7 minor player-page issues |
+
+New hardening notes from round 2:
+- A Users-write holder can still suspend, delete, demote or restrict staff who outrank them
+  (BUG-012 only stops *raising* access) — consider "can't manage anyone above your level".
+- `DELETE /api/v1/upload/file` has no `checkPermission`: any staff account can delete its own
+  company's images, including other venues' logos.
+- `callerLevels` counts inactive permissions while `checkPermission` doesn't — harmless today.
+- `GET /player/play/hostable-bookings` returns the raw `venueId` in `group` to the booking's own
+  player — hash it like the other keys.
+- The profile can't keep a pre-BUG-013 flat-folder image (the venue logo has a fallback).
+
 ## Bugs logged
 
 | Bug | Severity | Area | What |

@@ -19,6 +19,12 @@
 - [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
 - [x] Users → Edit still saves and clears a phone on purpose
 
+## Reopened 2026-11-30 (QA round 2)
+
+- [ ] Merge only the profile fields (phone, role, company) from `/auth/me`, never `mustChangePassword`; invalidate `["account","me"]` when the password changes
+- [ ] `ProfileSection.jsx`: first / last name `max(50)` like `auth.validator.js`
+- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+
 ## Wrap-up
 
 - [x] `cd back && npm run lint && npm test` passes

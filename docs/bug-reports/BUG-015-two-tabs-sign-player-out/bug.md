@@ -1,6 +1,6 @@
 # BUG-015 · Two open tabs sign the player out everywhere
 
-> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Open · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -37,6 +37,24 @@ token of the player ([players.js:192-200](../../../back/server/src/utils/players
 
 Also: a refresh already in flight when the player signs out still calls `setSession` afterwards
 (`player.js:39-46`), which can sign them back in (likely, not reproduced).
+
+## Reopened 2026-11-30 (QA round 2)
+
+The fix covers tabs that receive each other's `storage` events, but two paths still sign the
+player out everywhere (round-2 player-app QA #2 and #3):
+
+1. **A tab writes its stale token back.** zustand `persist` saves `refreshToken` on *every* `set`
+   — including `setAccessToken(null)` on TOKEN_EXPIRED
+   ([player.js:129](../../../web-app/src/services/api/public/player.js#L129)), which runs outside the lock. A tab that
+   missed the other tab's event (e.g. restored from the back cache after Google or Xendit, which
+   gets no storage events) overwrites the current token with its old one; the next refresh reuses it
+   and the API revokes every session.
+2. **Sign-out racing a refresh.** Sign-out ([player.js:67](../../../web-app/src/services/requests/public/player.js#L67))
+   posts logout without taking the lock or waiting for a refresh in flight; if the logout lands first,
+   the refresh reuses a revoked token and every session (incl. the mobile app) is revoked.
+
+Also: the refresh request has no timeout, and now holds the cross-tab lock — a hung request blocks
+signed-in calls in every tab.
 
 ## Resolution
 

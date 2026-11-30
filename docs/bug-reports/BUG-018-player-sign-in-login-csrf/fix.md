@@ -18,6 +18,13 @@
 - [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
 - [x] The app sign-in (`?app=1`) and the staff Drive connect still work
 
+## Reopened 2026-11-30 (QA round 2)
+
+- [ ] `/signed-in`: when the page has a code but no secret for it, say so plainly ("Finish signing in on the same site you started — try again here") with a button that restarts sign-in on this origin, instead of "took too long"
+- [ ] Document that `PLAYER_APP_URL` must be the exact origin players use; set it locally (`http://localhost:4022` with the player app) and warn at API start-up when it differs from `ALLOWED_ORIGINS`' entries in an obvious way
+- [ ] `GoogleSignInButton`: skip the handler when a modifier key is held or it isn't a primary click; a `/start` without `bind` lands on a plain "Start signing in again" page, not "expired"
+- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+
 ## Wrap-up
 
 - [x] `cd back && npm run lint && npm test` passes

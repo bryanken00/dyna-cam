@@ -1,6 +1,6 @@
 # BUG-014 · Saving Account Settings deletes your phone number
 
-> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Open · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -39,6 +39,17 @@ form from `useAdminAuthStore.userData`, which comes only from the login response
 Related: after the save the store gets `response.data.user` (`{...req.user}`), which has no
 `roleName` / `companyName`, so the account menu loses the role and company until the next login
 (`ProfileSection.jsx:63`).
+
+## Reopened 2026-11-30 (QA round 2)
+
+**Regression from the fix.** `GET /auth/me` returns `...req.user`, which includes
+`mustChangePassword`, and Account Settings merges the whole reply into the stored user
+([ProfileSection.jsx:50-58](../../../front/src/pages/Admin/AccountSettings/components/ProfileSection.jsx#L50)). The reply is
+cached 60 s and the password section never refreshes it, so a staff member who just changed a
+temporary password and comes back to Account Settings within a minute gets
+`mustChangePassword: true` merged back — the "Change your password to continue" lock returns on
+every page until a reload. (Round-2 Admin QA R1; confirmed in code.) Also: Account Settings' name
+fields lack the API's 50-character limit.
 
 ## Resolution
 

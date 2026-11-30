@@ -20,6 +20,13 @@
 - [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
 - [x] The Owner can still manage everyone; a manager can still manage staff below them
 
+## Reopened 2026-11-30 (QA round 2)
+
+- [ ] Removing an override (DELETE, and every current override missing from a bulk list) counts as granting the target's role level for that permission: run `grantProblem` against `roleGrants(target.roleId)` for those permissions
+- [ ] Tests: a removal that would raise someone above the remover is refused; a removal at or below the remover's level still works; the Owner can remove anything
+- [ ] front/: Roles → Manage permissions hidden for the role you hold, levels above your own disabled in the Roles permissions drawer; the user Edit form doesn't offer changing your own role or roles above your own (round-2 Admin QA #6)
+- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+
 ## Wrap-up
 
 - [x] `cd back && npm run lint && npm test` passes

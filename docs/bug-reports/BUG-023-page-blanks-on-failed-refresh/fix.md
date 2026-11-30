@@ -17,6 +17,12 @@
 - [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
 - [x] A truly bad link still shows the error
 
+## Reopened 2026-11-30 (QA round 2)
+
+- [ ] Both Booking pages: a 404/400 shows the not-found state even when a booking was loaded; `reconnecting` only for other errors
+- [ ] Clear `reconnecting` on the next successful fetch for unpolled statuses too (or refetch once after an error)
+- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+
 ## Wrap-up
 
 - [x] `cd front && npm run lint && npm run build` passes

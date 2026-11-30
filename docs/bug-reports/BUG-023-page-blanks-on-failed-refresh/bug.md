@@ -1,6 +1,6 @@
 # BUG-023 · The game page goes blank when one background refresh fails
 
-> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -32,6 +32,15 @@ The page switches to "Couldn't load this session"; on the next good poll it come
 using the cached data React Query keeps after a failed refetch. Same pattern:
 `front/src/pages/Public/Booking/index.jsx:126`, `front/src/pages/Public/Clip/index.jsx:175`.
 Board and Stream already do it right (`loadError && !setup`).
+
+## Reopened 2026-11-30 (QA round 2)
+
+**Regression from the fix** on both apps' Booking page
+([hooks.jsx:218-222](../../../front/src/pages/Public/Booking/hooks.jsx#L218), same in `web-app/`): `notFound` now
+needs `!booking`, so a booking deleted while its page is open never shows "not found" — the old
+booking stays on screen under a spinning "Reconnecting…" that never clears, still polling the 404.
+For statuses that aren't polled, a failed focus refresh leaves the spinner until the next focus.
+(Round-2 QA, both apps.)
 
 ## Resolution
 

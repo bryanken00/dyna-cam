@@ -1,6 +1,6 @@
 # BUG-018 · A player can be signed in to someone else's account (login CSRF)
 
-> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -33,6 +33,21 @@ The victim is signed in as the attacker.
 return path but isn't bound to the starting browser (no cookie or nonce), and the 60-second
 `/signed-in?code=` is a bearer code on the web flow. The app flow (`?app=1`) already binds the
 code to a PKCE-style verifier; the web flow doesn't.
+
+## Reopened 2026-11-30 (QA round 2)
+
+**Regressions from the fix** (round-2 QA, both apps):
+
+1. **Sign-in fails when Google returns to a different address than the one it started on.** The
+   per-tab secret is in `sessionStorage`, which belongs to one origin. The API sends the player
+   back to `PLAYER_APP_URL` (or `APP_URL` when empty) — so starting on `localhost` and returning
+   to the LAN IP, starting on the player app (4022) while `PLAYER_APP_URL` is empty (back to 4020),
+   or `www` vs the bare domain in production, finds no secret: the code is burned and the player
+   sees "That sign-in took too long", every time. Before the fix this worked.
+2. **New tab / modifier clicks.** The link's `href` has no `bind`, so middle-click, long-press
+   "Open in new tab" or a copied link land on "That sign-in took too long"; Ctrl/Cmd/Shift-click is
+   forced into the same tab (`preventDefault` + `location.assign`)
+   ([GoogleSignInButton.jsx:57](../../../web-app/src/components/player/GoogleSignInButton.jsx#L57), same in `front/`).
 
 ## Resolution
 

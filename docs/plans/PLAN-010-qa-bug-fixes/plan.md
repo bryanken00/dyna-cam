@@ -191,3 +191,11 @@ own; the fix for each is in its line.
     `stats` to the Users and Roles lists and a `/admin/home` landing route.
   - BUG-017 wasn't reproduced in a browser (the headless probe didn't render); the fix refuses the
     input either way.
+- 2026-11-30: QA round 2 on this branch (same four passes). Most fixes hold. Reopened six whose
+  fixes had gaps or caused regressions — BUG-012 (removing an override can raise someone above the
+  remover), BUG-014 (the profile merge brings back "must change password"), BUG-015 (a stale tab
+  writes its old token back; sign-out racing a refresh), BUG-018 (sign-in fails when Google
+  returns to a different address than it started on; new-tab / modifier clicks), BUG-023 (a 404
+  after load shows "Reconnecting…" forever), BUG-027 (doubled "isn't available" text). New:
+  BUG-028 – BUG-036, the worst BUG-028 (money's 2-decimal check refuses ₱19.99, ₱149.95 …,
+  pre-existing). Added as Phase 7.

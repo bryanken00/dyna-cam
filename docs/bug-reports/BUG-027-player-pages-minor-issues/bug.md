@@ -1,6 +1,6 @@
 # BUG-027 · Player pages: minor issues found in QA
 
-> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Open · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -34,6 +34,13 @@ Each item behaves as described in its fix line in [fix.md](fix.md).
 ## Actual
 
 As listed above.
+
+## Reopened 2026-11-30 (QA round 2)
+
+Item 6 (**regression**): where a prompt's own text already says sign-in is off, the button's
+replacement repeats it — `/signed-in?error=off` reads "Signing in isn't available right now" twice
+([index.jsx:104](../../../web-app/src/pages/Public/SignedIn/index.jsx#L104)); the same doubling appears on the sign-in
+prompts on Play / Profile, Event and Open Play. (Round-2 player-app QA #7.)
 
 ## Resolution
 

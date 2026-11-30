@@ -18,6 +18,13 @@
 - [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
 - [x] The same pattern in `front/` (staff and back-office stores): check and log separately if affected
 
+## Reopened 2026-11-30 (QA round 2)
+
+- [ ] `playerStore.js`: never write a stale refresh token — `setAccessToken` must not persist (`partialize` reads the stored value, or keep the access token outside the persisted store); on `pageshow` with `persisted`, rehydrate from storage
+- [ ] Sign-out: run inside `acrossTabs`, after awaiting any refresh in flight, with `readStoredRefreshToken()`
+- [ ] Give the refresh request a timeout (e.g. 15 s) so a hung request releases the lock
+- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+
 ## Wrap-up
 
 - [x] `cd back && npm run lint && npm test` passes
