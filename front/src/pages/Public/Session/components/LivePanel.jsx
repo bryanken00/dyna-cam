@@ -112,11 +112,19 @@ const useHlsPlayer = (videoRef, link) => {
 
     let hls = null;
     let cancelled = false;
+    // BUG-027: iOS refuses to start a video with sound outside a tap (a renewed link
+    // starts by itself) — fall back to muted rather than sit on the spinner
+    const start = () =>
+      video.play().catch((err) => {
+        if (cancelled || err?.name !== "NotAllowedError" || video.muted) return;
+        video.muted = true;
+        video.play().catch(() => {});
+      });
     if (nativeHlsOnly(video)) {
       // No Media Source: the browser plays HLS itself — no hls.js download
       video.addEventListener("error", onError);
       video.src = link.url;
-      video.play().catch(() => {});
+      start();
     } else {
       // hls.js is loaded only here, so the game page stays light otherwise
       import("hls.js")
@@ -138,7 +146,7 @@ const useHlsPlayer = (videoRef, link) => {
           });
           hls.loadSource(link.url);
           hls.attachMedia(video);
-          video.play().catch(() => {});
+          start();
         })
         .catch(onError);
     }
@@ -193,8 +201,18 @@ const LivePanel = ({ live }) => {
   useEffect(() => {
     if (videoRef.current) videoRef.current.muted = muted;
   }, [muted]);
+  // BUG-027: the player may mute itself (iOS, no tap) — the sound button follows
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+    const onVolume = () => setMuted(video.muted);
+    video.addEventListener("volumechange", onVolume);
+    return () => video.removeEventListener("volumechange", onVolume);
+  }, []);
 
-  const canPlay = Boolean(link) && !blockedByPage(link.url);
+  // BUG-027: an https page can't play the box's http link — that's the certificate, not the Wi-Fi
+  const blocked = Boolean(link) && blockedByPage(link.url);
+  const canPlay = Boolean(link) && !blocked;
   const showVideo = canPlay && state !== "error";
   const cameraName = twoCameras ? `Cam ${camera}` : null;
 
@@ -320,11 +338,14 @@ const LivePanel = ({ live }) => {
               className="font-medium"
               style={{ fontSize: 15, color: "var(--color-text-dark)" }}
             >
-              {link && cameraName
-                ? `No live video from ${cameraName} right now`
-                : "Live view needs the venue Wi-Fi"}
+              {blocked
+                ? "Live view can't play on this secure page until the court's recorder has its certificate"
+                : link && cameraName
+                  ? `No live video from ${cameraName} right now`
+                  : "Live view needs the venue Wi-Fi"}
             </span>
             <span style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
+              {blocked ? "Ask the front desk. " : ""}
               Recording isn&apos;t affected — the game is still being saved.
             </span>
           </div>

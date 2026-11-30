@@ -43,6 +43,8 @@ export const useRefundPayment = () => {
       queryClient.invalidateQueries({ queryKey: ["payments"] });
       queryClient.invalidateQueries({ queryKey: ["clips"] });
       queryClient.invalidateQueries({ queryKey: ["sessions"] }); // CR-015: a game locks again
+      // BUG-024: a refunded booking shows Refunded, not "Refund failed"
+      queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
     onError: (error) => {
       toast.error(

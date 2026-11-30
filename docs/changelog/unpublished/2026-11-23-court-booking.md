@@ -38,3 +38,5 @@ Payments shows each venue's online money for settling up.
   found — `BOOKINGS_PATH` is now `/admin/dyna-cam/bookings`.
 - front/ (BUG-009, before release): copy buttons inside drawers and dialogs (e.g. Copy the player's link)
   copied nothing on the plain-http LAN address — `copyText()`'s fallback now works inside a dialog.
+- BUG-020 (fixed before release): a Confirmed booking's page (front and web-app) refreshes every minute and on returning to the tab, so "I'm at the court" appears at check-in time without a reload; an Open Play session page refreshes before its start and while Live.
+- BUG-024 (fixed before release): adding, changing or deleting a court or venue refreshes the Bookings and Payments pickers (a new court is pickable at once, a deleted venue disappears); a refund refreshes Bookings; a closure refreshes Payments.

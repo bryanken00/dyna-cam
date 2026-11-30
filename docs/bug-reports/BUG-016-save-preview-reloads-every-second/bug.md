@@ -1,6 +1,6 @@
 # BUG-016 · Save preview reloads every second and never plays
 
-> **Status:** Open · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -41,4 +41,4 @@ re-runs the effect with `videoRef.current === null` and stays on the error (`Pre
 
 ## Resolution
 
-—
+The preview length is frozen when Preview is tapped (`SaveStretch.jsx`), `PreviewPlayer` reads it from a ref instead of reloading on change, and the `<video>` stays mounted (hidden) in the error state so Preview again works. Not yet tried in the browser.

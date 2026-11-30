@@ -11,6 +11,15 @@ public GET endpoints were probed on a local server; pages were rendered in headl
 locally, so signed-in and payment flows were checked by reading code. Every bug below was traced
 in code before it was logged; BUG-017 is still a hypothesis until it's tried in a browser.
 
+## Status
+
+All 17 bugs are **Fixed** on branch `fix/qa-2026-11-30` (PLAN-010,
+[plans/PLAN-010-qa-bug-fixes](plans/PLAN-010-qa-bug-fixes/plan.md)), with API tests for the
+security and data fixes. Still to do by hand: try the flows in a browser / on a phone (staff
+sign-out and permissions, Account Settings save, the game page's Save preview, booking pay and
+check-in, player sign-in with two tabs) and set each bug to `Verified`. The hardening items
+below are not part of PLAN-010.
+
 ## Bugs logged
 
 | Bug | Severity | Area | What |

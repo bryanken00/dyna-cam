@@ -7,6 +7,7 @@ import { ComponentLoader } from "../../components/LoadingFallback";
 import NotFound from "../../components/NotFound";
 import { useAdminAuthStore } from "../../store/authStore";
 import { Auth, UnAuth } from "../ValidateAuth";
+import AdminHome from "../AdminHome";
 import { ProtectedRoute } from "../../components/ProtectedRoute";
 
 const Login = lazy(() => import("../../pages/Admin/Login"));
@@ -295,7 +296,7 @@ const AdminRoute = () => {
     <Routes>
       <Route
         element={
-          <UnAuth store={useAdminAuthStore} redirect="/admin/dashboard" />
+          <UnAuth store={useAdminAuthStore} redirect="/admin/home" />
         }
       >
         <Route
@@ -326,6 +327,8 @@ const AdminRoute = () => {
       </Route>
 
       <Route element={<Auth store={useAdminAuthStore} redirect="/admin" />}>
+        {/* BUG-026: after sign-in → the first page this staff member may open */}
+        <Route path="home" element={<AdminHome navigations={navigations} />} />
         {/* PLAN-003: printable A5 "Book a court" sign — full page, new tab */}
         <Route
           path="setup/venues/:venueId/booking-sign"
@@ -457,7 +460,7 @@ const AdminRoute = () => {
             }
           />
 
-          <Route path="*" element={<NotFound homePath="/admin/dashboard" />} />
+          <Route path="*" element={<NotFound homePath="/admin/home" />} />
         </Route>
       </Route>
     </Routes>

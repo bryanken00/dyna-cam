@@ -179,7 +179,7 @@ export const openCheckout = async (db, { bookingId }) => {
 };
 
 /** CR-047: an order's bookings still waiting for this checkout (Pending, Unpaid, hold not run out). */
-const unpaidOrderBookings = (db, orderId, now) =>
+export const unpaidOrderBookings = (db, orderId, now) =>
   db.query(
     `SELECT b.bookingId, b.bookingCode, b.manageToken, b.startAt, b.endAt, b.price, b.email,
             b.holdExpiresAt, b.checkoutId, c.name AS courtName, v.name AS venueName

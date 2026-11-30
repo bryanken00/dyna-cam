@@ -29,3 +29,4 @@ stay picked while you look at another day, and reloading the page warns before i
 - front/: `/book/…` multi-pick picker and summary; Admin booking detail "Paid together with";
   Booking settings drops Longest booking.
 - app/, edge/: no change.
+- BUG-019 (fixed before release): a booking's page shows the whole order's total on Pay / Pay again and lists the order's courts (`GET /public/bookings/:manageToken` returns `order`: total and courts, no IDs, while the booking is unpaid with others). Test: `back/tests/booking-orders.test.js`.

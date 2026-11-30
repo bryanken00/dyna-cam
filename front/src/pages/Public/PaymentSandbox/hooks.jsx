@@ -28,7 +28,9 @@ export const usePaymentSandboxPageHooks = () => {
   const notFound = error?.response?.status === 404 || error?.response?.status === 400;
 
   const goBack = useCallback(() => {
-    if (checkout?.returnUrl) window.location.assign(checkout.returnUrl);
+    // BUG-021: back without paying = a cancelled checkout
+    const back = checkout?.failureUrl || checkout?.returnUrl;
+    if (back) window.location.assign(back);
   }, [checkout]);
 
   const handlePay = useCallback(() => {

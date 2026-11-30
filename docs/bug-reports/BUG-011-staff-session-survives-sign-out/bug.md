@@ -1,6 +1,6 @@
 # BUG-011 · A staff session keeps working after sign-out
 
-> **Status:** Open · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -48,4 +48,4 @@ tokens check `type` and are not affected.
 
 ## Resolution
 
-—
+The staff JWT strategy refuses any token whose `type` isn't `access` (`back/server/src/middlewares/passport.jwt.config.js`), and the Admin portal's Logout calls the server logout (revoking the refresh token) before clearing the local session (`front/src/components/layout/BasicLayout.jsx`, `services/requests/admin/auth.js`). Test: `back/tests/staff-token-type.test.js`.

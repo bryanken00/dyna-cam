@@ -1,6 +1,6 @@
 # BUG-017 · The sign-in page's Go back link can open another site
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -36,4 +36,4 @@ resolves it to another origin and renders an external `<a>` (`:89`). The API's o
 
 ## Resolution
 
-—
+Both `SignedIn` pages accept a return path only under the player pages, with the API's character rules (`front/` and `web-app/src/pages/Public/SignedIn/index.jsx`). `/\evil.com` now resolves to `/me/games`. The original redirect wasn't reproduced in a browser (the headless probe didn't render the page); the fix refuses that input either way.

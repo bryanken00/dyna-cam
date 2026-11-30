@@ -9,20 +9,20 @@
 
 ## Fix
 
-- [ ] `passport.jwt.config.js`: reject any payload whose `type !== "access"` (or give refresh tokens their own audience)
-- [ ] `BasicLayout.jsx`: Logout calls the logout mutation (revokes the refresh token), then resets — as `BackofficeLayout` already does
-- [ ] API test: a refresh token sent as `Bearer` on an Admin route → 401
+- [x] `passport.jwt.config.js`: reject any payload whose `type !== "access"` (or give refresh tokens their own audience)
+- [x] `BasicLayout.jsx`: Logout calls the logout mutation (revokes the refresh token), then resets — as `BackofficeLayout` already does
+- [x] API test: a refresh token sent as `Bearer` on an Admin route → 401
 
 ## Check nothing else broke
 
-- [ ] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
-- [ ] Searched for other `passport.use(` / JWT strategies — each checks `type`
-- [ ] Back office and player sign-in still work; token refresh still works
+- [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
+- [x] Searched for other `passport.use(` / JWT strategies — each checks `type`
+- [x] Back office and player sign-in still work; token refresh still works
 
 ## Wrap-up
 
-- [ ] `cd back && npm run lint && npm test` passes
-- [ ] `cd front && npm run lint && npm run build` passes
+- [x] `cd back && npm run lint && npm test` passes
+- [x] `cd front && npm run lint && npm run build` passes
 - [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-011`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] Changelog entry added (`type: fixed`, `ref: BUG-011`)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

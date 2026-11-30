@@ -45,6 +45,8 @@ export const useTournamentDetailHooks = () => {
   const tournament = data?.data?.tournament || null;
   const divisions = data?.data?.divisions || [];
   const editable = tournament && ["Draft", "Open", "Closed"].includes(tournament.status);
+  // BUG-026: the API draws only once registration has opened, until it's finished
+  const canDraw = Boolean(tournament) && ["Open", "Closed", "Live"].includes(tournament.status);
 
   const handleCopy = useCallback(async () => {
     const ok = await copyText(tournament.shareUrl);
@@ -74,6 +76,7 @@ export const useTournamentDetailHooks = () => {
     tournament,
     divisions,
     editable,
+    canDraw,
     nextSteps: tournament ? NEXT[tournament.status] || [] : [],
     isLoading,
     isFetching,

@@ -1,6 +1,6 @@
 # BUG-015 · Two open tabs sign the player out everywhere
 
-> **Status:** Open · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -40,4 +40,4 @@ Also: a refresh already in flight when the player signs out still calls `setSess
 
 ## Resolution
 
-—
+Player tokens are shared across tabs (`storage` event), refreshes are serialised across tabs (Web Locks, with a re-read of storage as the fallback), and a refresh that finishes after sign-out is dropped and revoked (`web-app/src/store/playerStore.js`, `services/api/public/player.js`). Not yet tried with two signed-in tabs.

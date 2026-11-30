@@ -34,3 +34,5 @@ possible: players without one call the venue or book at the front desk.
 - run.sh / run-mac.sh / update-ip.sh keep `GOOGLE_LOGIN_REDIRECT_URI` on localhost. Locally, sign
   in from the Mac's own browser: Google only returns to `localhost`.
 - app/, edge/: no change.
+- BUG-017 (fixed before release): the `/signed-in` page (front and web-app) accepts a return path only under the player pages (the API's `safeReturnPath` rule), so its Go back link can't be pointed at another site.
+- BUG-018 (fixed before release): a web sign-in is bound to the tab that started it — the button sends a per-tab secret as `bind` to `/auth/google/start`, the API keeps its hash as the code's challenge, and the `/signed-in` page redeems the code with the secret. A sign-in link made in someone else's browser can't sign a player in to that account. A web start without `bind` is sent back to try again. The mobile app's flow (`?app=1`) is unchanged. Test: `back/tests/player-sign-in.test.js`.

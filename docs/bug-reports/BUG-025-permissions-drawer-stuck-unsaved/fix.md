@@ -9,16 +9,16 @@
 
 ## Fix
 
-- [ ] Clear `hasChanges` when the drawer opens for a user (or in the `[data]` effect, and on Discard)
+- [x] Clear `hasChanges` when the drawer opens for a user (or in the `[data]` effect, and on Discard)
 
 ## Check nothing else broke
 
-- [ ] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
-- [ ] Saving and Reset still work
+- [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
+- [x] Saving and Reset still work
 
 ## Wrap-up
 
-- [ ] `cd front && npm run lint && npm run build` passes
+- [x] `cd front && npm run lint && npm run build` passes
 - [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-025`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] Changelog entry added (`type: fixed`, `ref: BUG-025`)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

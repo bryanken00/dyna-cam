@@ -1,6 +1,6 @@
 # BUG-013 · Any staff account can delete another company's uploaded files
 
-> **Status:** Open · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -39,4 +39,4 @@ lets a company save another company's file as its own venue logo
 
 ## Resolution
 
-—
+General uploads are stored per company (`uploads/admin/images/{companyId}/`); `canAccessUpload()` allows only your own avatar / signature and your company's images — never clips or snapshots; a venue may keep a pre-fix flat-folder logo only if it's already one of its company's logos. Tests in `back/tests/uploads.test.js`.

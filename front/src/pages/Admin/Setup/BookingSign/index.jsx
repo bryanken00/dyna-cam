@@ -30,7 +30,9 @@ const BookingSignPage = () => {
   }
 
   if (error || !settings || !bookingUrl) {
-    const missing = error?.response?.status === 404 || !settings;
+    // BUG-026: only a 404 (or no settings at all) means the venue is gone
+    const missing = error ? error.response?.status === 404 : !settings;
+    const failed = Boolean(error) && !missing;
     return (
       <div
         className="min-h-screen flex items-center justify-center"
@@ -38,11 +40,13 @@ const BookingSignPage = () => {
       >
         <ResultState
           status={missing ? "404" : "error"}
-          title={missing ? "Venue not found" : error ? "Couldn't load the sign" : "Online booking is off"}
+          title={missing ? "Venue not found" : failed ? "Couldn't load the sign" : "Online booking is off"}
           description={
             missing
               ? "This venue may have been deleted. Close this tab and pick it again from Venues."
-              : "Turn online booking on from the venue page, then print the sign again."
+              : failed
+                ? error.response?.data?.message || "Check your connection, then reload this tab."
+                : "Turn online booking on from the venue page, then print the sign again."
           }
         />
       </div>

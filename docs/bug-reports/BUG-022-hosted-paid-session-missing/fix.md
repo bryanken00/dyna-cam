@@ -9,17 +9,17 @@
 
 ## Fix
 
-- [ ] `payable()`: keep rows whose session is player-hosted (fee paid to the host)
-- [ ] API test: a hosted paid session at a no-Xendit venue is listed
+- [x] `payable()`: keep rows whose session is player-hosted (fee paid to the host)
+- [x] API test: a hosted paid session at a no-Xendit venue is listed
 
 ## Check nothing else broke
 
-- [ ] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
-- [ ] A venue's own paid session at a no-Xendit venue is still hidden
+- [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
+- [x] A venue's own paid session at a no-Xendit venue is still hidden
 
 ## Wrap-up
 
-- [ ] `cd back && npm run lint && npm test` passes
+- [x] `cd back && npm run lint && npm test` passes
 - [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-022`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] Changelog entry added (`type: fixed`, `ref: BUG-022`)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

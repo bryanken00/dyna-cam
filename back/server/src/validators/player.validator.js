@@ -11,6 +11,9 @@ export const googleStartQuerySchema = z
     // PLAN-009: the mobile app — back to dgsports://signed-in, with a PKCE-style challenge
     app: z.enum(["1"]).optional(),
     challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "Invalid challenge").optional(),
+    // BUG-018: the web page's per-tab secret — its hash binds the sign-in to this browser
+    // (the code then redeems only with it), so nobody can sign a victim in to their account
+    bind: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/, "Invalid sign-in").optional(),
   })
   .refine((q) => !q.app || q.challenge, { message: "The app sends a challenge", path: ["challenge"] });
 

@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import dayjs from "dayjs";
 import { z } from "zod";
 
+import { apiErrorMessage } from "../../../utils/apiError";
 import { decodeHTML } from "../../../utils/decode-html";
 import { hourMinutes } from "../../../utils/dynaCam";
 import { zPhone } from "../../../utils/phoneFormat";
@@ -45,7 +46,7 @@ const withDatePicks = (byDate, day, picks) => {
 /** A failed booking → the sentence under the button. */
 const bookErrorMessage = (error) => {
   const status = error?.response?.status;
-  const apiMessage = error?.response?.data?.message;
+  const apiMessage = apiErrorMessage(error);
   if (status === 429) return apiMessage || "Too many tries — wait a minute and try again.";
   if (status === 401) return "Your sign-in has ended — sign in with Google again to book.";
   if (!error?.response) return "Couldn't reach DGSports — check your connection and try again.";
@@ -155,6 +156,17 @@ export const useBookPageHooks = () => {
   }, []);
   const [bookError, setBookError] = useState("");
   const [isRedirecting, setIsRedirecting] = useState(false);
+  // BUG-027: back from the checkout through the browser's back button (the page restored
+  // from its cache): the Book button mustn't stay spinning, and leaving warns again
+  useEffect(() => {
+    const onShow = (event) => {
+      if (!event.persisted) return;
+      setIsRedirecting(false);
+      leavingOnPurpose = false;
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   // A date from the URL counts only if it hasn't passed (CR-048: no last date)
   const datePicked = pickedDate && pageData && pickedDate >= pageData.today;

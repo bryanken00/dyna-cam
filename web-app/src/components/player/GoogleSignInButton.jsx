@@ -1,8 +1,10 @@
 import { useLocation } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-import { playerSignInUrl } from "../../services/api/public/player";
+import { playerSignInUrl, startPlayerSignInUrl } from "../../services/api/public/player";
+import { useSignInAvailable } from "../../services/requests/public/bookings";
 
 /** Google's "G" mark — Google's brand colours, never themed (their sign-in branding rules). */
 const GoogleMark = () => (
@@ -33,10 +35,34 @@ const GoogleMark = () => (
  */
 const GoogleSignInButton = ({ returnPath, label = "Sign in with Google", size = "lg", className, onClick }) => {
   const location = useLocation();
+  // BUG-027: Google sign-in is off on this server — say so instead of a button that can't work
+  const signInAvailable = useSignInAvailable();
   const back = returnPath || `${location.pathname}${location.search}`;
+  if (!signInAvailable) {
+    // The compact spots (the sidebar rail, the top bar) just leave it out
+    if (size === "icon" || size === "sm") return null;
+    return (
+      <span
+        role="note"
+        className={cn("inline-flex items-center", className)}
+        style={{ fontSize: 13.5, color: "var(--color-text-secondary)" }}
+      >
+        Signing in isn't available right now
+      </span>
+    );
+  }
   return (
     <Button asChild variant="outline" size={size} className={className}>
-      <a href={playerSignInUrl(back)} onClick={onClick}>
+      <a
+        href={playerSignInUrl(back)}
+        onClick={(event) => {
+          onClick?.(event);
+          if (event.defaultPrevented) return;
+          // BUG-018: the tab's sign-in secret is made on the tap, then the sign-in starts
+          event.preventDefault();
+          window.location.assign(startPlayerSignInUrl(back));
+        }}
+      >
         <GoogleMark />
         {label}
       </a>

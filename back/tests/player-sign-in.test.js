@@ -13,6 +13,8 @@ const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const ALL_DAY = EVERY_DAY.map((dayOfWeek) => ({ dayOfWeek, opensAt: "00:00", closesAt: "24:00" }));
 const CLIENT_ID = "test-client.apps.googleusercontent.com";
 const APP = "http://app.test";
+// BUG-018: the web page's per-tab secret — the start sends it, the redemption proves it
+const VERIFIER = "web-tab-secret-0123456789abcdefghijklmnopqrstuvwxyz";
 
 /** A fake Google token endpoint: code "refuse" → 400; else the code is the claims. */
 const fakeGoogleToken = () =>
@@ -57,7 +59,7 @@ describe("player sign-in with Google (PLAN-006)", () => {
 
   /** Start a sign-in → { state, nonce } from the Google URL it sends the browser to. */
   const start = async (returnPath = "/me/games") => {
-    const google = await go(`/api/v1/auth/google/start?return=${encodeURIComponent(returnPath)}`);
+    const google = await go(`/api/v1/auth/google/start?return=${encodeURIComponent(returnPath)}&bind=${VERIFIER}`);
     return {
       url: google,
       state: google.searchParams.get("state"),
@@ -99,7 +101,7 @@ describe("player sign-in with Google (PLAN-006)", () => {
   const signIn = async (claims = {}) => {
     const back = await callback(await start(), claims);
     const res = await ctx.api("POST", "/player/session", {
-      body: { code: back.searchParams.get("code") },
+      body: { code: back.searchParams.get("code"), verifier: VERIFIER },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return { token: res.data.accessToken.token, refreshToken: res.data.refreshToken.token };
@@ -166,11 +168,13 @@ describe("player sign-in with Google (PLAN-006)", () => {
       assert.equal(url.searchParams.get("scope"), "openid email profile");
       assert.equal(url.searchParams.get("response_type"), "code");
       assert.ok(nonce && state);
-      const { readLoginState } = await ctx.importFromBack("server/src/utils/googleSignIn.js");
+      const { challengeOf, readLoginState } = await ctx.importFromBack("server/src/utils/googleSignIn.js");
       assert.deepEqual(readLoginState(state), {
         returnPath: `/book/${home.token}?date=2026-12-01`,
         nonce,
-        challenge: null, // PLAN-009: only the mobile app sends one
+        // BUG-018: the web page's secret, hashed — the code redeems only with it
+        challenge: challengeOf(VERIFIER),
+        app: false,
       });
     });
 
@@ -190,7 +194,7 @@ describe("player sign-in with Google (PLAN-006)", () => {
       const code = back.searchParams.get("code");
       assert.ok(code && !back.search.includes("token"));
 
-      const first = await ctx.api("POST", "/player/session", { body: { code } });
+      const first = await ctx.api("POST", "/player/session", { body: { code, verifier: VERIFIER } });
       assert.equal(first.status, 200, JSON.stringify(first.body));
       const me = await ctx.api("GET", "/player/me", { player: first.data.accessToken.token });
       assert.equal(me.status, 200);
@@ -206,8 +210,25 @@ describe("player sign-in with Google (PLAN-006)", () => {
         profileComplete: false,
       });
 
-      const again = await ctx.api("POST", "/player/session", { body: { code } });
+      const again = await ctx.api("POST", "/player/session", { body: { code, verifier: VERIFIER } });
       assert.equal(again.status, 400);
+    });
+
+    it("redeems a web code only in the browser that started it (BUG-018)", async () => {
+      const back = await callback(await start());
+      const code = back.searchParams.get("code");
+      // Someone else's browser — no secret, or another tab's — gets nothing
+      assert.equal((await ctx.api("POST", "/player/session", { body: { code } })).status, 400);
+      const wrong = await ctx.api("POST", "/player/session", {
+        body: { code, verifier: "another-tab-secret-0123456789abcdefghijklmnopqrstuv" },
+      });
+      assert.equal(wrong.status, 400);
+    });
+
+    it("sends a web start without its secret back to try again (BUG-018)", async () => {
+      const back = await go("/api/v1/auth/google/start?return=%2Fme%2Fgames");
+      assert.equal(back.origin + back.pathname, `${APP}/signed-in`);
+      assert.equal(back.searchParams.get("error"), "expired");
     });
 
     it("refuses an expired code", async () => {
@@ -218,7 +239,7 @@ describe("player sign-in with Google (PLAN-006)", () => {
         `UPDATE player_sign_in_codes SET expiresAt = '2020-01-01 00:00:00' WHERE codeHash = ?`,
         [hashToken(code)]
       );
-      assert.equal((await ctx.api("POST", "/player/session", { body: { code } })).status, 400);
+      assert.equal((await ctx.api("POST", "/player/session", { body: { code, verifier: VERIFIER } })).status, 400);
     });
 
     it("signs the same Google account into the same player, with Google's latest name", async () => {

@@ -1,6 +1,6 @@
 # BUG-020 · Check-in button never appears on a booking or session page left open
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -36,4 +36,4 @@ has no interval at all, so `useGetMyPlayQueue` (enabled only when `state === "Li
 
 ## Resolution
 
-—
+Both apps' booking hooks refetch a Confirmed, not-ended booking every minute and on window focus; the player app's Open Play session refetches every minute before its start and every 30 s while Live.

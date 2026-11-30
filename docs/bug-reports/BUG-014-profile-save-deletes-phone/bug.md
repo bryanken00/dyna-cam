@@ -1,6 +1,6 @@
 # BUG-014 · Saving Account Settings deletes your phone number
 
-> **Status:** Open · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -42,4 +42,4 @@ Related: after the save the store gets `response.data.user` (`{...req.user}`), w
 
 ## Resolution
 
-—
+`GET /auth/me` returns phone, image, role and company; `PUT /auth/me` leaves absent fields unchanged; Account Settings loads the saved profile and merges replies into the stored user. Test: `back/tests/profile-keeps-phone.test.js`.

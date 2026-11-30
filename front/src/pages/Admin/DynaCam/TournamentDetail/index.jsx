@@ -26,6 +26,7 @@ const TournamentDetailPage = () => {
     tournament,
     divisions,
     editable,
+    canDraw,
     nextSteps,
     isLoading,
     isFetching,
@@ -133,6 +134,7 @@ const TournamentDetailPage = () => {
             canWrite={canWrite}
             canRefund={canRefund}
             editable={editable}
+            canDraw={canDraw}
             onEdit={handleEditDivision}
           />
         ))

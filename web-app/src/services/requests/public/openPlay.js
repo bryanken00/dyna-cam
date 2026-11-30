@@ -56,6 +56,15 @@ export const useGetOpenPlaySession = (playToken) =>
     enabled: !!playToken,
     staleTime: 15 * 1000,
     retry: (count, error) => error?.response?.status !== 404 && count < 2,
+    // BUG-020: a page opened before the start turns Live by itself (and the player's
+    // place in line appears); while Live, spots and the line keep moving
+    refetchInterval: (query) => {
+      const state = query.state.data?.data?.session?.state;
+      if (state === "Live") return 30 * 1000;
+      if (state === "Scheduled") return 60 * 1000;
+      return false;
+    },
+    refetchOnWindowFocus: true,
   });
 
 export const useGetMyPlaySpots = (when = "upcoming") => {

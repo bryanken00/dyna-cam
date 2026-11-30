@@ -1,6 +1,6 @@
 # BUG-027 · Player pages: minor issues found in QA
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -37,4 +37,4 @@ As listed above.
 
 ## Resolution
 
-—
+All 10 items fixed. Notable: the player app shows the validator's field message instead of "Validation failed" (`web-app/src/utils/apiError.js`) and checks the host forms' fee and 64-player cap; each tournament division has its own team-name input; cancel / move / pay / check-in refresh My games; Leave club, Follow and Withdraw report failures and can't double-submit; My games' Booking details stays in the app; the Google button says "Signing in isn't available right now" when sign-in is off; a Waiting game's page keeps refreshing; the venue booking pages reset after Back from checkout; the live view names the certificate problem and falls back to muted when a browser refuses sound. Items 8 and 10 weren't tried on a device.

@@ -1,6 +1,6 @@
 # BUG-019 · A multi-court booking's page shows one court's price but checkout charges the whole order
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -38,4 +38,4 @@ has no order total, so the page can't know.
 
 ## Resolution
 
-—
+`GET /public/bookings/:manageToken` returns `order` (total and courts, no IDs) while a booking is unpaid with others; both booking pages show the order total on Pay / Pay again and list its courts. Test in `back/tests/booking-orders.test.js`.

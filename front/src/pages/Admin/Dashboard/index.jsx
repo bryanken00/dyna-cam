@@ -10,6 +10,7 @@ import CourtBoard from "./components/CourtBoard";
 import InsightsSection from "./components/InsightsSection";
 import { durationText, useDashboardHooks } from "./hooks";
 import RefreshButton from "../../../components/RefreshButton";
+import { manilaNow } from "../../../utils/dynaCam";
 
 const PANEL = {
   background: "var(--color-surface)",
@@ -46,7 +47,12 @@ const EmptyRow = ({ children }) => (
   </div>
 );
 
-const secondsSince = (stamp) => dayjs().diff(dayjs(stamp), "second");
+// BUG-026: stamps are Manila wall-clock time, so measure from Manila "now", not the
+// browser's (minute precision — never below zero)
+const secondsSince = (stamp) => {
+  const now = manilaNow();
+  return Math.max(0, dayjs(`${now.date} ${now.time}`).diff(dayjs(stamp), "second"));
+};
 
 /** CR-008: what is wrong at the venues right now. */
 const OpenProblems = ({ problems, isLoading, error }) => {

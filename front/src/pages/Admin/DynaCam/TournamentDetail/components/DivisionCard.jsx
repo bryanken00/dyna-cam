@@ -129,9 +129,9 @@ const MatchRow = ({ m, label, courts, canWrite }) => {
 /**
  * PLAN-009 phase E — one division on the tournament page: its teams (add one,
  * seed, withdraw), the draw, and its matches and group tables.
- * Props: `{ division, courts, canWrite, canRefund, editable, onEdit }`.
+ * Props: `{ division, courts, canWrite, canRefund, editable, canDraw, onEdit }`.
  */
-const DivisionCard = ({ division: d, courts, canWrite, canRefund, editable, onEdit }) => {
+const DivisionCard = ({ division: d, courts, canWrite, canRefund, editable, canDraw, onEdit }) => {
   const draw = useGenerateDraw();
   const remove = useDeleteDivision();
   const addTeam = useAddStaffTeam();
@@ -208,7 +208,7 @@ const DivisionCard = ({ division: d, courts, canWrite, canRefund, editable, onEd
                 </Button>
               </>
             )}
-            {!d.drawOut && (
+            {!d.drawOut && canDraw && (
               <Button size="sm" onClick={handleDraw} disabled={draw.isPending || registered.length < 2}>
                 {draw.isPending ? <Loader2 className="animate-spin" /> : <Shuffle />}
                 Generate draw

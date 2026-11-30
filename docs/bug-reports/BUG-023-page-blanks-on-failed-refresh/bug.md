@@ -1,6 +1,6 @@
 # BUG-023 · The game page goes blank when one background refresh fails
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -35,4 +35,4 @@ Board and Stream already do it right (`loadError && !setup`).
 
 ## Resolution
 
-—
+Session and Clip (front) and both apps' Booking pages show the error state only when nothing has loaded; with data on screen a failed refresh shows a small "Reconnecting…" note.

@@ -45,6 +45,15 @@ const when = (startAt, endAt) => {
   return `${start.format("ddd, MMM D, YYYY")} · ${start.format("h:mm A")} – ${dayjs(endAt).format("h:mm A")}`;
 };
 
+/**
+ * BUG-027: the booking's page in this app — the API sends only its full link
+ * (…/booking/<manageToken>), which may be another origin. → "/booking/<token>", or null.
+ */
+const bookingPath = (bookingUrl) => {
+  const token = String(bookingUrl || "").split(/[?#]/)[0].split("/").filter(Boolean).pop();
+  return token ? `/booking/${encodeURIComponent(token)}` : null;
+};
+
 /** One booking and its games. */
 const BookingCard = ({ booking }) => (
   <div className="p-4 space-y-3" style={cardStyle}>
@@ -109,7 +118,11 @@ const BookingCard = ({ booking }) => (
         {booking.price > 0 ? formatPeso(booking.price) : "Free"}
       </span>
       <Button asChild size="sm" variant="ghost">
-        <a href={booking.bookingUrl}>Booking details</a>
+        {bookingPath(booking.bookingUrl) ? (
+          <Link to={bookingPath(booking.bookingUrl)}>Booking details</Link>
+        ) : (
+          <a href={booking.bookingUrl}>Booking details</a>
+        )}
       </Button>
     </div>
   </div>

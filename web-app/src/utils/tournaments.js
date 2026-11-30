@@ -25,7 +25,11 @@ export const roundName = (round, rounds) => {
 /** A team row's last line: what's next. */
 export const teamLine = (t) => {
   if (t.status === "Withdrawn") return "Withdrawn";
-  if (t.status === "Pending") return t.captain && t.paymentStatus === "Unpaid" ? "Not paid yet — open to pay" : "Waiting for your partner";
+  if (t.status === "Pending") {
+    // BUG-027: the partner waits on the captain's payment, not on themselves
+    if (!t.captain) return "Waiting for your captain to pay";
+    return t.paymentStatus === "Unpaid" ? "Not paid yet — open to pay" : "Waiting for your partner";
+  }
   const next = t.matches.find((m) => ["Ready", "Playing", "Pending"].includes(m.status));
   if (next) {
     const when = next.scheduledAt ? ` · ${dayjs(next.scheduledAt).format("ddd h:mm A")}` : "";

@@ -1,6 +1,6 @@
 # BUG-025 · Manage permissions stays "unsaved" after a discard
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -34,4 +34,4 @@ Save and Reset are enabled and closing asks to discard again.
 
 ## Resolution
 
-—
+The permissions drawer resets its rows and `hasChanges` whenever it opens, switches user or gets fresh data.

@@ -9,17 +9,17 @@
 
 ## Fix
 
-- [ ] Courts / venues mutations: also invalidate `["bookings"]`, `["bookingSettings"]`, `["payments","options"]`
-- [ ] Refund: invalidate `["bookings"]`; closures: invalidate `["payments"]`
+- [x] Courts / venues mutations: also invalidate `["bookings"]`, `["bookingSettings"]`, `["payments","options"]`
+- [x] Refund: invalidate `["bookings"]`; closures: invalidate `["payments"]`
 
 ## Check nothing else broke
 
-- [ ] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
-- [ ] Searched the other mutations for missing cross-module invalidation
+- [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
+- [x] Searched the other mutations for missing cross-module invalidation
 
 ## Wrap-up
 
-- [ ] `cd front && npm run lint && npm run build` passes
+- [x] `cd front && npm run lint && npm run build` passes
 - [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-024`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] Changelog entry added (`type: fixed`, `ref: BUG-024`)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

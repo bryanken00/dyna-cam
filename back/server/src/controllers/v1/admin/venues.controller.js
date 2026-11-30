@@ -44,9 +44,19 @@ const toVenue = (row) => ({
 const LOCATION_COLUMNS = ["regionCode", "provinceCode", "cityMunCode", "barangayCode", "street", "latitude", "longitude"];
 const locationValues = (body) => LOCATION_COLUMNS.map((key) => (body[key] === undefined ? null : body[key]));
 
-/** A client-sent logo path must be one the caller may use (see file-uploads.md). */
-const assertLogo = (req, logoUrl) => {
-  if (logoUrl && !canAccessUpload(req.user, logoUrl)) {
+/**
+ * A client-sent logo path must be one the caller may use (see file-uploads.md).
+ * BUG-013: an image in the caller's company folder — or, for logos uploaded before
+ * company folders, a path already used as one of the caller's company's venue logos
+ * (re-saving a venue keeps its logo). Never another company's file.
+ */
+const assertLogo = async (req, logoUrl) => {
+  if (!logoUrl || canAccessUpload(req.user, logoUrl)) return;
+  const inUse = await req.db.query(
+    `SELECT 1 FROM venues WHERE logoUrl = ? AND companyId = ? AND status != 'Deleted' LIMIT 1`,
+    [logoUrl, callerCompany(req)]
+  );
+  if (inUse.length === 0) {
     throw new APIError("Invalid logo image", 400, ERROR_CODES.VALIDATION_FAILED);
   }
 };
@@ -150,7 +160,7 @@ router.post(
   validateBody(createVenueSchema),
   catchAsync(async (req, res) => {
     const { name, address, phone, logoUrl, clipRetentionDays, clipPrice } = req.body;
-    assertLogo(req, logoUrl);
+    await assertLogo(req, logoUrl);
     const now = getCurrentTimestampLocal();
 
     let conn;
@@ -210,7 +220,7 @@ router.put(
   catchAsync(async (req, res) => {
     const { venueId } = req.params;
     const { name, address, phone, logoUrl, clipRetentionDays, clipPrice, status } = req.body;
-    assertLogo(req, logoUrl);
+    await assertLogo(req, logoUrl);
     const now = getCurrentTimestampLocal();
 
     let conn;

@@ -11,9 +11,44 @@ import { usePlayerStore } from "../../../store/playerStore";
 export const playerSignInUrl = (returnPath) =>
   `/api/v1/auth/google/start?return=${encodeURIComponent(returnPath)}`;
 
+// BUG-018: a sign-in is bound to the tab that starts it — a secret kept here, sent to
+// /start (the API keeps its hash) and back with the code, so a sign-in link made in
+// someone else's browser can't sign this player in to that account.
+const VERIFIER_KEY = `${import.meta.env.VITE_STORE_KEY}-signin-verifier`;
+
+const newVerifier = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32)); // works on plain http too
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+/** The address that starts a sign-in from this tab — call it on the tap, not at render. */
+export const startPlayerSignInUrl = (returnPath) => {
+  let bind = null;
+  try {
+    const secret = newVerifier();
+    sessionStorage.setItem(VERIFIER_KEY, secret);
+    bind = secret;
+  } catch {
+    // Storage blocked: started without it, the API sends the player back to try again
+  }
+  return `${playerSignInUrl(returnPath)}${bind ? `&bind=${bind}` : ""}`;
+};
+
+/** This tab's sign-in secret, once (forgotten after it's read). */
+const takeSignInVerifier = () => {
+  try {
+    const value = sessionStorage.getItem(VERIFIER_KEY);
+    sessionStorage.removeItem(VERIFIER_KEY);
+    return value;
+  } catch {
+    return null;
+  }
+};
+
 // Trade the sign-in page's single-use code → { accessToken: { token }, refreshToken: { token } }
 export const startPlayerSessionApi = async (code) => {
-  const response = await axiosInstance.post("/api/v1/player/session", { code });
+  const verifier = takeSignInVerifier();
+  const response = await axiosInstance.post("/api/v1/player/session", verifier ? { code, verifier } : { code });
   return response.data;
 };
 

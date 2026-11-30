@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import dayjs from "dayjs";
@@ -6,6 +6,7 @@ import dayjs from "dayjs";
 import { confirm } from "../../../store/confirmStore";
 import { copyText } from "../../../utils/clipboard";
 import { formatPeso, hourMinutes } from "../../../utils/dynaCam";
+import { apiErrorMessage } from "../../../utils/apiError";
 import { decodeHTML } from "../../../utils/decode-html";
 import { gamePageUrl } from "../../../utils/mainApp";
 import {
@@ -19,7 +20,7 @@ import {
 
 /** A failed check-in or Pay → the sentence under the button. */
 const actionErrorMessage = (error) => {
-  const apiMessage = error?.response?.data?.message;
+  const apiMessage = apiErrorMessage(error);
   if (!error?.response) return "Couldn't reach DGSports — check your connection and try again.";
   return apiMessage || "Something went wrong. Please try again.";
 };
@@ -42,11 +43,41 @@ export const useBookingPageHooks = () => {
   const checkInMutation = useCheckInBooking();
   const [checkInError, setCheckInError] = useState("");
 
-  const [searchParams] = useSearchParams();
-  const backFromCheckout = searchParams.get("checkout") === "done";
+  // BUG-021: back from the checkout — "done" (paid, or so it seems) or "failed" (cancelled
+  // or declined). Read once, then dropped from the address so a copied link is clean.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [checkoutReturn] = useState(() => searchParams.get("checkout"));
+  useEffect(() => {
+    if (!searchParams.has("checkout")) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("checkout");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
+  // "Checking your payment…" only for a minute: a payment that hasn't landed by then
+  // didn't go through, and the page says so (with Pay again and the deadline)
+  const [checkWindowOver, setCheckWindowOver] = useState(false);
+  useEffect(() => {
+    if (checkoutReturn !== "done") return undefined;
+    const timer = setTimeout(() => setCheckWindowOver(true), 60 * 1000);
+    return () => clearTimeout(timer);
+  }, [checkoutReturn]);
   const payMutation = usePayBookingOnline();
   const [payError, setPayError] = useState("");
   const [isRedirecting, setIsRedirecting] = useState(false);
+  // Back from the checkout through the browser's back button (the page restored from
+  // its cache): the Pay button mustn't stay spinning
+  useEffect(() => {
+    const onShow = (event) => {
+      if (event.persisted) setIsRedirecting(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   const handlePay = useCallback(() => {
     setPayError("");
@@ -186,15 +217,27 @@ export const useBookingPageHooks = () => {
     courtName: decodeHTML(booking?.courtName),
     isLoading,
     isFetching,
-    notFound: error?.response?.status === 404 || error?.response?.status === 400,
-    loadError: error && ![400, 404].includes(error.response?.status) ? error : null,
+    notFound: !booking && (error?.response?.status === 404 || error?.response?.status === 400),
+    // BUG-023: a failed refresh keeps the booking on screen — the error page is only for
+    // a booking that never loaded
+    loadError: !booking && error && ![400, 404].includes(error.response?.status) ? error : null,
+    reconnecting: Boolean(booking && error),
     refetch,
     handleCopyLink,
     handleCheckIn,
     isCheckingIn: checkInMutation.isPending,
     checkInError,
     // Waiting for an online payment to land (back from the checkout)
-    awaitingPayment: backFromCheckout && booking?.status === "Pending" && !!booking?.checkoutOpen,
+    awaitingPayment:
+      checkoutReturn === "done" && !checkWindowOver && booking?.status === "Pending" && !!booking?.checkoutOpen,
+    // BUG-021: back from a checkout Xendit reports cancelled or declined. (After the
+    // minute of "Checking…", a payment that hasn't shown is just "Pay now" again — it can
+    // still land, and the page keeps polling while a checkout is open.)
+    paymentFailed:
+      checkoutReturn === "failed" && booking?.status === "Pending" && booking?.paymentStatus === "Unpaid",
+    // BUG-019: Pay charges the whole order this booking was booked with
+    payAmount: booking?.order?.total ?? booking?.price ?? 0,
+    orderBookings: booking?.order?.bookings || [],
     handlePay,
     isPaying: payMutation.isPending || isRedirecting,
     payError,

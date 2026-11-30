@@ -60,7 +60,12 @@ export const useBookingHooks = () => {
   const detailBookingId = searchParams.get("booking");
 
   // ─── API Hooks ─────────────────────────────────────────────────────
-  const { data: optionsData, isLoading: optionsLoading } = useGetBookingOptions();
+  const {
+    data: optionsData,
+    isLoading: optionsLoading,
+    error: optionsError,
+    refetch: refetchOptions,
+  } = useGetBookingOptions();
   const venues = useMemo(() => optionsData?.data?.venues || [], [optionsData]);
   const allCourts = useMemo(() => optionsData?.data?.courts || [], [optionsData]);
   const venueId = pickedVenueId || venues[0]?.venueId || "";
@@ -364,6 +369,8 @@ export const useBookingHooks = () => {
     venueCourts,
     allCourts,
     optionsLoading,
+    optionsError,
+    refetchOptions,
     hasVenues: venues.length > 0,
     date,
     // apiData = { success, message, data: { date, hours, courts, bookings, games, closures } }

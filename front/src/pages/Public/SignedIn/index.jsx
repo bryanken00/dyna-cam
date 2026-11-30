@@ -14,9 +14,26 @@ import {
   useStartPlayerSession,
 } from "../../../services/requests/public/player";
 
-/** Only a player page of this app — never another site. */
-const safeNext = (value) =>
-  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/me/games";
+/**
+ * BUG-017: only a player page of this app — never another site. The same rule as the
+ * API's `safeReturnPath` (back/server/src/utils/googleSignIn.js): a plain path under one
+ * of the player pages, a plain query. A bare "starts with /" let `/\evil.com` through,
+ * which the router treats like `//evil.com` and opens as another site.
+ */
+const RETURN_ROOTS = ["/book", "/booking", "/me/games", "/me/profile", "/me/settings", "/open-play", "/events", "/team-invite", "/clubs", "/coaching"];
+const PATH_CHARS = /^\/[A-Za-z0-9_/-]*$/;
+const QUERY_CHARS = /^[A-Za-z0-9_\-=&%.:+]*$/;
+const safeNext = (value) => {
+  if (typeof value !== "string" || value.length > 300) return "/me/games";
+  const [path, query = "", extra] = value.split("?");
+  const ok =
+    extra === undefined &&
+    PATH_CHARS.test(path) &&
+    !path.includes("//") &&
+    RETURN_ROOTS.some((root) => path === root || path.startsWith(`${root}/`)) &&
+    QUERY_CHARS.test(query);
+  return ok ? value : "/me/games";
+};
 
 /** Why the API sent the player back without a sign-in. */
 const ERRORS = {

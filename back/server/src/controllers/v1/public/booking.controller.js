@@ -42,6 +42,7 @@ import {
   resumeCheckout,
   runPaymentFollowUps,
   settleInvoice,
+  unpaidOrderBookings,
 } from "../../../utils/bookingPayments.js";
 import {
   availabilityQuerySchema,
@@ -558,6 +559,7 @@ const syncCheckout = async (db, checkoutId) => {
 const BOOKING_PAGE_SELECT = `SELECT b.bookingId, b.bookingCode, b.startAt, b.endAt, b.playerName,
               b.email, b.price, b.paymentStatus, b.payMethod, b.holdExpiresAt, b.checkoutId,
               b.status, b.cancelledAt, b.cancelledBy, b.rescheduledCount, b.venueId, b.courtId,
+              b.orderId,
               c.name AS courtName, v.name, v.address, v.latitude, v.longitude, v.phone, v.logoUrl, v.cancelCutoffHours,
               v.checkInEarlyMinutes,
               s.shareToken AS gameShareToken,
@@ -631,6 +633,25 @@ router.get(
     const checkInFrom = start.clone().subtract(b.checkInEarlyMinutes, "minutes").format(FORMAT);
     const changes = playerChanges(b, now);
 
+    // BUG-019: booked with other courts in one checkout — Pay charges all of them, and
+    // they're released together. The page shows the order's total and its courts.
+    let order = null;
+    if (b.orderId && b.status === "Pending" && b.paymentStatus === "Unpaid") {
+      const items = await unpaidOrderBookings(req.db, b.orderId, now);
+      if (items.length > 1) {
+        order = {
+          total: items.reduce((sum, item) => sum + Number(item.price), 0),
+          bookings: items.map((item) => ({
+            courtName: item.courtName,
+            startAt: item.startAt,
+            endAt: item.endAt,
+            price: Number(item.price),
+            isThis: item.bookingId === b.bookingId,
+          })),
+        };
+      }
+    }
+
     return res.sendSuccess("Booking", {
       booking: {
         bookingCode: b.bookingCode,
@@ -643,6 +664,8 @@ router.get(
         playerName: b.playerName,
         email: b.email,
         price: Number(b.price),
+        // BUG-019: the order this booking is paid with (null: paid on its own)
+        order,
         paymentStatus: b.paymentStatus,
         payMethod: b.payMethod,
         // Pay by then (online — CR-046), or the slot is released

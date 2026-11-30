@@ -1,6 +1,6 @@
 # BUG-021 · A cancelled or failed payment shows "Checking your payment…" until the hold runs out
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -34,4 +34,4 @@ is just `?checkout=done` + Pending + `checkoutOpen`, and the query param is neve
 
 ## Resolution
 
-—
+Xendit's `failure_redirect_url` (and the test checkout's Go back) returns with `?checkout=failed`; both booking pages show "The payment didn't go through" with Pay again and the deadline, show "Checking your payment…" for a minute at most, drop the parameter from the address, and reset the Pay spinner when the page is restored from the back cache.

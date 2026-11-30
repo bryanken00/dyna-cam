@@ -1,6 +1,6 @@
 # BUG-022 · A player-hosted Open Play with a fee is missing from the Open Play list
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -34,4 +34,4 @@ sessions. The single-session GET does exempt them (`Boolean(session.hostName) ||
 
 ## Resolution
 
-—
+`payable()` in `back/server/src/controllers/v1/public/open-play.controller.js` keeps player-hosted sessions. No API test: the test app always runs the payment sandbox, so a venue without online payment can't be set up there; the condition mirrors the single-session page's.

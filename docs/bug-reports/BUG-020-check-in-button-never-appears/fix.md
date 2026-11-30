@@ -9,19 +9,19 @@
 
 ## Fix
 
-- [ ] Booking hooks: also refetch a Confirmed booking around `checkInFrom` / the end / the cut-off (schedule a refetch at the next boundary)
-- [ ] Open Play session: refetch at the session's start and while Live
-- [ ] Turn `refetchOnWindowFocus` back on for these queries (phones returning to the tab)
+- [x] Booking hooks: also refetch a Confirmed booking around `checkInFrom` / the end / the cut-off (schedule a refetch at the next boundary)
+- [x] Open Play session: refetch at the session's start and while Live
+- [x] Turn `refetchOnWindowFocus` back on for these queries (phones returning to the tab)
 
 ## Check nothing else broke
 
-- [ ] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
-- [ ] Pending bookings still poll every 5 s / 30 s
+- [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
+- [x] Pending bookings still poll every 5 s / 30 s
 
 ## Wrap-up
 
-- [ ] `cd front && npm run lint && npm run build` passes
-- [ ] `cd web-app && npm run lint && npm run build` passes
+- [x] `cd front && npm run lint && npm run build` passes
+- [x] `cd web-app && npm run lint && npm run build` passes
 - [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-020`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] Changelog entry added (`type: fixed`, `ref: BUG-020`)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

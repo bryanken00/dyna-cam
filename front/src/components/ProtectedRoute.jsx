@@ -16,7 +16,8 @@ export const ProtectedRoute = ({
   submodule = null,
   accessLevel = "read",
   anyOf = null,
-  fallbackPath = "/admin/dashboard",
+  // BUG-026: the first page this staff member may open (Dashboard may be denied too)
+  fallbackPath = "/admin/home",
 }) => {
   const { hasPermission, hasAnyPermission, isLoading, error } = usePermissions();
 
@@ -56,7 +57,7 @@ export const ProtectedRoute = ({
           description="You don't have permission to access this page."
           action={
             <Button onClick={() => (window.location.href = fallbackPath)}>
-              Go to Dashboard
+              Go to my home page
             </Button>
           }
         />

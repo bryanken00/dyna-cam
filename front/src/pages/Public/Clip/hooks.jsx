@@ -66,7 +66,10 @@ export const useClipPageHooks = () => {
     isLoading,
     isFetching,
     notFound,
-    loadError: !notFound ? error : null,
+    // BUG-023: one failed poll (a few seconds of bad Wi-Fi) keeps the page as it was —
+    // the error page is only for a clip that never loaded
+    loadError: !notFound && !clip ? error : null,
+    reconnecting: Boolean(error) && Boolean(clip),
     refetch,
     progress,
     handleShare,

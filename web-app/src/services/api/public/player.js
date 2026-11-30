@@ -5,15 +5,50 @@
 import axios from "axios";
 
 import axiosInstance, { generateIdempotencyKey } from "../axios";
-import { usePlayerStore } from "../../../store/playerStore";
+import { PLAYER_STORE_KEY, readStoredRefreshToken, usePlayerStore } from "../../../store/playerStore";
 
 /** Where the browser goes to sign in; Google brings it back to /signed-in → returnPath. */
 export const playerSignInUrl = (returnPath) =>
   `/api/v1/auth/google/start?return=${encodeURIComponent(returnPath)}`;
 
+// BUG-018: a sign-in is bound to the tab that starts it — a secret kept here, sent to
+// /start (the API keeps its hash) and back with the code, so a sign-in link made in
+// someone else's browser can't sign this player in to that account.
+const VERIFIER_KEY = `${import.meta.env.VITE_STORE_KEY}-signin-verifier`;
+
+const newVerifier = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32)); // works on plain http too
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+/** The address that starts a sign-in from this tab — call it on the tap, not at render. */
+export const startPlayerSignInUrl = (returnPath) => {
+  let bind = null;
+  try {
+    const secret = newVerifier();
+    sessionStorage.setItem(VERIFIER_KEY, secret);
+    bind = secret;
+  } catch {
+    // Storage blocked: started without it, the API sends the player back to try again
+  }
+  return `${playerSignInUrl(returnPath)}${bind ? `&bind=${bind}` : ""}`;
+};
+
+/** This tab's sign-in secret, once (forgotten after it's read). */
+const takeSignInVerifier = () => {
+  try {
+    const value = sessionStorage.getItem(VERIFIER_KEY);
+    sessionStorage.removeItem(VERIFIER_KEY);
+    return value;
+  } catch {
+    return null;
+  }
+};
+
 // Trade the sign-in page's single-use code → { accessToken: { token }, refreshToken: { token } }
 export const startPlayerSessionApi = async (code) => {
-  const response = await axiosInstance.post("/api/v1/player/session", { code });
+  const verifier = takeSignInVerifier();
+  const response = await axiosInstance.post("/api/v1/player/session", verifier ? { code, verifier } : { code });
   return response.data;
 };
 
@@ -26,32 +61,50 @@ export const logoutPlayerApi = async (refreshToken) => {
 let refreshing = null;
 
 /**
+ * BUG-015: one refresh at a time across every tab of this app (Web Locks), so two
+ * tabs never send the same refresh token. Browsers without Web Locks still re-read
+ * the stored token right before refreshing, which covers tabs refreshing in turn.
+ */
+const acrossTabs = (task) =>
+  typeof navigator !== "undefined" && navigator.locks?.request
+    ? navigator.locks.request(`${PLAYER_STORE_KEY}-refresh`, task)
+    : task();
+
+/** One refresh with the latest stored token; resolves to the new access token. */
+const refreshOnce = async () => {
+  // The token another tab may have just rotated in — never a copy it already used
+  const refreshToken = readStoredRefreshToken();
+  if (!refreshToken) {
+    usePlayerStore.getState().clear();
+    throw new Error("Not signed in");
+  }
+  try {
+    const response = await axiosInstance.post("/api/v1/player/session/refresh", { refreshToken });
+    const { accessToken, refreshToken: next } = response.data.data;
+    // Signed out (here or in another tab) while this was in flight: don't sign back in —
+    // drop the new session on the server too
+    if (readStoredRefreshToken() !== refreshToken) {
+      axiosInstance.post("/api/v1/player/session/logout", { refreshToken: next.token }).catch(() => {});
+      throw new Error("Signed out");
+    }
+    usePlayerStore.getState().setSession({ accessToken: accessToken.token, refreshToken: next.token });
+    return accessToken.token;
+  } catch (error) {
+    if (error?.response?.status === 401) usePlayerStore.getState().clear();
+    throw error;
+  }
+};
+
+/**
  * A fresh access token from the stored refresh token. A 401 means the session
  * is over (signed out elsewhere, blocked, or a copied token) → signed out here.
  * @returns {Promise<string>}
  */
 export const refreshPlayerSession = () => {
   if (!refreshing) {
-    const { refreshToken } = usePlayerStore.getState();
-    const request = refreshToken
-      ? axiosInstance.post("/api/v1/player/session/refresh", { refreshToken })
-      : Promise.reject(new Error("Not signed in"));
-    refreshing = request
-      .then((response) => {
-        const { accessToken, refreshToken: next } = response.data.data;
-        usePlayerStore.getState().setSession({
-          accessToken: accessToken.token,
-          refreshToken: next.token,
-        });
-        return accessToken.token;
-      })
-      .catch((error) => {
-        if (!refreshToken || error?.response?.status === 401) usePlayerStore.getState().clear();
-        throw error;
-      })
-      .finally(() => {
-        refreshing = null;
-      });
+    refreshing = acrossTabs(refreshOnce).finally(() => {
+      refreshing = null;
+    });
   }
   return refreshing;
 };

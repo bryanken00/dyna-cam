@@ -1,6 +1,6 @@
 # PLAN-010 · Fix the bugs from the 2026-11-30 QA and security review
 
-> **Status:** Draft · **Created:** 2026-11-30 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** In progress · **Created:** 2026-11-30 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [QA and security review](../../qa-security-review-2026-11-30.md) · BUG-011 – BUG-027 · [PLAN-008](../PLAN-008-multi-company-saas/plan.md) (company scoping) · [PLAN-006](../PLAN-006-player-google-sign-in/plan.md) (player sign-in) · [PLAN-003](../PLAN-003-court-booking/plan.md) (booking, payments)
 
 ## Goal
@@ -163,14 +163,31 @@ own; the fix for each is in its line.
 
 ## Open questions
 
-- [ ] BUG-012: may a staff member with Users write still edit **other** staff's overrides up to
-      their own level (planned), or should only the Owner edit permissions at all?
-- [ ] BUG-018: OK to require the nonce cookie on the web sign-in (players on a browser that blocks
-      all cookies couldn't sign in)?
-- [ ] Should any hardening item from the review be added to this plan (e.g. Sentry scrubbing and
-      the pm2 `NODE_ENV` default are small), or left for separate CRs?
-- [ ] Merge to `main` phase by phase, or once at the end?
+- [x] BUG-012: staff with Users write may edit **other** staff's overrides up to their own level (default taken — not answered).
+- [x] BUG-018: no cookie in the end — see Revisions; nothing extra is required of the browser beyond sessionStorage.
+- [ ] Should any hardening item from the review be added (Sentry scrubbing, pm2 `NODE_ENV` default)? Left out for now.
+- [ ] Merge to `main` phase by phase, or once at the end? Nothing merged yet.
 
 ## Revisions
 
 - 2026-11-30: Created, on branch `fix/qa-2026-11-30`.
+- 2026-11-30: Approved ("implement this") without answers to the open questions; the defaults in
+  the plan were taken. Built phases 1–6. Changes from the approach above:
+  - **BUG-018:** a per-tab secret instead of a nonce cookie. The web page sends it as `bind` to
+    `/auth/google/start`; the API keeps its hash as the sign-in code's challenge (the column the
+    app flow already uses) and the `/signed-in` page redeems the code with it. A cookie would have
+    broken sign-in wherever `/start` (the app's host) and Google's callback
+    (`GOOGLE_LOGIN_REDIRECT_URI`) are on different hosts. The state now records `app` explicitly.
+  - **BUG-013:** as planned (company folders); `canAccessUpload()` also refuses clips and
+    snapshots outright.
+  - **BUG-014:** `GET /auth/me` also returns the phone, image, role and company.
+  - **BUG-020:** a fixed one-minute refresh (and on focus) instead of scheduling the next boundary
+    — simpler, and no clock maths in the browser.
+  - **BUG-021:** "Checking your payment…" for a minute at most; "didn't go through" only for a
+    checkout Xendit reports as failed.
+  - **BUG-022:** no API test — the test app always runs the payment sandbox, so a venue without
+    online payment can't be set up there.
+  - **BUG-026 / 027** were done by two helper agents in parallel and reviewed; BUG-026 added
+    `stats` to the Users and Roles lists and a `/admin/home` landing route.
+  - BUG-017 wasn't reproduced in a browser (the headless probe didn't render); the fix refuses the
+    input either way.

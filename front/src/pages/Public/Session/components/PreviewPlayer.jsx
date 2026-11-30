@@ -15,6 +15,11 @@ import { blockedByPage, nativeHlsOnly } from "../../../../utils/liveLink";
 const PreviewPlayer = ({ preview, lengthSeconds, onClose }) => {
   const videoRef = useRef(null);
   const startRef = useRef(null);
+  // BUG-016: read at playback time, never a reason to reload the player
+  const lengthRef = useRef(lengthSeconds);
+  useEffect(() => {
+    lengthRef.current = lengthSeconds;
+  }, [lengthSeconds]);
   const twoCameras = (preview?.cameras?.length ?? 0) > 1;
   const [camera, setCamera] = useState(1);
   const [state, setState] = useState("loading"); // loading · playing · done · error
@@ -34,7 +39,7 @@ const PreviewPlayer = ({ preview, lengthSeconds, onClose }) => {
       setState("playing");
     };
     const onTime = () => {
-      if (startRef.current !== null && video.currentTime >= startRef.current + lengthSeconds) {
+      if (startRef.current !== null && video.currentTime >= startRef.current + lengthRef.current) {
         video.pause();
         setState("done");
       }
@@ -81,7 +86,7 @@ const PreviewPlayer = ({ preview, lengthSeconds, onClose }) => {
       video.removeAttribute("src");
       video.load();
     };
-  }, [url, blocked, lengthSeconds]);
+  }, [url, blocked]);
 
   const playAgain = () => {
     const video = videoRef.current;
@@ -133,7 +138,7 @@ const PreviewPlayer = ({ preview, lengthSeconds, onClose }) => {
         </div>
       </div>
 
-      {message ? (
+      {message && (
         <p
           className="m-0 p-3"
           role="status"
@@ -147,9 +152,12 @@ const PreviewPlayer = ({ preview, lengthSeconds, onClose }) => {
         >
           {message}
         </p>
-      ) : (
-        // Black in both themes on purpose (letterboxing), like the live view
-        <div className="relative overflow-hidden rounded-xl bg-black">
+      )}
+      {!blocked && (
+        // Black in both themes on purpose (letterboxing), like the live view.
+        // BUG-016: stays mounted (hidden) after an error, so Preview again or the other
+        // camera can play into it
+        <div className={`relative overflow-hidden rounded-xl bg-black${state === "error" ? " hidden" : ""}`}>
           <video
             ref={videoRef}
             playsInline

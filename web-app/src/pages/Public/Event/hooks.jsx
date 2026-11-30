@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { confirm } from "../../../store/confirmStore";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import { copyText } from "../../../utils/clipboard";
+import { apiErrorMessage } from "../../../utils/apiError";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatPeso } from "../../../utils/dynaCam";
 import { dateRange } from "../../../utils/tournaments";
@@ -19,7 +20,7 @@ import {
 import { useProfileRedirect } from "../../../services/requests/public/player";
 
 const errorText = (err) =>
-  err?.response?.data?.message || (err?.response ? "Something went wrong — please try again." : "Couldn't reach DGSports — check your connection.");
+  apiErrorMessage(err) || (err?.response ? "Something went wrong — please try again." : "Couldn't reach DGSports — check your connection.");
 
 /**
  * `/events/:key` (PLAN-009 phase E): a tournament — its divisions (register a
@@ -38,7 +39,8 @@ export const useEventHooks = () => {
   const register = useRegisterTeam();
   const pay = usePayTeam();
   const withdraw = useWithdrawTeam();
-  const [teamName, setTeamName] = useState("");
+  // BUG-027: each division's own team name, by its key
+  const [teamNames, setTeamNames] = useState({});
   const [actionError, setActionError] = useState("");
 
   const raw = data?.data || null;
@@ -64,18 +66,23 @@ export const useEventHooks = () => {
     (division) => {
       setActionError("");
       register.mutate(
-        { tournamentKey, divisionKey: division.key, name: teamName.trim() },
+        { tournamentKey, divisionKey: division.key, name: (teamNames[division.key] || "").trim() },
         {
           onSuccess: (res) => {
             if (res?.data?.checkoutUrl) window.location.assign(res.data.checkoutUrl);
             else toast.success(res?.message || "Registered");
-            setTeamName("");
+            setTeamNames((names) => ({ ...names, [division.key]: "" }));
           },
           onError: (err) => setActionError(errorText(err)),
         },
       );
     },
-    [register, tournamentKey, teamName],
+    [register, tournamentKey, teamNames],
+  );
+
+  const handleTeamName = useCallback(
+    (division, value) => setTeamNames((names) => ({ ...names, [division.key]: value })),
+    [],
   );
 
   const handlePay = useCallback(
@@ -138,14 +145,15 @@ export const useEventHooks = () => {
     divisions: raw?.divisions || [],
     myTeams,
     inDivision: (division) => myTeams.some((m) => m.divisionName === division.name),
-    teamName,
-    handleTeamName: setTeamName,
+    teamName: (division) => teamNames[division.key] || "",
+    handleTeamName,
     handleRegister,
     handlePay,
     handleCopyInvite,
     handleWithdraw,
     isRegistering: register.isPending,
     isPaying: pay.isPending,
+    isWithdrawing: withdraw.isPending,
     actionError,
     isLoading,
     isFetching,

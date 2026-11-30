@@ -11,6 +11,7 @@ import ThemeToggle from "../ThemeToggle";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useWindowSize } from "../../hooks/useWindowSize";
 import { filterNavigationByPermissions } from "../../utils/filterNavigation";
+import { useLogoutAdminAuth } from "../../services/requests/admin/auth";
 import Sidebar, { RAIL_WIDTH, SIDEBAR_WIDTH } from "./Sidebar";
 
 // Derive a readable page title from the current pathname + nav tree
@@ -227,15 +228,23 @@ export const PortalLayout = ({
 
 /** The Admin portal's frame: the pages the staff member's permissions allow. */
 const BasicLayout = ({ navigations, store }) => {
-  const { userData, reset } = store();
+  const { userData } = store();
   const { hasPermission, isLoading } = usePermissions();
+  // BUG-011: sign out on the server too (revokes the refresh token), then locally
+  const logout = useLogoutAdminAuth();
 
   const filteredNavigations = useMemo(() => {
     if (isLoading) return [];
     return filterNavigationByPermissions(navigations, hasPermission);
   }, [navigations, hasPermission, isLoading]);
 
-  return <PortalLayout navigations={filteredNavigations} userData={userData} onLogout={reset} />;
+  return (
+    <PortalLayout
+      navigations={filteredNavigations}
+      userData={userData}
+      onLogout={() => logout.mutate()}
+    />
+  );
 };
 
 export default BasicLayout;

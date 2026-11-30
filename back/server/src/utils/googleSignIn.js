@@ -96,23 +96,27 @@ export const challengeOf = (verifier) => crypto.createHash("sha256").update(Stri
  * token must carry — encrypted and authenticated, valid 10 minutes. It's the
  * callback's only link to the start.
  */
-export const signLoginState = ({ returnPath, nonce, challenge = null }) =>
+export const signLoginState = ({ returnPath, nonce, challenge = null, app = false }) =>
   encryptSecret(
-    JSON.stringify({ k: "player", r: returnPath, n: nonce, c: challenge, e: Date.now() + STATE_TTL_MS })
+    JSON.stringify({ k: "player", r: returnPath, n: nonce, c: challenge, a: app, e: Date.now() + STATE_TTL_MS })
   );
 
 /**
- * @returns {{ returnPath: string, nonce: string, challenge: string|null } | null} null when
- *   forged, garbled or expired; `challenge` set = the mobile app started it (PLAN-009)
+ * @returns {{ returnPath: string, nonce: string, challenge: string|null, app: boolean } | null}
+ *   null when forged, garbled or expired. `app`: the mobile app started it (PLAN-009);
+ *   `challenge`: the code then needs its secret — the app's, or the web page's (BUG-018)
  */
 export const readLoginState = (state) => {
   if (typeof state !== "string" || state.length > 2048) return null;
   const plain = decryptSecret(state);
   if (!plain) return null;
   try {
-    const { k, r, n, c, e } = JSON.parse(plain);
+    const { k, r, n, c, a, e } = JSON.parse(plain);
     if (k !== "player" || !n || typeof e !== "number" || e < Date.now()) return null;
-    return { returnPath: safeReturnPath(r), nonce: n, challenge: typeof c === "string" ? c : null };
+    const challenge = typeof c === "string" ? c : null;
+    // A state from before BUG-018 has no `a`: then a challenge meant the app
+    const app = typeof a === "boolean" ? a : Boolean(challenge);
+    return { returnPath: safeReturnPath(r), nonce: n, challenge, app };
   } catch {
     return null;
   }

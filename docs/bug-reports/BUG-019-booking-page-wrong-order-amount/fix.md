@@ -9,20 +9,20 @@
 
 ## Fix
 
-- [ ] Booking page API: return the order's code, total and its other bookings when `orderId` is set
-- [ ] Player app (and front's Booking page): show the order total on Pay / Pay again and list the order's courts
-- [ ] API test: the booking reply carries the order total
+- [x] Booking page API: return the order's code, total and its other bookings when `orderId` is set
+- [x] Player app (and front's Booking page): show the order total on Pay / Pay again and list the order's courts
+- [x] API test: the booking reply carries the order total
 
 ## Check nothing else broke
 
-- [ ] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
-- [ ] A single-court booking still shows its own price
+- [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
+- [x] A single-court booking still shows its own price
 
 ## Wrap-up
 
-- [ ] `cd back && npm run lint && npm test` passes
-- [ ] `cd front && npm run lint && npm run build` passes
-- [ ] `cd web-app && npm run lint && npm run build` passes
+- [x] `cd back && npm run lint && npm test` passes
+- [x] `cd front && npm run lint && npm run build` passes
+- [x] `cd web-app && npm run lint && npm run build` passes
 - [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-019`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] Changelog entry added (`type: fixed`, `ref: BUG-019`)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

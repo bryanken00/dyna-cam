@@ -1,6 +1,6 @@
 # BUG-024 · Admin booking pickers stay stale after court, venue and refund changes
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -38,4 +38,4 @@ create/update (which can refund) don't invalidate `["payments"]` (`closures.js`)
 
 ## Resolution
 
-—
+Court and venue create / update / delete also refresh `["bookings","options"]`, `["bookingSettings"]` and `["payments","options"]`; refunds refresh `["bookings"]`; closures refresh `["payments"]`.

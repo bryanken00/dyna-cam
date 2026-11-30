@@ -42,3 +42,4 @@ can't edit them.
   to the host, and the Play tab has a "You're hosting" section. The bell is
   `components/player/NotificationBell.jsx`; it checks for new notices every minute.
 - front/: Admin's spots sheet labels the new statuses "Waiting for host" and "Host declined".
+- BUG-022 (fixed before release): a player-hosted session with a fee is listed in Open Play even at a venue that doesn't take online payment (its fee is paid to the host), as its own page already allowed.

@@ -49,6 +49,8 @@ export const useCreateClosure = () => {
       queryClient.invalidateQueries({ queryKey: ["closures"] });
       // Bookings in the way may have been cancelled
       queryClient.invalidateQueries({ queryKey: ["bookings"] });
+      // BUG-024: a cancelled booking may have been refunded
+      queryClient.invalidateQueries({ queryKey: ["payments"] });
     },
     onError: toastUnlessConflicts("Failed to add the closure"),
   });
@@ -64,6 +66,8 @@ export const useUpdateClosure = () => {
       toast.success("Closure updated");
       queryClient.invalidateQueries({ queryKey: ["closures"] });
       queryClient.invalidateQueries({ queryKey: ["bookings"] });
+      // BUG-024: a cancelled booking may have been refunded
+      queryClient.invalidateQueries({ queryKey: ["payments"] });
     },
     onError: toastUnlessConflicts("Failed to update the closure"),
   });

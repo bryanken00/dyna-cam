@@ -32,7 +32,7 @@ import SearchInput from "../../../../components/SearchInput";
 import SearchableSelect from "../../../../components/SearchableSelect";
 import DataTable from "../../../../components/DataTable";
 import FilterField from "../../../../components/FilterField";
-import { BOOKINGS_PATH } from "../../../../utils/dynaCam";
+import { BOOKINGS_PATH, manilaNow } from "../../../../utils/dynaCam";
 
 const ALL = "all";
 /** CR-016: a recording game this close to its end counts as "Ending soon". */
@@ -84,12 +84,15 @@ const SessionsPage = () => {
   const totalSessions = pagination?.total || 0;
   const recording = data?.filter((s) => s.status === "Recording").length || 0;
   // CR-016: recording games that stop by themselves within 10 minutes (Add time?)
+  // BUG-026: endAt is Manila wall-clock time — compare with Manila "now"
+  const now = manilaNow();
+  const manilaNowAt = dayjs(`${now.date} ${now.time}`);
   const endingSoon =
     data?.filter(
       (s) =>
         s.status === "Recording" &&
         s.endAt &&
-        dayjs(s.endAt).diff(dayjs(), "minute") < ENDING_SOON_MINUTES,
+        dayjs(s.endAt).diff(manilaNowAt, "minute") < ENDING_SOON_MINUTES,
     ).length || 0;
 
   const hasPanelFilters = Boolean(

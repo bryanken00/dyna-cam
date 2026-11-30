@@ -1,5 +1,6 @@
-import { Check, Shield, UserMinus, X } from "lucide-react";
+import { Check, CircleAlert, Shield, UserMinus, X } from "lucide-react";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 
@@ -16,7 +17,7 @@ import { useGetClub, useUpdateClubMember } from "../../../../../services/request
 const ClubMembersSheet = ({ open, clubId, onClose }) => {
   const { hasPermission } = usePermissions();
   const canWrite = hasPermission("clubs", null, "write");
-  const { data, isLoading } = useGetClub(open ? clubId : null);
+  const { data, isLoading, error, refetch } = useGetClub(open ? clubId : null);
   const update = useUpdateClubMember();
   const club = data?.data?.club;
   const members = data?.data?.members || [];
@@ -65,6 +66,18 @@ const ClubMembersSheet = ({ open, clubId, onClose }) => {
           </div>
           {isLoading ? (
             <Spinner className="py-16" />
+          ) : error ? (
+            // BUG-026: a failed load is not "no members"
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>Couldn&apos;t load the members</AlertTitle>
+              <AlertDescription>
+                {error.response?.data?.message || error.message || "Please try again."}
+                <Button variant="outline" size="sm" className="mt-2" onClick={() => refetch()}>
+                  Try again
+                </Button>
+              </AlertDescription>
+            </Alert>
           ) : (
             <>
               {pending.length > 0 && (

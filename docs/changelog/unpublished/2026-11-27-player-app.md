@@ -30,3 +30,4 @@ Play shows each session's places as a paddle rack.
 - Venue booking links already shown in Admin are rebuilt from `PLAYER_APP_URL` the next time the
   page loads. Signs or QR codes already printed with the old `/book/…` address keep working
   through the redirect.
+- BUG-015 (fixed before release): web-app keeps one player session across tabs — tabs adopt each other's rotated refresh token (`storage` event), refresh one at a time (Web Locks, falling back to re-reading storage), and a refresh that lands after sign-out is dropped and revoked. Two open tabs no longer sign the player out everywhere.

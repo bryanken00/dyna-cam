@@ -24,6 +24,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import Spinner from "../../../../../components/Spinner";
 import DataTable from "../../../../../components/DataTable";
 import { useDiscardGuard } from "../../../../../hooks/useDiscardGuard";
+import { usePermissions } from "../../../../../hooks/usePermissions";
 import {
   getUserPermissions,
   bulkUpdateUserPermissions,
@@ -76,6 +77,13 @@ const mergePermissions = (data) => {
 
 const UserPermissionsDrawer = ({ open, user, onClose }) => {
   const queryClient = useQueryClient();
+  // BUG-012: a level above your own can't be given (the API refuses it too) — unless
+  // the user already has it
+  const { hasPermission } = usePermissions();
+  const canGive = (record, level) =>
+    level === "none" ||
+    record.currentAccessLevel === level ||
+    hasPermission(record.module, record.submodule ?? null, level);
   const [permissions, setPermissions] = useState([]);
   const [hasChanges, setHasChanges] = useState(false);
 
@@ -103,9 +111,14 @@ const UserPermissionsDrawer = ({ open, user, onClose }) => {
     },
   });
 
+  // BUG-025: opening the drawer (or fresh data) starts clean — the drawer stays mounted,
+  // so discarded edits and the "unsaved" flag must not carry over to the next user, or
+  // to the same user's cached permissions
   useEffect(() => {
+    if (!open) return;
     if (data) setPermissions(mergePermissions(data));
-  }, [data]);
+    setHasChanges(false);
+  }, [data, open, user?.accountId]);
 
   const handleAccessLevelChange = (permissionId, newAccessLevel) => {
     setPermissions((prev) =>
@@ -243,8 +256,12 @@ const UserPermissionsDrawer = ({ open, user, onClose }) => {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">None</SelectItem>
-              <SelectItem value="read">Read</SelectItem>
-              <SelectItem value="write">Write</SelectItem>
+              <SelectItem value="read" disabled={!canGive(record, "read")}>
+                Read
+              </SelectItem>
+              <SelectItem value="write" disabled={!canGive(record, "write")}>
+                Write
+              </SelectItem>
             </SelectContent>
           </Select>
           {record.hasOverride && (

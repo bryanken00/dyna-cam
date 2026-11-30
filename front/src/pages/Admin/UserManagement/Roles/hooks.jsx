@@ -45,6 +45,15 @@ export const useRolesData = () => {
     placeholderData: keepPreviousData, // v5 API; `keepPreviousData: true` was a no-op here
   });
 
+  // BUG-026: deleting the last row of the last page steps back to the new last page
+  const lastPage = Math.max(
+    1,
+    Math.ceil((data?.data?.pagination?.total || 0) / pagination.pageSize),
+  );
+  if (data && !isFetching && pagination.current > lastPage) {
+    setPagination((prev) => ({ ...prev, current: lastPage }));
+  }
+
   // Delete role mutation
   const deleteMutation = useMutation({
     mutationFn: deleteRole,
@@ -278,6 +287,8 @@ export const useRolesData = () => {
 
   return {
     data: data?.data?.roles || [],
+    // BUG-026: counts across every role, from the API (not the page shown)
+    stats: data?.data?.stats || { total: 0, active: 0, permissionsGranted: 0 },
     pagination: {
       ...pagination,
       total: data?.data?.pagination?.total || 0,

@@ -23,7 +23,7 @@ import {
 
 import SectionLabel from "../../../../components/SectionLabel";
 import { useAdminAuthStore } from "../../../../store/authStore";
-import { useUpdateProfile } from "../../../../services/requests/account";
+import { useGetMe, useUpdateProfile } from "../../../../services/requests/account";
 import {
   PHONE_MAX_LENGTH,
   PHONE_PLACEHOLDER,
@@ -45,6 +45,17 @@ const ProfileSection = () => {
   const setUserData = useAdminAuthStore((s) => s.setUserData);
 
   const { mutate, isPending } = useUpdateProfile();
+  // BUG-014: load what's saved (the phone isn't in the login reply), merged into the
+  // signed-in user's data so the form below fills from it
+  const { data: meData } = useGetMe();
+  useEffect(() => {
+    const me = meData?.data?.user;
+    // imageUrl is a signed, expiring link — never kept in the persisted store
+    if (me) {
+      const { imageUrl: _signed, ...profile } = me;
+      setUserData({ ...useAdminAuthStore.getState().userData, ...profile });
+    }
+  }, [meData, setUserData]);
 
   const form = useForm({
     resolver: zodResolver(schema),
@@ -75,7 +86,11 @@ const ProfileSection = () => {
       {
         onSuccess: (response) => {
           const updated = response?.data?.user;
-          if (updated) setUserData(updated);
+          // BUG-014: merge, so the role and company in the account menu stay
+          if (updated) {
+            const { imageUrl: _signed, ...profile } = updated;
+            setUserData({ ...useAdminAuthStore.getState().userData, ...profile });
+          }
           toast.success("Profile updated successfully");
           form.reset(values); // new baseline
         },

@@ -1,6 +1,6 @@
 # BUG-026 · Admin portal: minor issues found in QA
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -39,4 +39,4 @@ As listed above.
 
 ## Resolution
 
-—
+All 12 items fixed (item 5 with BUG-014). Notable: the Users and Roles lists return company-wide `stats` (Owner excluded) for their cards; a new `/admin/home` sends staff to the first page they may open (login, Access Denied and 404 go there); booking search matches a phone typed without spaces; Sessions and Dashboard times use Manila time; error states say the load failed; list pages step back after deleting the last row; Admin forms carry the backend's limits and "Generate draw" shows only when the API allows it. Tests: `back/tests/owner-protection.test.js` (list stats), `back/tests/bookings.test.js` (phone search).

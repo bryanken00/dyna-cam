@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { apiErrorMessage } from "../../../utils/apiError";
 import { zPhone } from "../../../utils/phoneFormat";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import {
@@ -84,7 +85,7 @@ export const useProfilePageHooks = () => {
           },
           onError: (err) =>
             setSaveError(
-              err?.response?.data?.message ||
+              apiErrorMessage(err) ||
                 (err?.response ? "Couldn't save your profile. Please try again." : "Couldn't reach DGSports — check your connection."),
             ),
         },
@@ -168,7 +169,7 @@ export const useSportCardHooks = () => {
             toast.success("Saved");
           },
           onError: (err) =>
-            setSaveError(err?.response?.data?.message || "Couldn't save — check your connection and try again."),
+            setSaveError(apiErrorMessage(err) || "Couldn't save — check your connection and try again."),
         },
       );
     },

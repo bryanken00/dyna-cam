@@ -34,9 +34,10 @@ const adminAvatarUpload = upload({
   maxFileSize: 1024 * 1024 * 2, // 2MB
 });
 
-// General image: uploads/admin/images/
+// General image: uploads/admin/images/{companyId}/ — BUG-013: each company's own
+// folder, so one company's staff can never reach another's files
 const adminImageUpload = upload({
-  filePath: () => "uploads/admin/images",
+  filePath: (req) => `uploads/admin/images/${req.user.companyId}`,
   fileTypes: ["images"],
   maxFileSize: 1024 * 1024 * 5, // 5MB
 });
@@ -65,7 +66,7 @@ router.post(
 /**
  * POST /image
  * Upload a general image
- * Path: uploads/admin/images/
+ * Path: uploads/admin/images/{companyId}/
  */
 router.post(
   "/image",

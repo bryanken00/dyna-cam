@@ -1,6 +1,6 @@
 # BUG-012 · Staff with Users or Roles write can give themselves every permission
 
-> **Status:** Open · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -40,4 +40,4 @@ non-Owner role. All stay inside the caller's company.
 
 ## Resolution
 
-—
+New `back/server/src/utils/permissionGuard.js`: nobody edits their own overrides or the role they hold, and nobody grants a level above their own (Owner exempt; unchanged existing grants may be re-saved; unknown permission → 400). Used by user permissions (single, bulk, remove), role permissions and user create / role change. The Users page hides Manage permissions on your own row and disables levels above your own. Test: `back/tests/permission-self-grant.test.js`.

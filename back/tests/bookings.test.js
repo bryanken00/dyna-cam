@@ -153,6 +153,18 @@ describe("bookings at the desk (PLAN-003 Phase B)", () => {
       const list = await call("GET", `/admin/bookings?venueId=${home.venueId}&search=ana`);
       assert.ok(list.data.bookings.some((b) => b.bookingId === res.data.bookingId));
       assert.ok(list.data.stats.revenueToday >= 800);
+
+      // BUG-026: the phone matches typed without its spaces, or with other separators
+      for (const phone of ["09123456789", "0912-3456-789", "3456789"]) {
+        const byPhone = await call(
+          "GET",
+          `/admin/bookings?venueId=${home.venueId}&search=${encodeURIComponent(phone)}`
+        );
+        assert.equal(byPhone.status, 200, JSON.stringify(byPhone.body));
+        assert.ok(byPhone.data.bookings.some((b) => b.bookingId === res.data.bookingId), phone);
+      }
+      const otherPhone = await call("GET", `/admin/bookings?venueId=${home.venueId}&search=09998887777`);
+      assert.ok(!otherPhone.data.bookings.some((b) => b.bookingId === res.data.bookingId));
     });
 
     it("holds a pay link until the pay-by time; it's paid online, never at the counter", async () => {

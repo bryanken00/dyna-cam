@@ -43,15 +43,16 @@ export const useLogoutAdminAuth = () => {
   const { reset } = useAdminAuthStore.getState();
   const { clearCsrfToken } = useCsrfStore.getState();
 
+  // BUG-011: the server revokes the refresh token; the local session ends either
+  // way, so a failed call (offline, expired token) still signs the user out here.
   return useMutation({
     mutationFn: logoutAdminApi,
-    onSuccess: () => {
+    onSettled: () => {
       reset();
       clearCsrfToken();
-      toast.success("Logged out successfully");
     },
-    onError: (error) => {
-      toast.error(error.response?.data?.message || "Logout failed");
+    onSuccess: () => {
+      toast.success("Logged out successfully");
     },
   });
 };

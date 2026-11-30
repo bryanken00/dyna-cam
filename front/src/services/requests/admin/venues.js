@@ -13,6 +13,15 @@ import {
   deleteVenueApi,
 } from "../../api/admin/venues";
 
+// BUG-024: courts and venues feed the Bookings and Payments pickers (the day grid's
+// New booking, closures, rates) — refresh them too, or a new court can't be picked
+const invalidatePickers = (queryClient) => {
+  queryClient.invalidateQueries({ queryKey: ["bookings", "options"] });
+  queryClient.invalidateQueries({ queryKey: ["bookingSettings"] });
+  queryClient.invalidateQueries({ queryKey: ["payments", "options"] });
+};
+
+
 // Query: Get all venues
 export const useGetVenues = (filters = {}, options = {}) => {
   return useQuery({
@@ -47,6 +56,7 @@ export const useCreateVenue = () => {
       // The Courts / Clips venue pickers
       queryClient.invalidateQueries({ queryKey: ["courts", "options"] });
       queryClient.invalidateQueries({ queryKey: ["clips", "options"] });
+      invalidatePickers(queryClient);
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to create venue");
@@ -66,6 +76,7 @@ export const useUpdateVenue = () => {
       // Courts and clips show the venue's name
       queryClient.invalidateQueries({ queryKey: ["courts"] });
       queryClient.invalidateQueries({ queryKey: ["clips"] });
+      invalidatePickers(queryClient);
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to update venue");
@@ -84,6 +95,7 @@ export const useDeleteVenue = () => {
       queryClient.invalidateQueries({ queryKey: ["venues"] });
       queryClient.invalidateQueries({ queryKey: ["courts"] });
       queryClient.invalidateQueries({ queryKey: ["clips", "options"] });
+      invalidatePickers(queryClient);
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to delete venue");

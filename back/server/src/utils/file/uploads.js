@@ -25,13 +25,15 @@ export const uploadFolderId = (value) => {
 
 // Folders filed per user: admin/{folder}/{accountId}/
 const USER_SCOPED_FOLDERS = ["avatars", "signatures"];
+// BUG-013: general images, one folder per company (images/{companyId}/)
+const COMPANY_SCOPED_FOLDER = "images";
 
 /**
  * Whether `user` may delete an upload, or save its path on a record (which
  * makes the API hand back a signed link to it).
  *
- * Any file inside public/uploads/admin/ — except that in per-user folders
- * (avatars, signatures) only the user's own.
+ * Only the user's own avatar / signature, and images in their company's folder
+ * (images/{companyId}/) — BUG-013.
  *
  * @param {Object} user - req.user
  * @param {string} storedPath - "/public/uploads/..." as stored in the database
@@ -42,9 +44,16 @@ export const canAccessUpload = (user, storedPath) => {
   const absolutePath = path.resolve(storedPath.replace(/^[/\\]+/, ""));
   if (!absolutePath.startsWith(UPLOAD_ROOT + path.sep)) return false;
 
-  const [portal, folder, owner] = path.relative(UPLOAD_ROOT, absolutePath).split(path.sep);
+  const parts = path.relative(UPLOAD_ROOT, absolutePath).split(path.sep);
+  const [portal, folder, owner] = parts;
   if (portal !== "admin") return false;
-  return !USER_SCOPED_FOLDERS.includes(folder) || owner === user.accountId;
+  // Per-user folders (avatars, signatures): only the user's own
+  if (USER_SCOPED_FOLDERS.includes(folder)) return owner === user.accountId;
+  // BUG-013: general images live in their company's folder (images/{companyId}/file);
+  // older files straight in images/ belong to no company and aren't reachable here.
+  // Clips and snapshots have their own lifecycle and are never touched through here.
+  if (folder === COMPANY_SCOPED_FOLDER) return parts.length === 4 && owner === user.companyId;
+  return false;
 };
 
 // SVG is deliberately absent: it can carry script and is served from this origin.

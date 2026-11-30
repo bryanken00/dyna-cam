@@ -18,6 +18,15 @@ import {
   deleteCourtApi,
 } from "../../api/admin/courts";
 
+// BUG-024: courts and venues feed the Bookings and Payments pickers (the day grid's
+// New booking, closures, rates) — refresh them too, or a new court can't be picked
+const invalidatePickers = (queryClient) => {
+  queryClient.invalidateQueries({ queryKey: ["bookings", "options"] });
+  queryClient.invalidateQueries({ queryKey: ["bookingSettings"] });
+  queryClient.invalidateQueries({ queryKey: ["payments", "options"] });
+};
+
+
 // Query: Get all courts (filter ?venueId=)
 export const useGetCourts = (filters = {}, options = {}) => {
   return useQuery({
@@ -68,6 +77,7 @@ export const useCreateCourt = () => {
       queryClient.invalidateQueries({ queryKey: ["courts"] });
       queryClient.invalidateQueries({ queryKey: ["venues"] }); // courtCount
       queryClient.invalidateQueries({ queryKey: ["clips", "options"] });
+      invalidatePickers(queryClient);
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to create court");
@@ -86,6 +96,7 @@ export const useUpdateCourt = () => {
       toast.success(variables?.successMessage || "Court updated successfully");
       queryClient.invalidateQueries({ queryKey: ["courts"] });
       queryClient.invalidateQueries({ queryKey: ["clips", "options"] });
+      invalidatePickers(queryClient);
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to update court");
@@ -155,6 +166,7 @@ export const useDeleteCourt = () => {
       queryClient.invalidateQueries({ queryKey: ["courts"] });
       queryClient.invalidateQueries({ queryKey: ["venues"] }); // courtCount
       queryClient.invalidateQueries({ queryKey: ["clips", "options"] });
+      invalidatePickers(queryClient);
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to delete court");

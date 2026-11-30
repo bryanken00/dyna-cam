@@ -11,7 +11,8 @@ import {
   stopPublicStreamApi,
 } from "../../api/public/sessions";
 
-const LIVE = ["Scheduled", "Recording", "Processing"];
+// BUG-027: "Waiting" too (an older / API-created game not started yet) — so its page follows when recording starts
+const LIVE = ["Scheduled", "Waiting", "Recording", "Processing"];
 
 // Query: a booked session. Polls every 10 s until it is Ready or Failed, then
 // every 15 s while its whole video is being joined (CR-003).
