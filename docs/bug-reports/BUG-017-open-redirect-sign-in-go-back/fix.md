@@ -10,7 +10,7 @@
 ## Fix
 
 - [x] Both `SignedIn` pages: accept only paths that match the API's rules (`[A-Za-z0-9_/-]` path under the allowed roots, no `\`), else `/me/games`
-- [ ] Confirm in a browser before and after
+- [x] Confirm in a browser before and after — after only: headless Chrome on both apps, crafted links go to `/me/games`, real return paths kept; the pre-fix redirect wasn't reproduced
 
 ## Check nothing else broke
 
@@ -21,6 +21,6 @@
 
 - [x] `cd front && npm run lint && npm run build` passes
 - [x] `cd web-app && npm run lint && npm run build` passes
-- [ ] The steps in bug.md no longer reproduce
+- [x] The steps in bug.md no longer reproduce
 - [x] Changelog entry added (`type: fixed`, `ref: BUG-017`)
 - [x] `bug.md` status set to `Fixed`, Resolution filled

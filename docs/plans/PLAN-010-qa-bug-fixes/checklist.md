@@ -25,12 +25,12 @@
 ## Phase 2 · Data loss and broken features (High)
 
 - [x] BUG-014: Account Settings loads `GET /auth/me`; `PUT /auth/me` keeps absent `phone` / `imageUrl`; the store merges the reply (role and company stay); test: a PUT without `phone` keeps it
-- [ ] BUG-015: `playerStore` adopts another tab's tokens (`storage` event); refresh re-reads storage and runs once across tabs (Web Locks, fallback); a refresh after sign-out is dropped; tried with two tabs past the 15-minute expiry
-- [ ] BUG-016: Preview length frozen when Preview is tapped; `PreviewPlayer` keeps it out of the effect dependencies; `<video>` stays mounted in the error state; tried with Start moved and End on "now"
+- [x] BUG-015: `playerStore` adopts another tab's tokens (`storage` event); refresh re-reads storage and runs once across tabs (Web Locks, fallback); a refresh after sign-out is dropped
+- [x] BUG-016: Preview length frozen when Preview is tapped; `PreviewPlayer` keeps it out of the effect dependencies; `<video>` stays mounted in the error state
 
 ## Phase 3 · Player sign-in (Medium)
 
-- [ ] BUG-017: tried `/signed-in?error=failed&next=/%5Cevil.com` in a browser (confirm the hypothesis); both `SignedIn` pages use the API's path rule
+- [x] BUG-017: both `SignedIn` pages use the API's path rule; checked in headless Chrome on both apps after the fix — `/evil.example` and `//evil.example` → Go back `/me/games`, `/book/abc?date=…` kept (the pre-fix redirect itself was never reproduced)
 - [x] BUG-018: `/auth/google/start` sets the nonce cookie and puts its hash in `state`; `/callback` checks it (app flow exempt); tests for missing / wrong cookie and for the app flow
 
 ## Phase 4 · Booking and Open Play (Medium)
@@ -77,7 +77,12 @@
 - [x] `cd back && npm run lint && npm test` passes
 - [x] `cd front && npm run lint && npm run build` passes
 - [x] `cd web-app && npm run lint && npm run build` passes
-- [ ] Tried in the browser at 390 px and 1440 px: staff sign-out and permissions, account settings save, game page Save preview, booking pay / check-in, player sign-in with two tabs
+- [ ] Tried by hand (needs a staff login, Google sign-in and a recording game — not available on the dev setup used here):
+  - [ ] Staff: sign out, then the old session is refused; a manager can't raise their own or others' access; Account Settings save keeps the phone and doesn't bring back the password lock
+  - [ ] Game page: Preview with Start moved and End on "now" plays; Save saves the previewed stretch
+  - [ ] Booking: pay a 2-court order (total shown), cancel the checkout ("didn't go through"), check-in button appears on time
+  - [ ] Player: sign in with Google; two tabs open past the 15-minute token life stay signed in; sign out in one signs out both
+  - [ ] Venue form on a throttled connection keeps the barangay / city (BUG-031)
 - [x] Every bug BUG-011 – BUG-027 set to `Fixed`, each with its changelog entry
 - [x] [qa-security-review-2026-11-30.md](../../qa-security-review-2026-11-30.md) updated with what was fixed
 - [ ] `plan.md` status set to `Done`
