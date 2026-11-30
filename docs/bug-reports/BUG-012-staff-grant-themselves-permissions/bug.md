@@ -1,0 +1,43 @@
+# BUG-012 · Staff with Users or Roles write can give themselves every permission
+
+> **Status:** Open · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Fix checklist:** [fix.md](fix.md)
+
+## Summary
+
+A staff member who may edit users (or roles) can grant their own account — or their own role — any module at any level, including payments, the company's Xendit keys, settings and the audit trail.
+
+## Where
+
+- **Page / screen / endpoint:** Admin → User Management → Users → Manage permissions · `POST /api/v1/admin/user-permissions/:accountId` and `/:accountId/bulk` · `PUT /api/v1/admin/roles/:roleId`
+- **Account / role:** a staff role with `users` write (or `roles` write) but not `payments` / `company-payments`
+- **Environment:** all (code-level)
+
+## Steps to reproduce
+
+1. Sign in as a staff member whose role has Users → write and nothing else.
+2. Users → your own row → Manage permissions → set Payments and Company payments to Write → Save (or POST the bulk endpoint with your own `accountId`).
+3. Open Payments.
+
+## Expected
+
+Refused — nobody can raise their own access, or grant a level they don't hold.
+
+## Actual
+
+Saved; the staff member now has full payment access.
+
+## Root cause
+
+[user-permissions.controller.js:85-143](../../../back/server/src/controllers/v1/admin/user-permissions.controller.js#L85) (single) and
+`:181-230` (bulk) look the account up with `MANAGEABLE_USER_SQL` (same company, not Deleted, not
+Owner) but never exclude the caller's own `accountId`, never cap the granted level at the
+caller's own, and don't check that `permissionId` exists.
+[roles.controller.js:276-330](../../../back/server/src/controllers/v1/admin/roles.controller.js#L276) lets the caller rewrite
+the permissions of the role they themselves hold, and
+[users.controller.js:157-229](../../../back/server/src/controllers/v1/admin/users.controller.js#L157) can move a user into any
+non-Owner role. All stay inside the caller's company.
+
+## Resolution
+
+—
