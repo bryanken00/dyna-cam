@@ -104,8 +104,8 @@ The repository is a **monorepo of four independent apps**:
 .
 ├── README.md                  ← you are here
 ├── CLAUDE.md                  ← project map for AI agents
-├── setup.sh                   ← first-time setup: installs, .env files (back, front, edge), secrets, JWT keys
-├── run.sh                     ← Windows (Git Bash): both dev servers in one terminal
+├── setup.sh                   ← first-time setup: installs, .env files (back, front, web-app, edge), secrets, JWT keys
+├── run.sh                     ← Windows (Git Bash): the dev servers (back, front, web-app) in one terminal
 ├── run-mac.sh                 ← macOS: the same, for the bash macOS ships
 ├── .claude/skills/            ← Claude Code skills (checked in)
 │   ├── frontend-conventions/  ← 8 frontend topic docs, loaded on demand
@@ -173,8 +173,8 @@ The repository is a **monorepo of four independent apps**:
 ./setup.sh
 ```
 
-Installs the dependencies of `back/`, `front/` and `edge/`, creates `back/.env`, `front/.env` and
-`edge/.env` from their examples, generates `CSRF_SECRET`, `LOG_SALT` and `UPLOAD_URL_SECRET`, and
+Installs the dependencies of `back/`, `front/`, `web-app/` and `edge/`, creates `back/.env`,
+`front/.env`, `web-app/.env` and `edge/.env` from their examples, generates `CSRF_SECRET`, `LOG_SALT` and `UPLOAD_URL_SECRET`, and
 creates the JWT keypair. For running the recorder box on this machine it also points `edge/.env`'s
 `API_URL` at the local API and checks that ffmpeg is installed; the box's `ENROLL_KEY` is the
 venue's **company's** enroll key, generated in the back office (`/backoffice` → the company → Box
@@ -188,14 +188,15 @@ writes them into `back/.env`, and — once all three are set — runs `npm run d
 prints the Owner's one-time password. If you skip any, set the `DB_*` values in `back/.env` and
 continue from `npm run db:setup` below. The steps it automates are spelled out next.
 
-Once set up, start both dev servers from one terminal — `./run-mac.sh` on macOS, `./run.sh` in
-Git Bash on Windows. Output is prefixed per app and Ctrl+C stops everything. Both take the same
-arguments: `back` or `front` to start just one, `app` (opt-in, e.g. `./run-mac.sh back app`) to
+Once set up, start the API, the web app and the player app (`web-app/`, PLAN-009, on 4022) from
+one terminal — `./run-mac.sh` on macOS, `./run.sh` in Git Bash on Windows (`run.bat` double-clicks
+it, with `edge`). Output is prefixed per app and Ctrl+C stops everything. Both take the same
+arguments: `back`, `front` or `web-app` to start just those, `app` (opt-in, e.g. `./run-mac.sh back app`) to
 add the mobile app's Expo dev server, `edge` (opt-in, e.g. `./run-mac.sh back front edge`) to add
 the recorder box (it needs ffmpeg and a filled-in `edge/.env`), and `stop` to free the dev ports
-(4021 — or `PORT` from `back/.env` — 4020, 8081 and the box's `LIVE_PORT`, 8090) if a server was
+(4021 — or `PORT` from `back/.env` — 4020, 4022, 8081 and the box's `LIVE_PORT`, 8090) if a server was
 left running. Before starting, both scripts look up this machine's current LAN IP and point the `.env` files'
-URLs at it (`back/`, `front/`, `app/`, `edge/` — e.g. `APP_URL`, `FRONTEND_URL`, `VITE_API_URL`,
+URLs at it (`back/`, `front/`, `web-app/`, `app/`, `edge/` — e.g. `APP_URL`, `FRONTEND_URL`, `VITE_API_URL`,
 `EXPO_PUBLIC_API_URL`, the box's `API_URL`): an old private IP or `localhost` in a URL becomes the
 current IP, so phones and the recorder box reach the API and the links they're given, even after
 the Wi-Fi hands out a new address. Left as they are: `GOOGLE_REDIRECT_URI` (Google refuses a

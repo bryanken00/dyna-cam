@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# run-mac.sh — run the API and the frontend from one terminal, on macOS.
+# run-mac.sh — run the API and the web apps from one terminal, on macOS.
 #
-#   ./run-mac.sh                 # both
-#   ./run-mac.sh back            # just the API (or: front)
+#   ./run-mac.sh                 # back + front + web-app (the player app, PLAN-009)
+#   ./run-mac.sh back            # just the API (or: front, web-app)
 #   ./run-mac.sh back app        # the API + the Expo dev server for the mobile app (opt-in)
 #   ./run-mac.sh back front edge # + the recorder box (opt-in; needs ffmpeg and a paired box in edge/.env)
 #   ./run-mac.sh stop            # free the dev ports if anything was left behind
@@ -29,7 +29,8 @@ set -u
 
 cd "$(dirname "$0")" || exit 1
 
-# The API listens on PORT from back/.env (4021 if unset); Vite on 4020.
+# The API listens on PORT from back/.env (4021 if unset); Vite on 4020 (front)
+# and 4022 (web-app, strictPort in its vite.config.js).
 BACK_PORT="$(sed -n 's/^PORT=\([0-9][0-9]*\).*/\1/p' back/.env 2>/dev/null | tail -n 1)"
 BACK_PORT="${BACK_PORT:-4021}"
 
@@ -50,10 +51,11 @@ EDGE_PORT="${EDGE_PORT:-8090}"
 ALL=(
   "back:$BACK_PORT:36"
   "front:4020:34"
+  "web-app:4022:32"
   "app:8081:35"
   "edge:$EDGE_PORT:33"
 )
-DEFAULT=(back front)
+DEFAULT=(back front web-app)
 
 PIDFILE=".run.pid"
 
@@ -146,7 +148,7 @@ NODE
 
 # The .env files whose URLs point at this machine on the LAN (phones, the
 # recorder box and the web app reach the API by IP, not localhost).
-ENV_FILES=(back/.env front/.env app/.env edge/.env)
+ENV_FILES=(back/.env front/.env web-app/.env app/.env edge/.env)
 
 # ── process helpers ──────────────────────────────────────────────────────────
 
@@ -283,7 +285,7 @@ if [ $# -gt 0 ]; then
     done
     if [ -z "$hit" ]; then
       echo "Unknown app: $want" >&2
-      echo "Choose from: back front app edge  (or: stop)" >&2
+      echo "Choose from: back front web-app app edge  (or: stop)" >&2
       exit 1
     fi
     selected+=("$hit")
@@ -388,7 +390,7 @@ set -m
 prefix() {
   local colour="$1" name="$2" line
   while IFS= read -r line; do
-    printf '\033[1;%sm%-6s\033[0m | %s\n' "$colour" "$name" "$line"
+    printf '\033[1;%sm%-7s\033[0m | %s\n' "$colour" "$name" "$line"
   done
 }
 
@@ -406,7 +408,7 @@ for entry in "${selected[@]}"; do
   ( cd "$name" && exec npm run dev ) > >(prefix "$colour" "$name") 2>&1 &
   CHILDREN="$CHILDREN $!"
 
-  printf '\033[1;%sm%-6s\033[0m http://localhost:%s\n' "$colour" "$name" "$port"
+  printf '\033[1;%sm%-7s\033[0m http://localhost:%s\n' "$colour" "$name" "$port"
 done
 
 printf '\nCtrl+C stops everything.  If anything is left behind: ./run-mac.sh stop\n\n'

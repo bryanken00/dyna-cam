@@ -1,11 +1,12 @@
 @echo off
-rem run.bat - one click: the API (back), the web app (front) and the recorder box (edge).
+rem run.bat - one click: the API (back), the web app (front), the player app (web-app)
+rem and the recorder box (edge).
 rem
 rem Double-click it. It hands off to run.sh in Git Bash, so the LAN IP in the .env
 rem files is kept current and Ctrl+C (or closing this window) stops everything.
 rem Anything left running from before is stopped first, so the ports are free.
 
-title Dyna Cam - back + front + edge
+title Dyna Cam - back + front + web-app + edge
 cd /d "%~dp0"
 
 set "BASH="
@@ -19,7 +20,7 @@ if not defined BASH (
 )
 
 "%BASH%" ./run.sh stop
-"%BASH%" ./run.sh back front edge
+"%BASH%" ./run.sh back front web-app edge
 
 echo.
 pause

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # First-time setup: install dependencies, create the .env files (back, front,
-# edge), generate the backend secrets and the JWT key pair, wire the recorder
+# web-app, edge), generate the backend secrets and the JWT key pair, wire the recorder
 # box (edge/) to the local API, then ask for DB_USER / DB_PASS / DB_DATABASE
 # and SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD — once all are set — run `npm run db:setup`
 # (PLAN-008: it creates only the back-office super admin). Last, it pairs the
@@ -69,6 +69,18 @@ if [ ! -f .env ]; then
   echo "📝 front: created .env from .env.example"
 else
   echo "⏭️  front: .env already exists — keeping it"
+fi
+
+# ── Player app (web-app/, PLAN-009) ────────────────────────────────────────────
+echo "📦 web-app: installing dependencies..."
+cd "$ROOT/web-app"
+npm i
+
+if [ ! -f .env ]; then
+  cp .env.example .env
+  echo "📝 web-app: created .env from .env.example"
+else
+  echo "⏭️  web-app: .env already exists — keeping it"
 fi
 
 # ── Recorder box (edge/) ───────────────────────────────────────────────────────
@@ -323,11 +335,13 @@ else
   echo "   2. Set SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD, then cd back && npm run db:setup   (creates the back-office super admin)"
   echo "   3. ./run-mac.sh (macOS) or ./run.sh (Windows)"
 fi
+echo "   Player app: http://localhost:4022 — set PLAYER_APP_URL in back/.env and VITE_PLAYER_APP_URL in"
+echo "   front/.env to it so booking pages, emails and Google sign-in go there (empty = they stay on front)"
 if [ -n "$box_paired" ]; then
   echo "   Recorder box: give the venue's courts their cameras in Admin, then add edge:"
-  echo "   ./run-mac.sh back front edge"
+  echo "   ./run-mac.sh back front web-app edge"
 else
   echo "   Recorder box: add a venue and its courts (cameras) in Admin, generate the company's enroll key"
   echo "   in the back office (ENROLL_KEY in edge/.env), re-run ./setup.sh to pick the venue (or set"
-  echo "   VENUE_ID), then add edge: ./run-mac.sh back front edge"
+  echo "   VENUE_ID), then add edge: ./run-mac.sh back front web-app edge"
 fi
