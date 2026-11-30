@@ -1,6 +1,6 @@
 # BUG-023 · The game page goes blank when one background refresh fails
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -43,5 +43,7 @@ For statuses that aren't polled, a failed focus refresh leaves the spinner until
 (Round-2 QA, both apps.)
 
 ## Resolution
+
+Round 2: both Booking pages show not-found on a 404/400 even with an old copy on screen; "Reconnecting…" only for other errors.
 
 Session and Clip (front) and both apps' Booking pages show the error state only when nothing has loaded; with data on screen a failed refresh shows a small "Reconnecting…" note.

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  atMostTwoDecimals,
   emptyToUndefined,
   optionalPhone,
   optionalString,
@@ -23,7 +24,7 @@ const price = z.coerce
   .number({ invalid_type_error: "Enter the fee as a number" })
   .min(0, "The fee can't be negative")
   .max(100000, "The fee is too high")
-  .refine((v) => Math.round(v * 100) === v * 100, "Use at most 2 decimals");
+  .refine(atMostTwoDecimals, "Use at most 2 decimals");
 
 const sessionFields = {
   kind: z.enum(["OpenPlay", "Clinic"]).optional().default("OpenPlay"),
@@ -158,7 +159,7 @@ const hostedFields = {
     .number({ invalid_type_error: "Enter the fee as a number" })
     .min(0, "The fee can't be negative")
     .max(10000, "The fee is too high")
-    .refine((v) => Math.round(v * 100) === v * 100, "Use at most 2 decimals")
+    .refine(atMostTwoDecimals, "Use at most 2 decimals")
     .default(0),
 };
 

@@ -31,3 +31,4 @@ Play shows each session's places as a paddle rack.
   page loads. Signs or QR codes already printed with the old `/book/…` address keep working
   through the redirect.
 - BUG-015 (fixed before release): web-app keeps one player session across tabs — tabs adopt each other's rotated refresh token (`storage` event), refresh one at a time (Web Locks, falling back to re-reading storage), and a refresh that lands after sign-out is dropped and revoked. Two open tabs no longer sign the player out everywhere.
+- BUG-015 (round 2): a stale tab can't write its old token back (only sign-in / refresh / sign-out write it), a page back from the browser's cache re-reads it, sign-out waits for a refresh in flight, and the refresh times out after 15 s.

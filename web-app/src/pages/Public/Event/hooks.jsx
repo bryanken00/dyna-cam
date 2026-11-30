@@ -41,7 +41,10 @@ export const useEventHooks = () => {
   const withdraw = useWithdrawTeam();
   // BUG-027: each division's own team name, by its key
   const [teamNames, setTeamNames] = useState({});
-  const [actionError, setActionError] = useState("");
+  // BUG-036: back from a cancelled or declined checkout (?checkout=failed) — say so
+  const [actionError, setActionError] = useState(() =>
+    params.get("checkout") === "failed" ? "The payment didn't go through — nothing was charged." : "",
+  );
 
   const raw = data?.data || null;
   const myTeams = (teamsData?.data?.teams || []).filter(
@@ -61,6 +64,19 @@ export const useEventHooks = () => {
       },
     });
   }, [params, setParams, myTeams, pay]);
+
+  // BUG-036: the failed checkout is said (actionError) — drop the parameter
+  useEffect(() => {
+    if (params.get("checkout") !== "failed") return;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("checkout");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [params, setParams]);
 
   const handleRegister = useCallback(
     (division) => {

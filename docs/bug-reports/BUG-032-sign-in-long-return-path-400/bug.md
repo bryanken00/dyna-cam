@@ -1,6 +1,6 @@
 # BUG-032 · Signing in from a venue's booking page with 9+ hours picked shows a raw error
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -34,4 +34,4 @@ reproduced with curl.
 
 ## Resolution
 
-—
+The sign-in `return` is never a 400: an over-long one is dropped (default page); the limit is 1000 characters (about 33 picked hours) in the validator, `safeReturnPath` and both apps' `safeNext`, and the encrypted state may be up to 4096. Test added to `back/tests/player-sign-in.test.js`.

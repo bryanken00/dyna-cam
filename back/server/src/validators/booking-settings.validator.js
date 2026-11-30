@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emptyToUndefined } from "./_helpers.js";
+import { atMostTwoDecimals, emptyToUndefined } from "./_helpers.js";
 
 /**
  * PLAN-003 Phase A: a venue's booking rules, opening hours and rates, saved
@@ -68,7 +68,7 @@ const pricePerHour = z.coerce
   .number()
   .min(0, "The price can't be negative")
   .max(1000000, "The price is too high")
-  .refine((value) => Math.round(value * 100) === value * 100, "Use at most 2 decimals");
+  .refine(atMostTwoDecimals, "Use at most 2 decimals");
 
 const rateEntry = z
   .object({

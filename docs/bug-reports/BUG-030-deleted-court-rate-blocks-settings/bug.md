@@ -1,6 +1,6 @@
 # BUG-030 · A deleted court's own rate (or closure) stops Booking settings from saving
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -39,4 +39,4 @@ in QA round 2 (Admin) and confirmed in code.
 
 ## Resolution
 
-—
+Deleting a court retires its own rates and its closures in the same transaction (`courts.controller.js`); Booking settings and the closures list skip a deleted court's rows; migration `056_retire_deleted_court_rates_closures.sql` retires those left by courts deleted before. Test: `back/tests/deleted-court-rates.test.js`.

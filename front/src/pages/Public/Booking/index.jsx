@@ -258,9 +258,13 @@ const BookingPage = () => {
                   <p className="m-0 mb-1.5">One payment for the {orderBookings.length} courts you booked together:</p>
                   <ul className="m-0 p-0 list-none space-y-1">
                     {orderBookings.map((item, i) => (
-                      <li key={i} className="flex items-center justify-between gap-3">
-                        <span className="min-w-0 truncate" style={{ fontWeight: item.isThis ? 600 : 400, color: "var(--color-text-dark)" }}>
-                          {decodeHTML(item.courtName)} · {dayjs(item.startAt).format("ddd MMM D, h:mm A")}
+                      <li key={i} className="flex items-start justify-between gap-3">
+                        {/* BUG-036: a long court name truncates; the time stays on its own line */}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate" style={{ fontWeight: item.isThis ? 600 : 400, color: "var(--color-text-dark)" }}>
+                            {decodeHTML(item.courtName)}
+                          </span>
+                          <span className="block">{dayjs(item.startAt).format("ddd MMM D, h:mm A")}</span>
                         </span>
                         <span className="shrink-0">{formatPeso(item.price)}</span>
                       </li>
@@ -277,7 +281,7 @@ const BookingPage = () => {
                 {booking.paymentSandbox
                   ? "Test checkout — no real money moves."
                   : "GCash, Maya or a card, on Xendit's secure page."}
-                {booking.checkoutOpen && " Already paid? It shows here within a minute."}
+                {booking.checkoutOpen && !paymentFailed && " Already paid? It shows here within a minute."}
               </p>
             </div>
           )}

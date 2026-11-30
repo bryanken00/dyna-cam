@@ -21,14 +21,14 @@
 
 ## Reopened 2026-11-30 (QA round 2)
 
-- [ ] Merge only the profile fields (phone, role, company) from `/auth/me`, never `mustChangePassword`; invalidate `["account","me"]` when the password changes
-- [ ] `ProfileSection.jsx`: first / last name `max(50)` like `auth.validator.js`
-- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+- [x] Merge only the profile fields (phone, role, company) from `/auth/me`, never `mustChangePassword`; invalidate `["account","me"]` when the password changes
+- [x] `ProfileSection.jsx`: first / last name `max(50)` like `auth.validator.js`
+- [x] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
 
 ## Wrap-up
 
 - [x] `cd back && npm run lint && npm test` passes
 - [x] `cd front && npm run lint && npm run build` passes
-- [ ] The steps in bug.md no longer reproduce
+- [x] The steps in bug.md no longer reproduce
 - [x] Changelog entry added (`type: fixed`, `ref: BUG-014`)
 - [x] `bug.md` status set to `Fixed`, Resolution filled

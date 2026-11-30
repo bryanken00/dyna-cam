@@ -118,4 +118,42 @@ describe("no self-granted permissions (BUG-012)", () => {
     const res = await grant(ownerToken, target.accountId, [{ permissionId: payments, accessLevel: "write" }]);
     assert.equal(res.status, 200);
   });
+
+  // Round 2: removing an override drops the user back to their role's level — that counts
+  // as granting it, so it may not lift anyone above the remover
+  it("refuses removing a restriction that would lift someone above you", async () => {
+    const strong = await ctx.createStaff("Restricted", { access: "write" }); // role: everything at write
+    // The Owner restricts them: no payments
+    assert.equal((await grant(ownerToken, strong.accountId, [{ permissionId: payments, accessLevel: "none" }])).status, 200);
+    const overrides = (await ctx.api("GET", `/admin/user-permissions/${strong.accountId}`, { token: ownerToken })).data
+      .userPermissions;
+    const restriction = overrides.find((o) => o.permissionId === payments);
+    assert.ok(restriction, "the restriction exists");
+
+    const one = await ctx.api("DELETE", `/admin/user-permissions/${strong.accountId}/${restriction.userPermissionId}`, {
+      token: manager.token,
+    });
+    assert.equal(one.status, 403);
+    const all = await grant(manager.token, strong.accountId, []);
+    assert.equal(all.status, 403);
+    const [[still]] = await ctx.sql.query(
+      `SELECT accessLevel FROM user_permissions WHERE accountId = ? AND permissionId = ?`,
+      [strong.accountId, payments]
+    );
+    assert.equal(still.accessLevel, "none");
+
+    // Removing an override whose role level the manager holds is fine
+    assert.equal(
+      (await grant(ownerToken, strong.accountId, [
+        { permissionId: payments, accessLevel: "none" },
+        { permissionId: userMgmt[0].permissionId, accessLevel: "read" },
+      ])).status,
+      200
+    );
+    const ok = await grant(manager.token, strong.accountId, [{ permissionId: payments, accessLevel: "none" }]);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+
+    // The Owner can lift it
+    assert.equal((await grant(ownerToken, strong.accountId, [])).status, 200);
+  });
 });

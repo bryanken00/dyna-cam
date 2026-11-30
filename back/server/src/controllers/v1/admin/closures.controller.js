@@ -34,6 +34,8 @@ const CLOSURE_COLUMNS = `cl.closureId, cl.venueId, cl.courtId, c.name AS courtNa
 const CLOSURE_FROM = `court_closures cl
   JOIN venues v ON v.venueId = cl.venueId AND v.status != 'Deleted' AND v.companyId = ?
     AND cl.playSessionId IS NULL AND cl.tournamentId IS NULL
+    -- BUG-030: never a deleted court's closure (it can't be saved back)
+    AND (cl.courtId IS NULL OR EXISTS (SELECT 1 FROM courts dc WHERE dc.courtId = cl.courtId AND dc.status != 'Deleted'))
   LEFT JOIN courts c ON c.courtId = cl.courtId`;
 
 /**

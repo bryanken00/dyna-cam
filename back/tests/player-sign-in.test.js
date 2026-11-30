@@ -228,7 +228,22 @@ describe("player sign-in with Google (PLAN-006)", () => {
     it("sends a web start without its secret back to try again (BUG-018)", async () => {
       const back = await go("/api/v1/auth/google/start?return=%2Fme%2Fgames");
       assert.equal(back.origin + back.pathname, `${APP}/signed-in`);
-      assert.equal(back.searchParams.get("error"), "expired");
+      assert.equal(back.searchParams.get("error"), "restart");
+    });
+
+    it("carries a booking page's picked hours back, and never 400s an over-long one (BUG-032)", async () => {
+      const { readLoginState } = await ctx.importFromBack("server/src/utils/googleSignIn.js");
+      const picks = Array.from({ length: 12 }, (_, i) => `0123456789abcdef%40${String(8 + i).padStart(2, "0")}%3A00`).join("%2C");
+      const longPath = `/book/${home.token}?date=2026-12-01&picks=${picks}`;
+      assert.ok(longPath.length > 300);
+      const { state } = await start(longPath);
+      assert.equal(readLoginState(state).returnPath, longPath);
+
+      const res = await ctx.get(
+        `/api/v1/auth/google/start?return=${encodeURIComponent("/book/" + "x".repeat(1200))}&bind=${VERIFIER}`,
+        { redirect: "manual" }
+      );
+      assert.equal(res.status, 303);
     });
 
     it("refuses an expired code", async () => {

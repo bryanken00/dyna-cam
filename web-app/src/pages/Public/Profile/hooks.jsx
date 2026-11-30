@@ -15,6 +15,8 @@ import {
   useUpdatePlayerProfile,
 } from "../../../services/requests/public/player";
 import { NOT_SAID, SKILL_LEVELS } from "../../../utils/venueFacts";
+// BUG-033: the same allow-list as the sign-in page — a crafted `next` crashed the page
+import { safeNext } from "../../../utils/safeNext";
 
 // Mirrors playerProfileSchema: first and last name; the middle name and phone optional
 const namePart = (label) =>
@@ -26,9 +28,6 @@ const profileSchema = z.object({
   phone: zPhone,
 });
 
-/** Only a player page of this app — never another site. */
-const safeNext = (value) =>
-  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/me/games";
 
 /**
  * `/me/profile` (PLAN-006): the player's name and phone. Asked once, right

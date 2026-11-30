@@ -31,5 +31,11 @@ export const useUpdateProfile = () => {
   });
 };
 
-export const useChangePassword = () =>
-  useMutation({ mutationFn: changePasswordApi });
+export const useChangePassword = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: changePasswordApi,
+    // BUG-014: the cached profile still says "must change password"
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["account", "me"] }),
+  });
+};

@@ -180,6 +180,15 @@ export const manilaNow = (offsetMinutes = 0) => {
   };
 };
 
+/**
+ * BUG-036: "now" as a dayjs on Manila wall-clock time, to compare with API
+ * timestamps ("today", "tomorrow", "5 min ago") on a phone in any zone.
+ */
+export const manilaNowDayjs = () => {
+  const { date, time } = manilaNow();
+  return dayjs(`${date} ${time}`).second(new Date().getSeconds());
+};
+
 /* ── Clip payments (cash at the front desk) ──────────────────────────────── */
 
 /** 50 → "₱50", 49.5 → "₱49.50", 1250 → "₱1,250". Decimals only when needed. */

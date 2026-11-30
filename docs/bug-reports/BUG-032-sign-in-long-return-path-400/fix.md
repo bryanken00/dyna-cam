@@ -9,19 +9,19 @@
 
 ## Fix
 
-- [ ] API: an over-long `return` falls back to the default (as `safeReturnPath` does) instead of a 400 on a browser navigation
-- [ ] Book pages: keep the picks in sessionStorage across the sign-in instead of the URL (or cap them)
+- [x] API: an over-long `return` falls back to the default (as `safeReturnPath` does) instead of a 400 on a browser navigation
+- [x] Book pages: keep the picks in sessionStorage across the sign-in instead of the URL (or cap them)
 
 ## Check nothing else broke
 
-- [ ] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
-- [ ] Short return paths unchanged
+- [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
+- [x] Short return paths unchanged
 
 ## Wrap-up
 
-- [ ] `cd back && npm run lint && npm test` passes
-- [ ] `cd front && npm run lint && npm run build` passes
-- [ ] `cd web-app && npm run lint && npm run build` passes
+- [x] `cd back && npm run lint && npm test` passes
+- [x] `cd front && npm run lint && npm run build` passes
+- [x] `cd web-app && npm run lint && npm run build` passes
 - [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-032`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] Changelog entry added (`type: fixed`, `ref: BUG-032`)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

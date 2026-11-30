@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Loader2,
   PlayCircle,
   RotateCcw,
 } from "lucide-react";
@@ -153,6 +154,7 @@ const MyGamesPage = () => {
     isLoading,
     isFetching,
     loadError,
+    reconnecting,
     refetch,
     handleOlder,
     handleNewer,
@@ -201,6 +203,13 @@ const MyGamesPage = () => {
   return (
     <PublicLayout wide>
       <div className="space-y-6">
+        {/* BUG-036: a refresh failed — the games stay as they were while the page retries */}
+        {reconnecting && (
+          <p role="status" className="m-0 inline-flex items-center gap-2" style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+            <Loader2 className="size-4 animate-spin" />
+            Reconnecting…
+          </p>
+        )}
         {/* PLAN-009 design pass: the court band, with what's next */}
         <CourtBand title="Play" lead={player ? `Your games, spots and teams — ${player.email}` : "Your games, spots and teams."}>
           {nextUp && <BandFact>{nextUp}</BandFact>}

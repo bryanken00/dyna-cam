@@ -33,14 +33,15 @@ const GoogleMark = () => (
  * sends the browser to Google and back to `returnPath` (default: this page).
  * Unchanged Google mark + "Sign in with Google", as Google's branding asks.
  */
-const GoogleSignInButton = ({ returnPath, label = "Sign in with Google", size = "lg", className, onClick }) => {
+const GoogleSignInButton = ({ returnPath, label = "Sign in with Google", size = "lg", className, onClick, hideWhenOff = false }) => {
   const location = useLocation();
   // BUG-027: Google sign-in is off on this server — say so instead of a button that can't work
   const signInAvailable = useSignInAvailable();
   const back = returnPath || `${location.pathname}${location.search}`;
   if (!signInAvailable) {
-    // The compact spots (the sidebar rail, the top bar) just leave it out
-    if (size === "icon" || size === "sm") return null;
+    // The compact spots (the sidebar rail, the top bar) just leave it out — and so does a
+    // page whose own text already says sign-in is off (BUG-027, round 2)
+    if (hideWhenOff || size === "icon" || size === "sm") return null;
     return (
       <span
         role="note"
@@ -58,6 +59,9 @@ const GoogleSignInButton = ({ returnPath, label = "Sign in with Google", size = 
         onClick={(event) => {
           onClick?.(event);
           if (event.defaultPrevented) return;
+          // A new tab / window (middle-click, Ctrl/Cmd/Shift) is the browser's — that tab
+          // starts again on its own sign-in page (BUG-018, round 2)
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           // BUG-018: the tab's sign-in secret is made on the tap, then the sign-in starts
           event.preventDefault();
           window.location.assign(startPlayerSignInUrl(back));

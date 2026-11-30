@@ -8,6 +8,7 @@ import {
   resetAdminPasswordApi,
   updateAdminApi,
 } from "../../api/backoffice/admins";
+import { useBackofficeAuthStore } from "../../../store/backofficeStore";
 
 /** PLAN-008 phase E: super admins. Keys: ["backoffice", "admins", …]. */
 
@@ -22,8 +23,14 @@ const useAdminMutation = (mutationFn, { success, failure }) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: () => {
+    onSuccess: (response) => {
       if (success) toast.success(success);
+      // BUG-035: renaming yourself renames you in the top bar too
+      const admin = response?.data?.admin;
+      if (admin?.isSelf) {
+        const { userData, setUserData } = useBackofficeAuthStore.getState();
+        if (userData) setUserData({ ...userData, firstName: admin.firstName, lastName: admin.lastName });
+      }
       queryClient.invalidateQueries({ queryKey: ["backoffice", "admins"] });
       queryClient.invalidateQueries({ queryKey: ["backoffice", "activity"] });
     },

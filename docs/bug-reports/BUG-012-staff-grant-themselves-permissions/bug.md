@@ -1,6 +1,6 @@
 # BUG-012 · Staff with Users or Roles write can give themselves every permission
 
-> **Status:** Open · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** Critical · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -50,5 +50,7 @@ have a second account they control lift it, and anyone can lift a colleague's re
 their own level. (Found by the round-2 security review; confirmed in code.)
 
 ## Resolution
+
+Round 2: removing an override counts as granting the role's level for it — the single remove and every override a bulk save drops are checked with `grantProblem` against `roleGrants(target.roleId)` (`user-permissions.controller.js`). The Roles page hides Manage permissions on the role you hold and disables levels above your own; the user Edit form doesn't let you change your own role. Test added to `back/tests/permission-self-grant.test.js`.
 
 New `back/server/src/utils/permissionGuard.js`: nobody edits their own overrides or the role they hold, and nobody grants a level above their own (Owner exempt; unchanged existing grants may be re-saved; unknown permission → 400). Used by user permissions (single, bulk, remove), role permissions and user create / role change. The Users page hides Manage permissions on your own row and disables levels above your own. Test: `back/tests/permission-self-grant.test.js`.

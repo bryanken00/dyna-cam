@@ -30,7 +30,8 @@ const MAX_HOSTED_FEE = 10000;
 export const hostedFeeProblem = (fee) => {
   if (!Number.isFinite(fee) || fee < 0) return "Enter the fee as an amount, like 150 — or leave it empty if it's free.";
   if (fee > MAX_HOSTED_FEE) return `The fee can be at most ${MAX_HOSTED_FEE.toLocaleString()} pesos.`;
-  if (Math.round(fee * 100) !== fee * 100) return "Use at most 2 decimals for the fee.";
+  // BUG-028: with a tolerance — floating point makes 149.95 * 100 = 14994.999999999998
+  if (Math.abs(Math.round(fee * 100) - fee * 100) >= 1e-6) return "Use at most 2 decimals for the fee.";
   return "";
 };
 

@@ -34,6 +34,19 @@ export const startPlayerSignInUrl = (returnPath) => {
   return `${playerSignInUrl(returnPath)}${bind ? `&bind=${bind}` : ""}`;
 };
 
+/**
+ * BUG-018 (round 2): does this tab hold a sign-in secret? Without one, a code on
+ * `/signed-in` was started on another address of the site (sessionStorage is per
+ * address) — don't spend the code, start again here.
+ */
+export const hasSignInVerifier = () => {
+  try {
+    return Boolean(sessionStorage.getItem(VERIFIER_KEY));
+  } catch {
+    return false;
+  }
+};
+
 /** This tab's sign-in secret, once (forgotten after it's read). */
 const takeSignInVerifier = () => {
   try {

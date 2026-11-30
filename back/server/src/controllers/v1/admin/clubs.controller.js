@@ -163,10 +163,11 @@ router.put(
       `UPDATE club_members m
        JOIN clubs c ON c.clubId = m.clubId AND c.status != 'Deleted'
        JOIN venues v ON v.venueId = c.venueId AND v.companyId = ?
-       SET m.status = COALESCE(?, m.status), m.role = COALESCE(?, m.role),
+       SET m.removedBy = IF(? = 'Removed', 'Staff', m.removedBy),
+           m.status = COALESCE(?, m.status), m.role = COALESCE(?, m.role),
            m.joinedAt = IF(? = 'Active' AND m.joinedAt IS NULL, ?, m.joinedAt), m.dateUpdated = ?
        WHERE m.clubMemberId = ? AND m.status != 'Removed'`,
-      [callerCompany(req), status || null, role || null, status || null, now, now, req.params.clubMemberId]
+      [callerCompany(req), status || null, status || null, role || null, status || null, now, now, req.params.clubMemberId]
     );
     if (!Number(result.affectedRows)) return res.sendError("Member not found", 404);
     return res.sendSuccess(status === "Removed" ? "Taken out of the club" : status === "Active" ? "Approved" : "Saved");

@@ -190,6 +190,15 @@ export const useBookPageHooks = () => {
     refetch: refetchAvailability,
   } = useGetAvailability({ bookingToken, date, durationMinutes: 60 });
   const availability = availabilityData?.data || null;
+  // BUG-036: back from the checkout (the page restored from its cache) — the hours just
+  // held aren't free any more, so ask for the day's availability again
+  useEffect(() => {
+    const onShow = (event) => {
+      if (event.persisted && date) refetchAvailability();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [date, refetchAvailability]);
 
   const bookMutation = useCreatePlayerBooking();
 

@@ -1,6 +1,6 @@
 # BUG-036 · Player pages: minor issues found in QA round 2
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -34,4 +34,4 @@ As listed above.
 
 ## Resolution
 
-—
+All 7 items fixed (by a helper agent, reviewed). Both Booking pages drop "Already paid?…" after a failed payment and show the order's courts on two lines (name, then time); Open Play and tournament pages say a failed checkout didn't go through and drop the parameter; the Book pages refetch availability when restored from the back cache; the game page stops polling a 404; the main app's My games keeps its data on a failed refresh (the player app's too) and links Booking details in-app, and its sign-in page hides the button when sign-in is off; player-app-only paths on the main app go to the player app, or show "Open this in the DGSports player app" (`pages/Public/PlayerAppOnly`); the player app's "today / x min ago" use Manila time (`manilaNowDayjs()`).

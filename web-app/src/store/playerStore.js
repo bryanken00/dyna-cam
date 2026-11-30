@@ -25,18 +25,57 @@ export const readStoredRefreshToken = () => {
   }
 };
 
+/**
+ * BUG-015 (round 2): only signing in, a refresh and signing out write the refresh token.
+ * zustand `persist` saves on *every* change — so without this, `setAccessToken` in a tab
+ * that missed another tab's update would write its stale token back over the current one.
+ */
+let tokenWriteAllowed = false;
+const withTokenWrite = (fn) => {
+  tokenWriteAllowed = true;
+  try {
+    fn();
+  } finally {
+    tokenWriteAllowed = false;
+  }
+};
+const tokenStorage = {
+  getItem: (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (key, value) => {
+    if (!tokenWriteAllowed) return;
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // storage blocked: the session lives in this tab only
+    }
+  },
+  removeItem: (key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // storage blocked
+    }
+  },
+};
+
 export const usePlayerStore = create(
   persist(
     (set) => ({
       accessToken: null,
       refreshToken: null,
-      setSession: ({ accessToken, refreshToken }) => set({ accessToken, refreshToken }),
+      setSession: ({ accessToken, refreshToken }) => withTokenWrite(() => set({ accessToken, refreshToken })),
       setAccessToken: (accessToken) => set({ accessToken }),
-      clear: () => set({ accessToken: null, refreshToken: null }),
+      clear: () => withTokenWrite(() => set({ accessToken: null, refreshToken: null })),
     }),
     {
       name: PLAYER_STORE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => tokenStorage),
       partialize: (state) => ({ refreshToken: state.refreshToken }),
     },
   ),
@@ -48,6 +87,14 @@ usePlayerStore.subscribe((state, prevState) => {
     queryClient.removeQueries({ queryKey: ["player"] });
   }
 });
+
+// BUG-015 (round 2): a page restored from the back cache (back from Google or Xendit) got
+// no storage events while it was away — take the stored token again
+if (typeof window !== "undefined") {
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) usePlayerStore.persist.rehydrate();
+  });
+}
 
 // BUG-015: another tab refreshed (or signed out) — take its token, so this tab never
 // presents one that's already been rotated. Signed out there → signed out here.

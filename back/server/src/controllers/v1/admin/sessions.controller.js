@@ -39,7 +39,7 @@ import {
   driveEmailState,
   sendGameDriveEmail,
 } from "../../../utils/gameEmails.js";
-import { resendFromBox } from "../../../utils/boxVideos.js";
+import { RESEND_FROM_BOX, resendFromBox } from "../../../utils/boxVideos.js";
 import { callerCompany, courtInCompany } from "../../../utils/companyScope.js";
 
 /**
@@ -753,6 +753,33 @@ router.patch(
 );
 
 /**
+ * Can the game's court take videos in Google Drive now? `problem` says why not
+ * (null = it can) — for /drive-upload and, BUG-035, one video's Send to Drive.
+ */
+const courtDrive = async (db, sessionId) => {
+  const rows = await db.query(
+    `SELECT c.driveRefreshToken IS NOT NULL AND c.status != 'Deleted' AS linked,
+            c.driveStatus AS courtDriveStatus
+     FROM recording_sessions s
+     JOIN venues v ON v.venueId = s.venueId AND v.status != 'Deleted'
+     JOIN courts c ON c.courtId = s.courtId
+     WHERE s.sessionId = ? LIMIT 1`,
+    [sessionId]
+  );
+  if (rows.length === 0) return { found: false, problem: null };
+  if (Number(rows[0].linked) !== 1) {
+    return {
+      found: true,
+      problem: "This court has no Google Drive connected — connect it in the court's setup first",
+    };
+  }
+  if (rows[0].courtDriveStatus !== "Connected") {
+    return { found: true, problem: "Reconnect the court's Google Drive first (court setup)" };
+  }
+  return { found: true, problem: null };
+};
+
+/**
  * POST /:sessionId/drive-upload — CR-018 (2026-11-20), CR-040: send the game's
  * videos (whole game and saves) that the venue's recorder box kept but couldn't
  * get to Google Drive (the court had no usable Drive, or Drive refused them) —
@@ -763,25 +790,9 @@ router.post(
   "/:sessionId/drive-upload",
   checkPermission("clips", null, "write"),
   catchAsync(async (req, res) => {
-    const rows = await req.db.query(
-      `SELECT c.driveRefreshToken IS NOT NULL AND c.status != 'Deleted' AS linked,
-              c.driveStatus AS courtDriveStatus
-       FROM recording_sessions s
-       JOIN venues v ON v.venueId = s.venueId AND v.status != 'Deleted'
-       JOIN courts c ON c.courtId = s.courtId
-       WHERE s.sessionId = ? LIMIT 1`,
-      [req.params.sessionId]
-    );
-    if (rows.length === 0) return res.sendError("Session not found", 404);
-    if (Number(rows[0].linked) !== 1) {
-      return res.sendError(
-        "This court has no Google Drive connected — connect it in the court's setup first",
-        409
-      );
-    }
-    if (rows[0].courtDriveStatus !== "Connected") {
-      return res.sendError("Reconnect the court's Google Drive first (court setup)", 409);
-    }
+    const drive = await courtDrive(req.db, req.params.sessionId);
+    if (!drive.found) return res.sendError("Session not found", 404);
+    if (drive.problem) return res.sendError(drive.problem, 409);
 
     const count = await resendFromBox((sql, params) => req.db.query(sql, params), {
       sessionId: req.params.sessionId,
@@ -1008,7 +1019,21 @@ router.post(
        WHERE sv.sessionId = ? AND sv.captureId IS NULL AND sv.camera = ? AND sv.status = 'Failed'`,
       [getCurrentTimestampLocal(), req.params.sessionId, req.params.camera]
     );
-    // CR-040: or a video the venue box made for Drive but couldn't send there
+    // CR-040: or a video the venue box made for Drive but couldn't send there —
+    // BUG-035: only to a court whose Drive is connected, as /drive-upload checks
+    if (result.affectedRows === 0) {
+      const kept = await req.db.query(
+        `SELECT 1 FROM session_videos sv
+         JOIN recording_sessions s ON s.sessionId = sv.sessionId AND s.status != 'Cancelled'
+         WHERE ${RESEND_FROM_BOX} AND sv.sessionId = ? AND sv.camera = ? AND sv.captureId IS NULL
+         LIMIT 1`,
+        [getCurrentTimestampLocal(), req.params.sessionId, req.params.camera]
+      );
+      if (kept.length > 0) {
+        const drive = await courtDrive(req.db, req.params.sessionId);
+        if (drive.problem) return res.sendError(drive.problem, 409);
+      }
+    }
     const resent =
       result.affectedRows === 0
         ? await resendFromBox((sql, params) => req.db.query(sql, params), {

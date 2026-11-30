@@ -39,12 +39,13 @@ const getPageTitle = (pathname, navigations, defaultTitle = "Dashboard") => {
  * sidebar (brand, search, the pages, the account menu), the top bar (page title,
  * theme, the user) and the page. `navigations` are already the ones to show.
  * `subtitle` sits under the brand; `accountRoute` is the account menu's Account
- * settings; `onLogout` signs out.
+ * settings; `onLogout` signs out (`loggingOut` while it's on its way — BUG-035).
  */
 export const PortalLayout = ({
   navigations,
   userData,
   onLogout,
+  loggingOut = false,
   subtitle = "Court replay admin",
   accountRoute = "/admin/account-settings",
   defaultTitle = "Dashboard",
@@ -75,6 +76,7 @@ export const PortalLayout = ({
         handleCollapse={handleCollapse}
         navigations={filteredNavigations}
         handleLogout={onLogout}
+        loggingOut={loggingOut}
         userData={userData}
         subtitle={subtitle}
         accountRoute={accountRoute}
@@ -242,7 +244,10 @@ const BasicLayout = ({ navigations, store }) => {
     <PortalLayout
       navigations={filteredNavigations}
       userData={userData}
-      onLogout={() => logout.mutate()}
+      onLogout={() => {
+        if (!logout.isPending) logout.mutate();
+      }}
+      loggingOut={logout.isPending}
     />
   );
 };

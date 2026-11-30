@@ -34,6 +34,19 @@ export const startPlayerSignInUrl = (returnPath) => {
   return `${playerSignInUrl(returnPath)}${bind ? `&bind=${bind}` : ""}`;
 };
 
+/**
+ * BUG-018 (round 2): does this tab hold a sign-in secret? Without one, a code on
+ * `/signed-in` was started on another address of the site (sessionStorage is per
+ * address) — don't spend the code, start again here.
+ */
+export const hasSignInVerifier = () => {
+  try {
+    return Boolean(sessionStorage.getItem(VERIFIER_KEY));
+  } catch {
+    return false;
+  }
+};
+
 /** This tab's sign-in secret, once (forgotten after it's read). */
 const takeSignInVerifier = () => {
   try {
@@ -65,7 +78,7 @@ let refreshing = null;
  * tabs never send the same refresh token. Browsers without Web Locks still re-read
  * the stored token right before refreshing, which covers tabs refreshing in turn.
  */
-const acrossTabs = (task) =>
+export const acrossTabs = (task) =>
   typeof navigator !== "undefined" && navigator.locks?.request
     ? navigator.locks.request(`${PLAYER_STORE_KEY}-refresh`, task)
     : task();
@@ -79,7 +92,8 @@ const refreshOnce = async () => {
     throw new Error("Not signed in");
   }
   try {
-    const response = await axiosInstance.post("/api/v1/player/session/refresh", { refreshToken });
+    // A hung request mustn't hold the cross-tab lock (every tab's signed-in calls wait on it)
+    const response = await axiosInstance.post("/api/v1/player/session/refresh", { refreshToken }, { timeout: 15 * 1000 });
     const { accessToken, refreshToken: next } = response.data.data;
     // Signed out (here or in another tab) while this was in flight: don't sign back in —
     // drop the new session on the server too
@@ -100,6 +114,9 @@ const refreshOnce = async () => {
  * is over (signed out elsewhere, blocked, or a copied token) → signed out here.
  * @returns {Promise<string>}
  */
+/** BUG-015 (round 2): resolves once any refresh in flight in this tab has finished. */
+export const refreshSettled = () => (refreshing ? refreshing.then(() => undefined, () => undefined) : Promise.resolve());
+
 export const refreshPlayerSession = () => {
   if (!refreshing) {
     refreshing = acrossTabs(refreshOnce).finally(() => {

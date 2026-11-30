@@ -19,6 +19,10 @@ const invalidatePickers = (queryClient) => {
   queryClient.invalidateQueries({ queryKey: ["bookings", "options"] });
   queryClient.invalidateQueries({ queryKey: ["bookingSettings"] });
   queryClient.invalidateQueries({ queryKey: ["payments", "options"] });
+  // BUG-035: Open Play, Tournaments and Clubs pick venues and courts too
+  queryClient.invalidateQueries({ queryKey: ["openPlay", "options"] });
+  queryClient.invalidateQueries({ queryKey: ["tournaments", "options"] });
+  queryClient.invalidateQueries({ queryKey: ["clubs", "options"] });
 };
 
 

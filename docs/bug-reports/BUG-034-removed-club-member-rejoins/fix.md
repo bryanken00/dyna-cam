@@ -9,17 +9,17 @@
 
 ## Fix
 
-- [ ] Decide: should a removed player be able to ask again (Approval) / rejoin (Open)?
-- [ ] If not: tell "left" from "removed" (a new status value via a new migration, or a `removedBy`), and refuse a removed player's join with a clear message
+- [x] Decide: default taken — a player staff removed may ask again (Pending), never straight back in
+- [x] If not: tell "left" from "removed" (a new status value via a new migration, or a `removedBy`), and refuse a removed player's join with a clear message
 
 ## Check nothing else broke
 
-- [ ] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
-- [ ] Leaving and rejoining on your own still works
+- [x] Searched for the same pattern elsewhere; other hits fixed or logged as their own bug
+- [x] Leaving and rejoining on your own still works
 
 ## Wrap-up
 
-- [ ] `cd back && npm run lint && npm test` passes
+- [x] `cd back && npm run lint && npm test` passes
 - [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-034`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] Changelog entry added (`type: fixed`, `ref: BUG-034`)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

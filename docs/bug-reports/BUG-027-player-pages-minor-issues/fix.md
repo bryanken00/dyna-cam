@@ -17,8 +17,8 @@
 
 ## Reopened 2026-11-30 (QA round 2)
 
-- [ ] `GoogleSignInButton`: let a caller ask for nothing (`hideWhenOff`) where its own text already explains it; use that on SignedIn and the prompts
-- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+- [x] `GoogleSignInButton`: let a caller ask for nothing (`hideWhenOff`) where its own text already explains it; use that on SignedIn and the prompts
+- [x] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
 
 ## Wrap-up
 

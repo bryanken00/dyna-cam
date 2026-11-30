@@ -82,6 +82,8 @@ export const useDeleteClosure = () => {
     onSuccess: () => {
       toast.success("Closure removed");
       queryClient.invalidateQueries({ queryKey: ["closures"] });
+      // BUG-035: the day grid shows closures — the freed time is bookable again
+      queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to remove the closure");

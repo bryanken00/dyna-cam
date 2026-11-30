@@ -34,6 +34,7 @@ import SectionLabel from "../../../../../components/SectionLabel";
 import StatusToggle from "../../../../../components/StatusToggle";
 import { useDiscardGuard } from "../../../../../hooks/useDiscardGuard";
 import { getRoles } from "../../../../../services/api/admin/roles";
+import { useAdminAuthStore } from "../../../../../store/authStore";
 import {
   useCreateUser,
   useUpdateUser,
@@ -76,6 +77,7 @@ const req = <span style={{ color: "var(--color-error)" }}>*</span>;
 const UserFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
   const [showPassword, setShowPassword] = useState(false);
   const isEditMode = !!entity;
+  const isOwnAccount = isEditMode && entity?.accountId === useAdminAuthStore.getState().userData?.accountId;
 
   const createUserMutation = useCreateUser();
   const updateUserMutation = useUpdateUser();
@@ -334,6 +336,8 @@ const UserFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                       <Select
                         value={field.value || undefined}
                         onValueChange={field.onChange}
+                        // BUG-012: nobody changes their own role (the API refuses it)
+                        disabled={isOwnAccount}
                       >
                         <FormControl>
                           <SelectTrigger className="h-10 w-full">

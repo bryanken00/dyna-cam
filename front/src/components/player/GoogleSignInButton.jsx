@@ -41,6 +41,9 @@ const GoogleSignInButton = ({ returnPath, label = "Sign in with Google", size = 
         onClick={(event) => {
           onClick?.(event);
           if (event.defaultPrevented) return;
+          // A new tab / window (middle-click, Ctrl/Cmd/Shift) is the browser's — that tab
+          // starts again on its own sign-in page (BUG-018, round 2)
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           // BUG-018: the tab's sign-in secret is made on the tap, then the sign-in starts
           event.preventDefault();
           window.location.assign(startPlayerSignInUrl(back));

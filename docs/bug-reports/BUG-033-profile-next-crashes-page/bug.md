@@ -1,6 +1,6 @@
 # BUG-033 · A crafted Profile link crashes the page (weak `next` check)
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -33,4 +33,4 @@ The "Something went wrong" error screen.
 
 ## Resolution
 
-—
+The allow-list `safeNext` moved to `utils/safeNext.js` in each app and is used by the sign-in and Profile pages.

@@ -1,6 +1,6 @@
 # BUG-035 · Admin portal: minor issues found in QA round 2
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -38,4 +38,4 @@ As listed above.
 
 ## Resolution
 
-—
+All 11 items fixed (by a helper agent, reviewed). Notable: `SearchInput` takes `maxLength` (default 100) and Sessions / Venues / Companies keep their toolbar on an error; court and venue changes also refresh the Open Play, Tournaments and Clubs pickers; Open Play / Tournament refunds refresh Payments and the reverse; the move quote accepts up to 1440 minutes (test in `bookings.test.js`); a per-video Send to Drive is hidden — and refused by the API with 409 — when the court's Drive isn't connected (shared `courtDrive()` in `sessions.controller.js`; `drive-direct.test.js` updated); "from today" is the Bookings default, not a filter; Pair a device shows for Waiting games; the Company link help text says an empty link keeps the current one; camera 1 can't be removed while camera 2 is set; Logout is disabled while it runs.

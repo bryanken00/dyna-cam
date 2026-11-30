@@ -19,3 +19,4 @@ others access up to the level they have themselves. The Owner can still change a
 - A manager who used to edit their own overrides will now be refused — they ask another admin
   or the Owner.
 - Test: `back/tests/permission-self-grant.test.js`.
+- BUG-012 (round 2): removing an override is checked too — it may not lift anyone above the remover; the Roles page and user Edit form stop you changing your own access.

@@ -199,3 +199,10 @@ own; the fix for each is in its line.
   after load shows "Reconnecting…" forever), BUG-027 (doubled "isn't available" text). New:
   BUG-028 – BUG-036, the worst BUG-028 (money's 2-decimal check refuses ₱19.99, ₱149.95 …,
   pre-existing). Added as Phase 7.
+- 2026-11-30: Phase 7 built. The six reopened bugs are Fixed again; BUG-028 – BUG-036 Fixed.
+  Choices: BUG-018 — no cookie, a clear "finish where you started" page and `PLAYER_APP_URL`
+  documented as the exact address; BUG-032 — the return path may be 1000 characters (longer falls
+  back) rather than moving the picks out of the URL; BUG-034 — default taken without an answer: a
+  player staff removed may ask again (Pending), never straight back in (new `club_members.removedBy`,
+  migration 057); BUG-030 adds data migration 056. BUG-035 / 036 were done by helper agents and
+  reviewed.

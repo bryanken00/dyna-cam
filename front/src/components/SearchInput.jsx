@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * The filter input every list-page toolbar uses — search icon prefix + a clear
- * button. Controlled: `onChange` receives the raw string.
+ * button. Controlled: `onChange` receives the raw string. `maxLength` matches
+ * the API's `search: max(100)` so a long paste can't 400 the list (BUG-035).
  */
 const SearchInput = ({
   value,
@@ -12,6 +13,7 @@ const SearchInput = ({
   placeholder = "Search…",
   className,
   width = 280,
+  maxLength = 100,
 }) => (
   <div
     className={cn("relative", className)}
@@ -25,6 +27,7 @@ const SearchInput = ({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
+      maxLength={maxLength}
       className="h-10 pl-9 pr-9"
     />
     {value ? (

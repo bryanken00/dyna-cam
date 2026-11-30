@@ -56,20 +56,6 @@ const VenuesPage = () => {
   // Courts access without Venues access: just pick a venue to open
   if (!canList) return <VenuePicker />;
 
-  if (error) {
-    return (
-      <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading venues</AlertTitle>
-          <AlertDescription>
-            {error.message || "Failed to load venues. Please try again."}
-          </AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
-
   return (
     <div className="p-8 space-y-5">
       {/* 1. HEADER */}
@@ -175,8 +161,20 @@ const VenuesPage = () => {
           </div>
         )}
 
-        {/* Table + custom pagination footer */}
-        {isEmpty ? (
+        {/* Table + custom pagination footer — an error keeps the toolbar (BUG-035) */}
+        {error ? (
+          <div className="p-4.5">
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>Error loading venues</AlertTitle>
+              <AlertDescription>
+                {error.response?.data?.message ||
+                  error.message ||
+                  "Failed to load venues. Please try again."}
+              </AlertDescription>
+            </Alert>
+          </div>
+        ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
             <p style={{ fontSize: 13.5, color: "var(--color-text-muted)" }}>
               No venues found

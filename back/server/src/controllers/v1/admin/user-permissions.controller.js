@@ -7,7 +7,7 @@ import {
   setUserPermissionSchema,
   bulkUserPermissionsSchema,
 } from "../../../validators/user-permissions.validator.js";
-import { grantProblem, SELF_EDIT, txQuery } from "../../../utils/permissionGuard.js";
+import { grantProblem, roleGrants, SELF_EDIT, txQuery } from "../../../utils/permissionGuard.js";
 
 const router = express.Router();
 
@@ -178,6 +178,23 @@ router.delete(
     }
     // BUG-012: removing your own override can raise you back to your role's level
     if (accountId === req.user.accountId) return res.sendError(SELF_EDIT.message, SELF_EDIT.status);
+    // ...and removing anyone's puts them back at their role's level for it — that counts as
+    // granting that level, so it may not be above the caller's own
+    const query = req.db.query.bind(req.db);
+    const [override] = await query(
+      `SELECT permissionId, accessLevel FROM user_permissions WHERE userPermissionId = ? AND accountId = ? LIMIT 1`,
+      [permissionId, accountId]
+    );
+    if (override) {
+      const roleLevel = (await roleGrants(query, userRows[0].roleId)).find((g) => g.permissionId === override.permissionId);
+      const problem = await grantProblem(
+        query,
+        req.user,
+        [{ permissionId: override.permissionId, accessLevel: roleLevel?.accessLevel || "none" }],
+        new Map([[override.permissionId, override.accessLevel]])
+      );
+      if (problem) return res.sendError(problem.message, problem.status);
+    }
 
     const result = await req.db.query(
       `DELETE FROM user_permissions WHERE userPermissionId = ? AND accountId = ?`,
@@ -228,7 +245,16 @@ router.post(
         [accountId]
       );
       const current = new Map(currentRows.map((r) => [r.permissionId, r.accessLevel]));
-      const problem = await grantProblem(txQuery(conn), req.user, permissions, current);
+      // An override left out of the new list is removed: the user falls back to their role's
+      // level for it, which counts as granting that level (BUG-012, round 2)
+      const sent = new Set((permissions || []).map((g) => g.permissionId));
+      const roleLevels = new Map(
+        (await roleGrants(txQuery(conn), userRows[0].roleId)).map((g) => [g.permissionId, g.accessLevel])
+      );
+      const fallbacks = currentRows
+        .filter((r) => !sent.has(r.permissionId))
+        .map((r) => ({ permissionId: r.permissionId, accessLevel: roleLevels.get(r.permissionId) || "none" }));
+      const problem = await grantProblem(txQuery(conn), req.user, [...(permissions || []), ...fallbacks], current);
       if (problem) {
         await req.db.rollback(conn);
         return res.sendError(problem.message, problem.status);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import { z } from "zod";
 import {
   Link2,
@@ -199,6 +200,11 @@ const CameraSection = ({ slot = "camera", court, canWrite, checking, justSaved, 
   };
 
   const handleRemove = async () => {
+    // BUG-035: camera 2 needs camera 1 — say so, instead of the API's "Set up camera 1 …"
+    if (slot === "camera" && court.camera2?.configured) {
+      toast.error("Remove camera 2 first — a second camera needs camera 1");
+      return;
+    }
     const ok = await confirm({
       title: cfg.removeTitle,
       description: cfg.removeText,

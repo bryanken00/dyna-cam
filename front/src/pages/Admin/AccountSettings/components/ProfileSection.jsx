@@ -31,9 +31,18 @@ import {
   zPhone,
 } from "../../../../utils/phoneFormat";
 
+/** The profile fields Account Settings keeps from `/auth/me` or a save (BUG-014). */
+const profileFields = (user) => {
+  const fields = {};
+  for (const key of ["firstName", "lastName", "phone", "roleName", "companyName", "companyStatus"]) {
+    if (user[key] !== undefined) fields[key] = user[key];
+  }
+  return fields;
+};
+
 const schema = z.object({
-  firstName: z.string().trim().min(1, "First name is required"),
-  lastName: z.string().trim().min(1, "Last name is required"),
+  firstName: z.string().trim().min(1, "First name is required").max(50, "At most 50 characters"),
+  lastName: z.string().trim().min(1, "Last name is required").max(50, "At most 50 characters"),
   email: z.string(),
   phone: zPhone,
 });
@@ -50,10 +59,11 @@ const ProfileSection = () => {
   const { data: meData } = useGetMe();
   useEffect(() => {
     const me = meData?.data?.user;
-    // imageUrl is a signed, expiring link — never kept in the persisted store
+    // Only the profile fields the login reply lacks. Never `mustChangePassword`: a cached
+    // reply from before a password change would lock every page again (BUG-014, round 2).
+    // imageUrl is a signed, expiring link — never kept in the persisted store.
     if (me) {
-      const { imageUrl: _signed, ...profile } = me;
-      setUserData({ ...useAdminAuthStore.getState().userData, ...profile });
+      setUserData({ ...useAdminAuthStore.getState().userData, ...profileFields(me) });
     }
   }, [meData, setUserData]);
 
@@ -88,8 +98,7 @@ const ProfileSection = () => {
           const updated = response?.data?.user;
           // BUG-014: merge, so the role and company in the account menu stay
           if (updated) {
-            const { imageUrl: _signed, ...profile } = updated;
-            setUserData({ ...useAdminAuthStore.getState().userData, ...profile });
+            setUserData({ ...useAdminAuthStore.getState().userData, ...profileFields(updated) });
           }
           toast.success("Profile updated successfully");
           form.reset(values); // new baseline

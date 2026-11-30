@@ -136,4 +136,27 @@ describe("clubs and coaching (PLAN-009 phase F)", () => {
     assert.equal((await ctx.api("GET", `/public/clubs/${home.closedClub.token}`)).status, 404);
     assert.equal((await as(home.ana, "POST", `/player/clubs/${home.closedClub.token}/join`)).status, 404);
   });
+
+  it("a player who left an open club rejoins at once; one staff took out has to ask (BUG-034)", async () => {
+    const ben = await player();
+    const join = () => as(ben, "POST", `/player/clubs/${home.openClub.token}/join`);
+    assert.equal((await join()).data.status, "Active");
+    assert.equal((await as(ben, "POST", `/player/clubs/${home.openClub.token}/leave`)).status, 200);
+    assert.equal((await join()).data.status, "Active", "left on their own: straight back in");
+
+    const members = (await call("GET", `/admin/clubs/${home.openClub.id}`)).data.members;
+    const row = members.find((m) => m.status === "Active" && m.firstName === "Club2" ) || members.find((m) => m.status === "Active");
+    const [[mine]] = await ctx.sql.query(
+      `SELECT m.clubMemberId FROM club_members m JOIN players p ON p.playerId = m.playerId WHERE p.email = ? AND m.clubId = ?`,
+      [ben.email, home.openClub.id]
+    );
+    assert.ok(row && mine);
+    assert.equal((await call("PUT", `/admin/clubs/members/${mine.clubMemberId}`, { status: "Removed" })).status, 200);
+    assert.equal((await join()).data.status, "Pending", "taken out by staff: the club decides");
+
+    // Staff approve, and they're a member again
+    assert.equal((await call("PUT", `/admin/clubs/members/${mine.clubMemberId}`, { status: "Active" })).status, 200);
+    const [[after]] = await ctx.sql.query(`SELECT status, removedBy FROM club_members WHERE clubMemberId = ?`, [mine.clubMemberId]);
+    assert.deepEqual({ ...after }, { status: "Active", removedBy: null });
+  });
 });

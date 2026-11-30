@@ -21,6 +21,7 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import Spinner from "../../../../../components/Spinner";
 import { useDiscardGuard } from "../../../../../hooks/useDiscardGuard";
+import { usePermissions } from "../../../../../hooks/usePermissions";
 import { getPermissions } from "../../../../../services/api/admin/permissions";
 import {
   getRolePermissions,
@@ -86,6 +87,20 @@ const PermissionsDrawer = ({ open, role, onClose }) => {
       queryFn: () => getRolePermissions(role.roleId),
       enabled: open && !!role?.roleId,
     });
+
+  // BUG-012: a level above your own can't be given (the API refuses it) — unless the role
+  // already has it
+  const { hasPermission } = usePermissions();
+  const saved = useMemo(() => {
+    const levels = {};
+    (rolePermissionsData?.data?.permissions || []).forEach((perm) => {
+      levels[perm.permissionId] = perm.accessLevel || "write";
+    });
+    return levels;
+  }, [rolePermissionsData]);
+  const canGive = (permission, level) =>
+    saved[permission.permissionId] === level ||
+    hasPermission(permission.module, permission.submodule ?? null, level);
 
   useEffect(() => {
     if (rolePermissionsData?.data?.permissions) {
@@ -439,7 +454,11 @@ const PermissionsDrawer = ({ open, role, onClose }) => {
                                     </SelectTrigger>
                                     <SelectContent>
                                       {ACCESS_OPTIONS.map((o) => (
-                                        <SelectItem key={o.value} value={o.value}>
+                                        <SelectItem
+                                          key={o.value}
+                                          value={o.value}
+                                          disabled={!canGive(permission, o.value)}
+                                        >
                                           {o.label}
                                         </SelectItem>
                                       ))}

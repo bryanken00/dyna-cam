@@ -215,11 +215,13 @@ export const useBookingPageHooks = () => {
     courtName: decodeHTML(booking?.courtName),
     isLoading,
     isFetching,
-    notFound: !booking && (error?.response?.status === 404 || error?.response?.status === 400),
+    // A 404 / 400 means the link no longer works (the booking was removed) — say so even
+    // with an old copy on screen (BUG-023, round 2)
+    notFound: error?.response?.status === 404 || error?.response?.status === 400,
     // BUG-023: a failed refresh keeps the booking on screen — the error page is only for
     // a booking that never loaded
     loadError: !booking && error && ![400, 404].includes(error.response?.status) ? error : null,
-    reconnecting: Boolean(booking && error),
+    reconnecting: Boolean(booking && error) && ![400, 404].includes(error?.response?.status),
     refetch,
     handleCopyLink,
     handleCheckIn,

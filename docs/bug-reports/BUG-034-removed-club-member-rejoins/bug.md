@@ -1,6 +1,6 @@
 # BUG-034 · A club member removed by staff can rejoin straight away
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -35,4 +35,4 @@ round-2 security review; confirmed in code.
 
 ## Resolution
 
-—
+Default taken (no answer to the open question): new `club_members.removedBy` (`057_club_member_removed_by.sql`). Leaving sets `Player` and rejoins as before; staff removal sets `Staff`, and that player asking again becomes Pending in any club (staff decide); rejoining clears it. Test added to `back/tests/clubs.test.js`.

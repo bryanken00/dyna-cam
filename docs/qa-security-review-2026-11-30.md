@@ -22,6 +22,9 @@ below are not part of PLAN-010.
 
 ## Round 2 (same day, on the fix branch)
 
+**Status:** all round-2 bugs and the six reopened ones are Fixed on `fix/qa-2026-11-30` (PLAN-010
+phase 7). New migrations 056 and 057 — run `npm run db:migrate` when deploying.
+
 The same four passes re-ran on `fix/qa-2026-11-30`. Most fixes hold, and nothing new is critical.
 Reopened: BUG-012, BUG-014, BUG-015, BUG-018, BUG-023 and BUG-027, whose fixes had gaps or caused
 regressions (see each bug's "Reopened" section). New:

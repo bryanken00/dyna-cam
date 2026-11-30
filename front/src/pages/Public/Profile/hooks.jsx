@@ -7,6 +7,8 @@ import { z } from "zod";
 import { zPhone } from "../../../utils/phoneFormat";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import { useGetPlayerMe, useUpdatePlayerProfile } from "../../../services/requests/public/player";
+// BUG-033: the same allow-list as the sign-in page — a crafted `next` crashed the page
+import { safeNext } from "../../../utils/safeNext";
 
 // Mirrors playerProfileSchema: first and last name; the middle name and phone optional
 const namePart = (label) =>
@@ -18,9 +20,6 @@ const profileSchema = z.object({
   phone: zPhone,
 });
 
-/** Only a player page of this app — never another site. */
-const safeNext = (value) =>
-  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/me/games";
 
 /**
  * `/me/profile` (PLAN-006): the player's name and phone. Asked once, right

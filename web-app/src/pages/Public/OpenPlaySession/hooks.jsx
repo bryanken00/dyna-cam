@@ -64,7 +64,10 @@ export const useOpenPlaySessionHooks = () => {
   const joinMutation = useJoinOpenPlay();
   const payMutation = usePayPlaySpot();
   const cancelMutation = useCancelPlaySpot();
-  const [actionError, setActionError] = useState("");
+  // BUG-036: back from a cancelled or declined checkout (?checkout=failed) — say so
+  const [actionError, setActionError] = useState(() =>
+    params.get("checkout") === "failed" ? "The payment didn't go through — nothing was charged." : "",
+  );
   // PLAN-009: a session the viewer hosts on their own booking
   const { data: hostedData } = useGetMyHosted();
   const isHost = (hostedData?.data?.sessions || []).some(
@@ -152,6 +155,19 @@ export const useOpenPlaySessionHooks = () => {
       },
     });
   }, [params, setParams, mine, payMutation]);
+
+  // BUG-036: the failed checkout is said (actionError) — drop the parameter
+  useEffect(() => {
+    if (params.get("checkout") !== "failed") return;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("checkout");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [params, setParams]);
 
   const handleJoin = useCallback(() => {
     setActionError("");

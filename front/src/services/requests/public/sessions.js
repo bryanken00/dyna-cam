@@ -24,6 +24,8 @@ export const useGetPublicSession = (shareToken) => {
     enabled: !!shareToken,
     retry: (count, error) => error?.response?.status !== 404 && count < 2,
     refetchInterval: (query) => {
+      // BUG-036: the link stopped working (cancelled / deleted) — stop asking
+      if (query.state.error?.response?.status === 404) return false;
       const session = query.state.data?.data?.session;
       // CR-015: not paid yet — open by itself once staff record the payment
       if (LIVE.includes(session?.status) || session?.locked) return 10 * 1000;

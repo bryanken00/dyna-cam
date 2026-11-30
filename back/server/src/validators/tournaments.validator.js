@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emptyToUndefined, optionalString, queryEnum, queryInt } from "./_helpers.js";
+import { atMostTwoDecimals, emptyToUndefined, optionalString, queryEnum, queryInt } from "./_helpers.js";
 import { SKILL_LEVELS } from "../utils/venueFacts.js";
 
 /** PLAN-009 phase E: tournaments (controllers/v1/admin/tournaments, public/tournaments, player/tournaments). */
@@ -56,7 +56,7 @@ const fee = z.coerce
   .number({ invalid_type_error: "Enter the fee as a number" })
   .min(0, "The fee can't be negative")
   .max(100000, "The fee is too high")
-  .refine((v) => Math.round(v * 100) === v * 100, "Use at most 2 decimals");
+  .refine(atMostTwoDecimals, "Use at most 2 decimals");
 
 export const divisionSchema = z
   .object({

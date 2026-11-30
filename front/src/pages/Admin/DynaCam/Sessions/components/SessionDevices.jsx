@@ -41,7 +41,8 @@ const SessionDevices = ({ session, canWrite, onPairDevice }) => {
 
   const devices = session?.devices || [];
   const keys = session?.pairingCodes || [];
-  const pairable = ["Scheduled", "Recording"].includes(session?.status);
+  // BUG-035: a Waiting game (BUG-018) can be paired too, like the list and the API allow
+  const pairable = ["Scheduled", "Waiting", "Recording"].includes(session?.status);
   const activeCount = devices.filter((d) => d.status === "Active").length;
 
   const handleUnpair = async (device) => {

@@ -34,6 +34,8 @@ const useOpenPlayMutation = (mutationFn, success, failure) => {
     onSuccess: (response) => {
       toast.success(response?.message || success);
       queryClient.invalidateQueries({ queryKey: ["openPlay"] });
+      // BUG-035: walk-ins, cancels and stopped series take or refund money — Payments shows it
+      queryClient.invalidateQueries({ queryKey: ["payments"] });
     },
     onError: (error) => toast.error(errorText(error, failure)),
   });

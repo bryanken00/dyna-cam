@@ -646,16 +646,39 @@ router.delete(
   "/:courtId",
   checkPermission("venues", "courts", "write"),
   catchAsync(async (req, res) => {
-    const result = await req.db.query(
-      `UPDATE courts c
-       JOIN venues v ON v.venueId = c.venueId AND v.companyId = ?
-       SET c.status = 'Deleted', c.dateUpdated = ?
-       WHERE c.courtId = ? AND c.status != 'Deleted'`,
-      [callerCompany(req), getCurrentTimestampLocal(), req.params.courtId]
-    );
+    const now = getCurrentTimestampLocal();
+    let conn;
+    try {
+      conn = await req.db.beginTransaction();
+      const [result] = await conn.execute(
+        `UPDATE courts c
+         JOIN venues v ON v.venueId = c.venueId AND v.companyId = ?
+         SET c.status = 'Deleted', c.dateUpdated = ?
+         WHERE c.courtId = ? AND c.status != 'Deleted'`,
+        [callerCompany(req), now, req.params.courtId]
+      );
 
-    if (result.affectedRows === 0) {
-      return res.sendError("Court not found", 404);
+      if (result.affectedRows === 0) {
+        await req.db.rollback(conn);
+        return res.sendError("Court not found", 404);
+      }
+
+      // BUG-030: the court's own price rates and its closures go with it — left Active they
+      // made the venue's Booking settings (and closures) refuse to save
+      await conn.execute(
+        `UPDATE court_rates SET status = 'Deleted', dateUpdated = ? WHERE courtId = ? AND status != 'Deleted'`,
+        [now, req.params.courtId]
+      );
+      await conn.execute(
+        `UPDATE court_closures SET status = 'Deleted', dateUpdated = ?
+         WHERE courtId = ? AND status != 'Deleted' AND playSessionId IS NULL AND tournamentId IS NULL`,
+        [now, req.params.courtId]
+      );
+
+      await req.db.commit(conn);
+    } catch (err) {
+      await req.db.rollback(conn);
+      throw err;
     }
 
     return res.sendSuccess("Court deleted successfully");

@@ -65,16 +65,18 @@ router.post(
     const now = getCurrentTimestampLocal();
     const status = club.joinPolicy === "Open" ? "Active" : "Pending";
     const [uuid] = await req.db.query(`SELECT UUID() AS id`);
-    // Joining again (after leaving) brings the row back; an Active / Pending member stays as they are
+    // Joining again (after leaving) brings the row back; an Active / Pending member stays as they are.
+    // BUG-034: a player staff took out asks again — Pending, whatever the club's policy
     await req.db.query(
       `INSERT INTO club_members (clubMemberId, clubId, playerId, role, status, joinedAt, dateCreated, dateUpdated)
        VALUES (?, ?, ?, 'Member', ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          -- MySQL applies these left to right: status (the old one is read above it) goes last
          role = IF(status = 'Removed', 'Member', role),
-         joinedAt = IF(status = 'Removed' AND VALUES(status) = 'Active', VALUES(joinedAt), joinedAt),
+         joinedAt = IF(status = 'Removed' AND VALUES(status) = 'Active' AND NOT (removedBy <=> 'Staff'), VALUES(joinedAt), joinedAt),
          dateUpdated = VALUES(dateUpdated),
-         status = IF(status = 'Removed', VALUES(status), status)`,
+         status = IF(status = 'Removed', IF(removedBy <=> 'Staff', 'Pending', VALUES(status)), status),
+         removedBy = NULL`,
       [uuid.id, club.clubId, req.player.playerId, status, status === "Active" ? now : null, now, now]
     );
     const [row] = await req.db.query(`SELECT status FROM club_members WHERE clubId = ? AND playerId = ?`, [
@@ -95,7 +97,7 @@ router.post(
     const club = await findClub(req.db, req.params.clubToken);
     if (!club) return res.sendError("This club isn't available", 404);
     await req.db.query(
-      `UPDATE club_members SET status = 'Removed', dateUpdated = ? WHERE clubId = ? AND playerId = ? AND status != 'Removed'`,
+      `UPDATE club_members SET status = 'Removed', removedBy = 'Player', dateUpdated = ? WHERE clubId = ? AND playerId = ? AND status != 'Removed'`,
       [getCurrentTimestampLocal(), club.clubId, req.player.playerId]
     );
     return res.sendSuccess("You left the club", { status: "Removed" });

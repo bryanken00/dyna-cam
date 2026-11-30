@@ -16,3 +16,4 @@ with the phone that's saved, and your role and company stay in the account menu 
 - front/: Account Settings loads `GET /auth/me` (`useGetMe`) and merges replies into the stored
   user (signed image links are never stored).
 - Test: `back/tests/profile-keeps-phone.test.js`.
+- BUG-014 (round 2): Account Settings never merges `mustChangePassword` from a cached profile (it brought the password lock back); names max 50.

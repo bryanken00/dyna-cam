@@ -549,6 +549,20 @@ describe("bookings at the desk (PLAN-003 Phase B)", () => {
       assert.equal(own.data.quote.conflict, null);
     });
 
+    it("quotes a booking longer than 6 hours, up to the online maximum (BUG-035)", async () => {
+      const { courtId } = await newCourt();
+      const quoteFor = (minutes) =>
+        call(
+          "GET",
+          `/admin/bookings/quote?courtId=${courtId}&date=${slot(230).date}&startTime=${slot(230).startTime}&durationMinutes=${minutes}`
+        );
+      const long = await quoteFor(480);
+      assert.equal(long.status, 200, JSON.stringify(long.body));
+      assert.ok(long.data.quote.startAt && long.data.quote.endAt);
+      assert.equal((await quoteFor(1440)).status, 200);
+      assert.equal((await quoteFor(1500)).status, 400);
+    });
+
     it("needs the bookings permission", async () => {
       const nobody = await ctx.createStaff("No bookings");
       assert.equal((await ctx.api("GET", "/admin/bookings", { token: nobody.token })).status, 403);

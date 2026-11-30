@@ -63,7 +63,8 @@ export const DEFAULT_RETURN_PATH = "/me/games";
 /** The return path if it's one of the player pages, else the game log. */
 export const safeReturnPath = (value) => {
   const full = typeof value === "string" ? value.trim() : "";
-  if (!full || full.length > 300) return DEFAULT_RETURN_PATH;
+  // BUG-032: room for a booking page's picked hours (~29 characters each)
+  if (!full || full.length > 1000) return DEFAULT_RETURN_PATH;
   const [path, query = "", extra] = full.split("?");
   const ok =
     extra === undefined &&
@@ -107,7 +108,8 @@ export const signLoginState = ({ returnPath, nonce, challenge = null, app = fals
  *   `challenge`: the code then needs its secret — the app's, or the web page's (BUG-018)
  */
 export const readLoginState = (state) => {
-  if (typeof state !== "string" || state.length > 2048) return null;
+  // Encrypted, so longer than the 1000-character return path it carries (BUG-032)
+  if (typeof state !== "string" || state.length > 4096) return null;
   const plain = decryptSecret(state);
   if (!plain) return null;
   try {

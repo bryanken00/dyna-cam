@@ -12,7 +12,7 @@ import { useGetHostableBookings, useGetMyHosted, useGetMyPlaySpots } from "../..
 import { useGetMyTeams } from "../../../services/requests/public/tournaments";
 import { teamLine } from "../../../utils/tournaments";
 import { decodeHTML } from "../../../utils/decode-html";
-import { formatTimeRange } from "../../../utils/dynaCam";
+import { formatTimeRange, manilaNowDayjs } from "../../../utils/dynaCam";
 import { getImageUrl } from "../../../utils/upload";
 
 /** The soonest thing still to play — a booking or an Open Play spot — in a few words, or null. */
@@ -24,7 +24,9 @@ const nextUp = (bookings, spots) => {
   const first = items[0];
   if (!first) return null;
   const when = dayjs(first.at);
-  const day = when.isSame(dayjs(), "day") ? "today" : when.isSame(dayjs().add(1, "day"), "day") ? "tomorrow" : when.format("ddd, MMM D");
+  // BUG-036: "today" on Manila time, whatever the phone's zone
+  const now = manilaNowDayjs();
+  const day = when.isSame(now, "day") ? "today" : when.isSame(now.add(1, "day"), "day") ? "tomorrow" : when.format("ddd, MMM D");
   return `Next: ${first.what}, ${day} at ${when.format("h:mm A")}`;
 };
 
@@ -160,7 +162,10 @@ export const useMyGamesHooks = () => {
     totalPast: pagination.total,
     isLoading: signedIn && isLoading,
     isFetching,
-    loadError: error && error?.response?.status !== 401 ? error : null,
+    // BUG-036: a failed refresh keeps the games on screen (BUG-023) — the error page is
+    // only for a first load that failed
+    loadError: !log && error && error?.response?.status !== 401 ? error : null,
+    reconnecting: Boolean(log && error) && error?.response?.status !== 401,
     refetch,
     handleOlder,
     handleNewer,

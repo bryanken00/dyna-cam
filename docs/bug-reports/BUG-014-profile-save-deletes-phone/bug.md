@@ -1,6 +1,6 @@
 # BUG-014 · Saving Account Settings deletes your phone number
 
-> **Status:** Open · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -52,5 +52,7 @@ every page until a reload. (Round-2 Admin QA R1; confirmed in code.) Also: Accou
 fields lack the API's 50-character limit.
 
 ## Resolution
+
+Round 2: Account Settings merges only profile fields (name, phone, role, company) from `/auth/me` and save replies — never `mustChangePassword` — and the password change refreshes `["account","me"]`; first / last name max 50.
 
 `GET /auth/me` returns phone, image, role and company; `PUT /auth/me` leaves absent fields unchanged; Account Settings loads the saved profile and merges replies into the stored user. Test: `back/tests/profile-keeps-phone.test.js`.

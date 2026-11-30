@@ -45,6 +45,9 @@ export const useRefundPayment = () => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] }); // CR-015: a game locks again
       // BUG-024: a refunded booking shows Refunded, not "Refund failed"
       queryClient.invalidateQueries({ queryKey: ["bookings"] });
+      // BUG-035: and an Open Play spot or tournament team shows Refunded
+      queryClient.invalidateQueries({ queryKey: ["openPlay"] });
+      queryClient.invalidateQueries({ queryKey: ["tournaments"] });
     },
     onError: (error) => {
       toast.error(

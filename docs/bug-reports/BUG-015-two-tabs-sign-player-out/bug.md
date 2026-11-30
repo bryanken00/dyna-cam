@@ -1,6 +1,6 @@
 # BUG-015 · Two open tabs sign the player out everywhere
 
-> **Status:** Open · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
+> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -57,5 +57,7 @@ Also: the refresh request has no timeout, and now holds the cross-tab lock — a
 signed-in calls in every tab.
 
 ## Resolution
+
+Round 2: only signing in, a refresh and signing out may write the refresh token to storage (a guarded `persist` storage in `playerStore.js`), so a stale tab can't write its old token back; a page restored from the back cache rehydrates from storage; sign-out waits for a refresh in flight and runs under the cross-tab lock with the stored token; the refresh request has a 15 s timeout. Not yet tried with two signed-in tabs.
 
 Player tokens are shared across tabs (`storage` event), refreshes are serialised across tabs (Web Locks, with a re-read of storage as the fallback), and a refresh that finishes after sign-out is dropped and revoked (`web-app/src/store/playerStore.js`, `services/api/public/player.js`). Not yet tried with two signed-in tabs.

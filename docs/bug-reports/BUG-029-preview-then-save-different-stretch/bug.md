@@ -1,6 +1,6 @@
 # BUG-029 · Preview, then Save, saves a different stretch than the one previewed
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -34,4 +34,4 @@ preview plays (BUG-016). Found in QA round 2; confirmed in code.
 
 ## Resolution
 
-—
+Tapping Preview pins the handles to the previewed stretch (`SaveStretch.jsx`), so Save sends exactly what was watched; moving a handle closes the preview as before.

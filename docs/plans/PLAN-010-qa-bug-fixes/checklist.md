@@ -54,23 +54,23 @@
 ## Phase 7 · QA round 2
 
 ### Reopened (fix the gap, then back to Fixed)
-- [ ] BUG-012: removing an override is checked like a grant; Roles page and user Edit form gate your own access
-- [ ] BUG-014: merge only profile fields from `/auth/me` (never `mustChangePassword`); refresh it on password change; name max 50
-- [ ] BUG-015: a stale tab can't write its old token back; sign-out waits for a refresh in flight; refresh timeout
-- [ ] BUG-018: clear "finish on the same site" state with a restart button; `PLAYER_APP_URL` documented / set locally; modifier and new-tab clicks
-- [ ] BUG-023: a 404 after load shows not-found on both Booking pages
-- [ ] BUG-027: no doubled "Signing in isn't available" text
+- [x] BUG-012: removing an override is checked like a grant; Roles page and user Edit form gate your own access
+- [x] BUG-014: merge only profile fields from `/auth/me` (never `mustChangePassword`); refresh it on password change; name max 50
+- [x] BUG-015: a stale tab can't write its old token back; sign-out waits for a refresh in flight; refresh timeout
+- [x] BUG-018: clear "finish on the same site" state with a restart button; `PLAYER_APP_URL` documented / set locally; modifier and new-tab clicks
+- [x] BUG-023: a 404 after load shows not-found on both Booking pages
+- [x] BUG-027: no doubled "Signing in isn't available" text
 
 ### New
-- [ ] BUG-028 (High): one tolerant 2-decimal money check in every validator and client mirror; tests
-- [ ] BUG-029: Save sends the previewed stretch
-- [ ] BUG-030: deleting a court retires its rates and future closures; data-only migration for courts already deleted; tests
-- [ ] BUG-031: venue form can't save while the address lists load (reproduce first)
-- [ ] BUG-032: over-long sign-in return path falls back instead of a raw 400; picks kept outside the URL
-- [ ] BUG-033: Profile uses the allow-list `safeNext`
-- [ ] BUG-034: product decision on rejoining after removal, then fix
-- [ ] BUG-035: every line of its `fix.md` (11 Admin items)
-- [ ] BUG-036: every line of its `fix.md` (7 player-page items)
+- [x] BUG-028 (High): one tolerant 2-decimal money check in every validator and client mirror; tests
+- [x] BUG-029: Save sends the previewed stretch
+- [x] BUG-030: deleting a court retires its rates and future closures; data-only migration for courts already deleted; tests
+- [x] BUG-031: venue form can't save while the address lists load (reproduce first)
+- [x] BUG-032: over-long sign-in return path falls back instead of a raw 400; picks kept outside the URL
+- [x] BUG-033: Profile uses the allow-list `safeNext`
+- [x] BUG-034: product decision on rejoining after removal, then fix
+- [x] BUG-035: every line of its `fix.md` (11 Admin items)
+- [x] BUG-036: every line of its `fix.md` (7 player-page items)
 
 ## Wrap-up
 

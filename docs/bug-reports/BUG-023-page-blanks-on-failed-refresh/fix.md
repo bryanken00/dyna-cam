@@ -19,14 +19,14 @@
 
 ## Reopened 2026-11-30 (QA round 2)
 
-- [ ] Both Booking pages: a 404/400 shows the not-found state even when a booking was loaded; `reconnecting` only for other errors
-- [ ] Clear `reconnecting` on the next successful fetch for unpolled statuses too (or refetch once after an error)
-- [ ] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
+- [x] Both Booking pages: a 404/400 shows the not-found state even when a booking was loaded; `reconnecting` only for other errors
+- [x] Clear `reconnecting` on the next successful fetch for unpolled statuses too (or refetch once after an error)
+- [x] Lint / tests / build pass again; `bug.md` back to `Fixed` with the Resolution updated
 
 ## Wrap-up
 
 - [x] `cd front && npm run lint && npm run build` passes
 - [x] `cd web-app && npm run lint && npm run build` passes
-- [ ] The steps in bug.md no longer reproduce
+- [x] The steps in bug.md no longer reproduce
 - [x] Changelog entry added (`type: fixed`, `ref: BUG-023`)
 - [x] `bug.md` status set to `Fixed`, Resolution filled

@@ -26,6 +26,9 @@ const PublicBoard = lazy(() => import("../pages/Public/Board")); // CR-038: a ve
 const PublicSignedIn = lazy(() => import("../pages/Public/SignedIn")); // PLAN-006: back from Google
 const PublicMyGames = lazy(() => import("../pages/Public/MyGames")); // PLAN-006: the player's game log
 const PublicProfile = lazy(() => import("../pages/Public/Profile")); // PLAN-006: name + phone, first sign-in
+// BUG-036: pages only the player app has — without VITE_PLAYER_APP_URL, a note instead of the home page
+const PlayerAppOnly = lazy(() => import("../pages/Public/PlayerAppOnly"));
+const PLAYER_APP_ONLY_PATHS = ["/open-play/*", "/events/*", "/clubs/*", "/team-invite/*", "/coaching", "/me/settings"];
 
 const RootRoutes = () => {
   return (
@@ -157,6 +160,19 @@ const RootRoutes = () => {
             </PlayerAppRedirect>
           }
         />
+        {PLAYER_APP_ONLY_PATHS.map((path) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <PlayerAppRedirect>
+                <Suspense fallback={<ComponentLoader />}>
+                  <PlayerAppOnly />
+                </Suspense>
+              </PlayerAppRedirect>
+            }
+          />
+        ))}
         <Route path="/admin/*" element={<AdminRoute />} />
         {/* PLAN-008 phase B: DGSports' back office — onboard and manage companies */}
         <Route path="/backoffice/*" element={<BackofficeRoute />} />

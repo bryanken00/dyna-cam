@@ -1,6 +1,6 @@
 # BUG-028 · Prices like ₱19.99 or ₱149.95 are refused as "more than 2 decimals"
 
-> **Status:** Open · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -38,4 +38,4 @@ over every amount.
 
 ## Resolution
 
-—
+One tolerant check, `atMostTwoDecimals()` in `back/server/src/validators/_helpers.js` (`|round(v·100) − v·100| < 1e-6`), now used by every money field (booking-settings, open-play ×2, tournaments, venues); the player app's hosted-fee check matches. Test: `back/tests/money-two-decimals.test.js` (every amount 0.00–9,999.99 accepted, a third decimal refused); `deleted-court-rates.test.js` saves a ₱149.95 rate.

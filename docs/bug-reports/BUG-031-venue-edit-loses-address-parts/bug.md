@@ -1,6 +1,6 @@
 # BUG-031 · Editing a venue can save its address without the barangay or city
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-11-30 · **Reported by:** QA review round 2 (Claude)
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -24,15 +24,15 @@ The saved address keeps its barangay and city.
 
 ## Actual
 
-Hypothesis: the address is saved without them.
+The address is saved without them.
 
 ## Root cause
 
-Hypothesis — reproduce on a throttled connection.
+Confirmed in code (not yet reproduced on a throttled connection).
 [VenueFormDrawer.jsx:181-196](../../../front/src/pages/Admin/Setup/Venues/components/VenueFormDrawer.jsx#L181) (and `:304`, `:856`)
 builds the address from list labels; Save isn't disabled while the barangay list loads, so its label
 is `""`; the API stores what it's sent. Found in QA round 2 (Admin).
 
 ## Resolution
 
-—
+Confirmed in code: the address is rebuilt from the lists' labels, which are empty while a list loads. Save is disabled while the region / barangay lists load, and a level still without its label keeps the address already saved (`VenueFormDrawer.jsx`). Not tried on a throttled connection.
