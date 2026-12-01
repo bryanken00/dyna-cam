@@ -3,7 +3,8 @@
 > **Branch `standalone` — the standalone edition (CR-053).** Deploy only `back/` and `front/`.
 > Admin shows only Dashboard, Venues and DGSports › Sessions; there is no booking and no payment.
 > Each court has a printable QR sign again (`/court/:qrToken` → Start a game, CR-027 behaviour:
-> free, 5 saves, `POST /public/courts/:qrToken/games`). Booking, payment, Open Play, tournament,
+> free, 5 saves, `POST /public/courts/:qrToken/games`). Staff can also start a game from Sessions → New
+> game (`POST /admin/sessions`, always free). Booking, payment, Open Play, tournament,
 > club and player APIs stay in the code but nothing in `front/` reaches them, so `main` can still be
 > merged in. Everything below describes `main`; where it talks about booking, the player app or the
 > court QR being gone, this edition differs.

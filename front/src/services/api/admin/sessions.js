@@ -20,6 +20,15 @@ export const getSessionByIdApi = async (sessionId) => {
   return response.data;
 };
 
+// CR-053 (standalone; CR-039 had removed it): New game.
+// { courtId, startNow: true, durationMinutes, playerName?, phone?, email?, maxCaptures? }
+// → 201 { sessionId, status, startAt, endAt, payCode: null, shareUrl } · 409 court busy.
+// The API makes every staff game free.
+export const createSessionApi = async (sessionData) => {
+  const response = await api.post("/api/v1/admin/sessions", sessionData);
+  return response.data;
+};
+
 // Only before it starts — 409 otherwise
 export const cancelSessionApi = async (sessionId) => {
   const response = await api.post(`/api/v1/admin/sessions/${sessionId}/cancel`);

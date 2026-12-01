@@ -3,6 +3,13 @@
 > **Status:** In progress · **Requested:** 2026-12-01 · **Requested by:** bryanken00 · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [CR-027](../CR-027-player-start-game-qr/request.md) (players start a game from the court QR), [CR-034](../CR-034-court-qr-booking-only/request.md) and [CR-045](../CR-045-no-court-qr-no-booking-code/request.md) (which took it away), [CR-039](../CR-039-new-game-always-free/request.md) (free games)
 
+## Revisions
+
+- 2026-12-01 — bryanken00: *"Also this sessions the staff can start recording if player to
+  ask."* Sessions gets **New game** back (CR-039 removed it): staff pick the court, game time,
+  optional player name / phone / email and maximum saves; it records at once, is free, and goes
+  straight on to pairing the court's device.
+
 > **Branch:** `standalone` only. This edition is **not** merged into `main`; `main` keeps booking,
 > payments and the player app.
 
@@ -52,7 +59,10 @@ setup small: no player app, no Google sign-in, no Xendit.
 - **Venue page:** no booking link, booking rules or closures.
 - **Dashboard:** no "Not paid yet", "Cash collected" or "Cash today" cards.
 - **Sessions:** no Payment column or filter, no Bookings button, no payment row in a game's
-  details; wording says games start from the court's QR sign.
+  details; wording says games start from the court's QR sign or from **New game**.
+- **New game in Sessions** (revision): when a player asks at the desk, staff start a game for a
+  court — game time, optional name / phone / email, maximum saves (1–20). Records at once, free,
+  ends by itself; then Pair a device opens as before CR-039. No "Free game" box: every game is free.
 - **Player pages:** booking pages, My games, Profile, sign-in, the payment sandbox and the TV
   board are not routed (they go to the home page). The game, clip and stream pages stay.
 - **Home page:** describes scan → start → play, watch, save → Google Drive. No Book a court.
@@ -75,6 +85,8 @@ setup small: no player app, no Google sign-in, no Xendit.
 - Scanning while a game is on says the court is busy until its end time and starts nothing.
 - Issue new code makes the old printed sign stop working.
 - In Sessions the game shows as started by Player (QR); there is no payment column or filter.
+- In Sessions, New game starts recording on the chosen court at once; the game is Free and shows
+  the staff member as who started it. A court that already has a game says so.
 - The venue page shows courts only (no booking sections); the Dashboard shows no cash cards.
 - Opening `/book`, `/me/games` or `/booking/...` lands on the home page.
 
@@ -84,7 +96,7 @@ setup small: no player app, no Google sign-in, no Xendit.
 | --- | --- |
 | Screens | Admin: sidebar, Dashboard, Venue page, court setup (QR sign back), printable court sign (back), Sessions. Public: Start a game page (back), home page, booking/player routes removed. |
 | Data | None. `courts.qrToken` and `recording_sessions.startedByPlayer` already exist. |
-| API | Added back: `POST /api/v1/public/courts/:qrToken/games` (CR-027, rate-limited by `RATE_LIMIT_PUBLIC_START_POINTS`, default 5/min per IP). `GET /public/courts/:qrToken` drops the booking fields. |
+| API | Staff New game uses the existing `POST /api/v1/admin/sessions` (CR-039 kept it, always free). Added back: `POST /api/v1/public/courts/:qrToken/games` (CR-027, rate-limited by `RATE_LIMIT_PUBLIC_START_POINTS`, default 5/min per IP). `GET /public/courts/:qrToken` drops the booking fields. |
 | Build / rollout | Deploy `back/` and `front/` from the `standalone` branch. No app or recorder-box change. Print and put up a QR sign per court. |
 | Permissions | None new. Only the company Owner (or staff with the venues / clips permissions) is expected to sign in, since Users and Roles aren't in this edition. |
 | Existing users | Different product edition, not a release of `main`; no changelog entry on `main`. |

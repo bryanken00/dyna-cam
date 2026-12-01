@@ -5,6 +5,7 @@ import {
   CircleAlert,
   Clapperboard,
   Filter,
+  Plus,
   Radio,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { useSessionHooks } from "./hooks";
 import SessionDetailSheet from "./components/SessionDetailSheet";
+import SessionFormDrawer from "./components/SessionFormDrawer";
 import PairDeviceFormModal from "./components/PairDeviceFormModal";
 import AddTimeFormModal from "./components/AddTimeFormModal";
 import GameDriveDialog from "./components/GameDriveDialog";
@@ -62,6 +64,10 @@ const SessionsPage = () => {
     handleSearch,
     handleFilterChange,
     handleClearFilters,
+    drawerOpen,
+    handleCreate,
+    handleDrawerClose,
+    handleDrawerSuccess,
     detailSessionId,
     handleDetailClose,
     pairTarget,
@@ -105,7 +111,16 @@ const SessionsPage = () => {
       {/* 1. HEADER */}
       <PageHeader
         title="Sessions"
-        subtitle="Every game recorded on your courts. A player starts a game by scanning the court's QR sign. Pair the phone or tablet there for the player, add time while it records; the player gets the whole game on one link."
+        subtitle="Every game recorded on your courts. A player starts a game by scanning the court's QR sign, or start one here with New game when a player asks. Pair the phone or tablet there for the player, add time while it records; the player gets the whole game on one link."
+        actions={
+          // CR-053 (standalone): New game is back (CR-039 had removed it)
+          canWrite && (
+            <Button onClick={handleCreate}>
+              <Plus />
+              New game
+            </Button>
+          )
+        }
       />
 
       {/* 2. STAT CARDS */}
@@ -241,8 +256,15 @@ const SessionsPage = () => {
             </p>
             {!hasActiveFilters && (
               <p className="m-0 -mt-2" style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-                A game appears here when a player scans a court's QR sign and starts it.
+                A game appears here when a player scans a court&apos;s QR sign and starts it, or
+                when you start one with New game.
               </p>
+            )}
+            {canWrite && !hasActiveFilters && (
+              <Button onClick={handleCreate}>
+                <Plus />
+                New game
+              </Button>
             )}
           </div>
         ) : (
@@ -264,6 +286,13 @@ const SessionsPage = () => {
       </div>
 
       {/* 4. DRAWER / DIALOG / SHEET */}
+      {canWrite && (
+        <SessionFormDrawer
+          open={drawerOpen}
+          onClose={handleDrawerClose}
+          onSuccess={handleDrawerSuccess}
+        />
+      )}
       <SessionDetailSheet
         open={!!detailSessionId}
         sessionId={detailSessionId}

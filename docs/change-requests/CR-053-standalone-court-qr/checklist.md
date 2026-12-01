@@ -19,6 +19,7 @@
 - [x] Front: Dashboard without cash / unpaid cards
 - [x] Front: Sessions without payment column / filter / Bookings button / payment row
 - [x] Front: booking & player routes removed; home page describes the QR flow
+- [x] Front (revision): Sessions → New game drawer back (court, game time, player, max saves; no Free game box), createSessionApi / useCreateSession, header + empty-state buttons, Pair a device after create
 
 ## Acceptance
 
@@ -28,6 +29,7 @@
 - [ ] Busy court says until when and starts nothing
 - [ ] Issue new code retires the old sign
 - [ ] Sessions shows Player (QR), no payment column / filter
+- [ ] New game in Sessions records at once, Free; busy court refused
 - [ ] Venue page has no booking sections; Dashboard no cash cards
 - [ ] `/book`, `/me/games`, `/booking/...` go home
 
