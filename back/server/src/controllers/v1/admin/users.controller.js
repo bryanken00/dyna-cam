@@ -5,6 +5,7 @@ import { signUploadUrl } from "../../../utils/file/signedUrl.js";
 import { hashPassword } from "../../../utils/hashing/argonHash.js";
 import { passwordProblem } from "../../../utils/passwordPolicy.js";
 import { checkPermission } from "../../../middlewares/checkPermission.middleware.js";
+import { grantProblem, roleGrants, SELF_EDIT, txQuery } from "../../../utils/permissionGuard.js";
 import { callerCompany } from "../../../utils/companyScope.js";
 import {
   createUserSchema,
@@ -59,7 +60,7 @@ router.get(
     const safeSortOrder = sortOrder.toUpperCase() === "ASC" ? "ASC" : "DESC";
 
     // Count + page are independent — run them on parallel pooled connections
-    const [countRows, users] = await Promise.all([
+    const [countRows, users, statRows] = await Promise.all([
       req.db.query(
         `SELECT COUNT(*) as total
          FROM users u
@@ -89,11 +90,22 @@ router.get(
       LIMIT ? OFFSET ?`,
         [...params, Number(pageSize), Number(offset)]
       ),
+      // BUG-026: the stat cards count every user, not just the page shown
+      req.db.query(
+        `SELECT COUNT(*) AS total, COALESCE(SUM(u.status = 'Active'), 0) AS active
+         FROM users u
+         LEFT JOIN roles r ON r.roleId = u.roleId
+         WHERE u.companyId = ? AND u.status != 'Deleted' AND r.roleName != 'Owner'`,
+        [callerCompany(req)]
+      ),
     ]);
     const total = countRows[0]?.total || 0;
+    const statTotal = Number(statRows[0]?.total || 0);
+    const statActive = Number(statRows[0]?.active || 0);
 
     return res.sendSuccess("Users retrieved successfully", {
       users: users.map((user) => ({ ...user, imageUrl: signUploadUrl(user.imageUrl) })),
+      stats: { total: statTotal, active: statActive, inactive: statTotal - statActive },
       pagination: {
         page: Number(page),
         pageSize: Number(pageSize),
@@ -191,6 +203,12 @@ router.post(
         await req.db.rollback(conn);
         return res.sendError("Selected role was not found", 400);
       }
+      // BUG-012: a new user can't get a role holding more than the caller does
+      const roleProblem = await grantProblem(txQuery(conn), req.user, await roleGrants(txQuery(conn), roleId));
+      if (roleProblem) {
+        await req.db.rollback(conn);
+        return res.sendError(roleProblem.message, roleProblem.status);
+      }
 
       // Generate UUID from MySQL
       const [uuidRow] = await conn.execute(`SELECT UUID() as id`);
@@ -242,6 +260,19 @@ router.put(
 
     if (roleRows.length === 0) {
       return res.sendError("Selected role was not found", 400);
+    }
+
+    // BUG-012: a role change is checked — never your own, never a role holding more
+    // than you do. Keeping the user's current role is always fine.
+    const [target] = await req.db.query(
+      `SELECT roleId FROM users WHERE accountId = ? AND companyId = ? AND status != 'Deleted' LIMIT 1`,
+      [userId, callerCompany(req)]
+    );
+    if (target && target.roleId !== roleId) {
+      if (userId === req.user.accountId) return res.sendError(SELF_EDIT.message, SELF_EDIT.status);
+      const query = req.db.query.bind(req.db);
+      const roleProblem = await grantProblem(query, req.user, await roleGrants(query, roleId));
+      if (roleProblem) return res.sendError(roleProblem.message, roleProblem.status);
     }
 
     // Joining the user's current role keeps Owner accounts out of reach

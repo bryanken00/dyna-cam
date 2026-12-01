@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -190,14 +190,24 @@ const PlaySessionFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
   const clubs = venue?.clubs || [];
 
   const session = detail?.data?.session;
+  // BUG-026: fill the form once per opening (per session, and once the venues arrive) —
+  // a background refetch of the session or the options must not wipe what staff typed
+  const filledFor = useRef(null);
+  const fillKey = isEditMode ? `edit:${entity.playSessionId}` : `new:${venues.length > 0}`;
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      filledFor.current = null;
+      return;
+    }
+    if (filledFor.current === fillKey) return;
     if (isEditMode) {
-      if (session) form.reset(fromSession(session));
+      if (!session) return;
+      form.reset(fromSession(session));
     } else {
       form.reset(emptyValues(venues.length === 1 ? venues[0].venueId : ""));
     }
-  }, [open, isEditMode, session, venues, form]);
+    filledFor.current = fillKey;
+  }, [open, fillKey, isEditMode, session, venues, form]);
 
   const handleClose = () => {
     form.reset(emptyValues());

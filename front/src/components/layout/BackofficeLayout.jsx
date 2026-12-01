@@ -45,7 +45,10 @@ const BackofficeLayout = () => {
     <PortalLayout
       navigations={NAVIGATIONS}
       userData={admin}
-      onLogout={() => logout.mutate()}
+      onLogout={() => {
+        if (!logout.isPending) logout.mutate();
+      }}
+      loggingOut={logout.isPending}
       subtitle="Back office"
       accountRoute="/backoffice/account-settings"
       defaultTitle="Back office"

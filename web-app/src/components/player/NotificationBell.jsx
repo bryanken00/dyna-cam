@@ -8,10 +8,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 import { usePlayerSignedIn } from "../../store/playerStore";
 import { useGetNotifications, useReadNotifications } from "../../services/requests/public/notifications";
+import { manilaNowDayjs } from "../../utils/dynaCam";
 
 /** "just now" · "5 min ago" · "3 h ago" · "Nov 27" */
 const ago = (at) => {
-  const minutes = dayjs().diff(dayjs(at), "minute");
+  // BUG-036: API times are Manila time — measure from Manila's "now"
+  const minutes = manilaNowDayjs().diff(dayjs(at), "minute");
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;

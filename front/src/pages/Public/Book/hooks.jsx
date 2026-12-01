@@ -155,6 +155,17 @@ export const useBookPageHooks = () => {
   }, []);
   const [bookError, setBookError] = useState("");
   const [isRedirecting, setIsRedirecting] = useState(false);
+  // BUG-027: back from the checkout through the browser's back button (the page restored
+  // from its cache): the Book button mustn't stay spinning, and leaving warns again
+  useEffect(() => {
+    const onShow = (event) => {
+      if (!event.persisted) return;
+      setIsRedirecting(false);
+      leavingOnPurpose = false;
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   // A date from the URL counts only if it hasn't passed (CR-048: no last date)
   const datePicked = pickedDate && pageData && pickedDate >= pageData.today;
@@ -178,6 +189,15 @@ export const useBookPageHooks = () => {
     refetch: refetchAvailability,
   } = useGetAvailability({ bookingToken, date, durationMinutes: 60 });
   const availability = availabilityData?.data || null;
+  // BUG-036: back from the checkout (the page restored from its cache) — the hours just
+  // held aren't free any more, so ask for the day's availability again
+  useEffect(() => {
+    const onShow = (event) => {
+      if (event.persisted && date) refetchAvailability();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [date, refetchAvailability]);
 
   const bookMutation = useCreatePlayerBooking();
 

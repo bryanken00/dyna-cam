@@ -254,6 +254,37 @@ describe("booking orders (CR-047)", () => {
     assert.equal(moment(row.endAt).diff(moment(row.startAt), "minutes"), 240);
   });
 
+  it("a booking's page shows its unpaid order's total and courts (BUG-019)", async () => {
+    const player = await newPlayer();
+    const res = await book(player, {
+      date: day(9),
+      slots: [
+        { courtKey: home.courts["Court A"], startTime: "16:00" },
+        { courtKey: home.courts["Court B"], startTime: "16:00" },
+      ],
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const [first] = await rows(res.data.bookings.map((b) => b.bookingCode));
+    const page = await ctx.api("GET", `/public/bookings/${first.manageToken}`);
+    assert.equal(page.status, 200);
+    const { order, price } = page.data.booking;
+    assert.ok(order, "the order is shown");
+    assert.equal(order.total, res.data.total);
+    assert.ok(order.total > price);
+    assert.equal(order.bookings.length, 2);
+    assert.equal(order.bookings.filter((b) => b.isThis).length, 1);
+    assert.ok(!JSON.stringify(order).includes(first.bookingId), "no business IDs");
+    // What Pay charges is the same total
+    const pay = await ctx.api("POST", `/public/bookings/${first.manageToken}/pay`);
+    const checkout = await ctx.api("GET", `/public/payment-sandbox/${pay.data.checkoutUrl.split("/").pop()}`);
+    assert.equal(checkout.data.checkout.amount, order.total);
+
+    // A booking paid on its own has no order block
+    const single = await book(player, { date: day(9), slots: [{ courtKey: home.courts["Court A"], startTime: "18:00" }] });
+    const [one] = await rows([single.data.bookings[0].bookingCode]);
+    assert.equal((await ctx.api("GET", `/public/bookings/${one.manageToken}`)).data.booking.order, null);
+  });
+
   it("an unpaid order: cancelling one closes the checkout; Pay opens a new one for the rest", async () => {
     const player = await newPlayer();
     const res = await book(player, {

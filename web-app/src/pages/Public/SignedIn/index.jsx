@@ -13,10 +13,9 @@ import {
   useProfileRedirect,
   useStartPlayerSession,
 } from "../../../services/requests/public/player";
+import { hasSignInVerifier } from "../../../services/api/public/player";
+import { safeNext } from "../../../utils/safeNext";
 
-/** Only a player page of this app — never another site. */
-const safeNext = (value) =>
-  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/me/games";
 
 /** Why the API sent the player back without a sign-in. */
 const ERRORS = {
@@ -32,6 +31,16 @@ const ERRORS = {
   expired: {
     title: "That sign-in took too long",
     description: "Please sign in again.",
+  },
+  // BUG-018 (round 2): started without this tab's secret (a new tab, a copied link)
+  restart: {
+    title: "Sign in again",
+    description: "Tap below to sign in with Google.",
+  },
+  // BUG-018 (round 2): started on another address of this site
+  otherSite: {
+    title: "Finish signing in where you started",
+    description: "This sign-in began on a different address of this site. Sign in again here to continue.",
   },
   off: {
     title: "Signing in isn't available right now",
@@ -57,17 +66,19 @@ const SignedInPage = () => {
 
   const code = params.get("code");
   const next = safeNext(params.get("next"));
-  const error = code ? null : ERRORS[params.get("error")] || ERRORS.failed;
+  // BUG-018 (round 2): a code this tab can't redeem — don't spend it, offer a fresh start
+  const [noSecret] = useState(() => Boolean(code) && !hasSignInVerifier());
+  const error = code ? (noSecret ? ERRORS.otherSite : null) : ERRORS[params.get("error")] || ERRORS.failed;
   // Once signed in: the profile first if it's not complete (first sign-in), else `next`
   const { data: me, isError: meFailed, isFetching: meLoading } = useGetPlayerMe();
   const profilePath = useProfileRedirect(next);
 
   useEffect(() => {
     // Once: the code works a single time (React's development double-run included)
-    if (!code || started.current) return;
+    if (!code || noSecret || started.current) return;
     started.current = true;
     start.mutate(code, { onSuccess: () => setSignedIn(true) });
-  }, [code, start]);
+  }, [code, noSecret, start]);
 
   if (signedIn && !meLoading && (me || meFailed)) {
     return <Navigate to={profilePath || next} replace />;
@@ -84,7 +95,7 @@ const SignedInPage = () => {
           description={failed.description}
           action={
             <div className="flex flex-col items-center gap-2">
-              <GoogleSignInButton returnPath={next} />
+              <GoogleSignInButton returnPath={next} hideWhenOff />
               <Button asChild variant="ghost">
                 <Link to={next} replace>
                   <ArrowLeft />

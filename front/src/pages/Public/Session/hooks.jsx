@@ -202,7 +202,10 @@ export const useSessionPageHooks = () => {
     isLoading,
     isFetching,
     notFound,
-    loadError: !notFound ? error : null,
+    // BUG-023: one failed poll (a few seconds of bad Wi-Fi) keeps the page as it was —
+    // the error page is only for a session that never loaded
+    loadError: !notFound && !session ? error : null,
+    reconnecting: Boolean(error) && Boolean(session),
     refetch,
     handleShare,
     wide: width >= 1024,

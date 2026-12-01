@@ -633,12 +633,26 @@ router.get(
   "/me",
   requireAuth,
   catchAsync(async (req, res) => {
-    // PLAN-008: the company the account works for (companyId is on req.user)
-    const companies = await req.db.query(`SELECT name FROM companies WHERE companyId = ? LIMIT 1`, [
-      req.user.companyId,
-    ]);
+    // PLAN-008: the company the account works for (companyId is on req.user).
+    // BUG-014: also the profile fields the login reply doesn't carry (phone, image) and
+    // the role's name, so Account Settings opens with what's saved.
+    const [row] = await req.db.query(
+      `SELECT u.phone, u.imageUrl, r.roleName, co.name AS companyName, co.status AS companyStatus
+       FROM users u
+       LEFT JOIN roles r ON r.roleId = u.roleId
+       LEFT JOIN companies co ON co.companyId = u.companyId
+       WHERE u.accountId = ? LIMIT 1`,
+      [req.user.accountId]
+    );
     return res.sendSuccess("User profile", {
-      user: { ...req.user, companyName: companies[0]?.name ?? null },
+      user: {
+        ...req.user,
+        phone: row?.phone ?? null,
+        imageUrl: signUploadUrl(row?.imageUrl ?? null),
+        roleName: row?.roleName ?? null,
+        companyName: row?.companyName ?? null,
+        companyStatus: row?.companyStatus ?? null,
+      },
     });
   })
 );
@@ -662,18 +676,35 @@ router.put(
       throw new APIError("Invalid profile image", 400, ERROR_CODES.VALIDATION_FAILED);
     }
 
+    // BUG-014: a field the client didn't send stays as it is; one sent empty ("" / null,
+    // which the validator turns into a present-but-undefined key) is cleared.
+    const sets = ["firstName = ?", "lastName = ?"];
+    const values = [firstName, lastName];
+    if ("phone" in req.body) {
+      sets.push("phone = ?");
+      values.push(phone || null);
+    }
+    if ("imageUrl" in req.body) {
+      sets.push("imageUrl = ?");
+      values.push(imageUrl || null);
+    }
     await req.db.query(
       `UPDATE users
-       SET firstName = ?, lastName = ?, phone = ?, imageUrl = ?, dateUpdated = ?
+       SET ${sets.join(", ")}, dateUpdated = ?
        WHERE accountId = ? AND status != 'Deleted'`,
-      [firstName, lastName, phone || null, imageUrl || null, now, accountId]
+      [...values, now, accountId]
+    );
+
+    const [saved] = await req.db.query(
+      `SELECT phone, imageUrl FROM users WHERE accountId = ? LIMIT 1`,
+      [accountId]
     );
 
     await recordAudit(req, {
       action: "PROFILE_UPDATE",
       module: "auth",
       description: "Updated own profile",
-      metadata: { body: { firstName, lastName, phone: phone || null } },
+      metadata: { body: { firstName, lastName, phone: saved?.phone ?? null } },
     });
 
     return res.sendSuccess("Profile updated successfully", {
@@ -681,8 +712,8 @@ router.put(
         ...req.user,
         firstName,
         lastName,
-        phone: phone || null,
-        imageUrl: signUploadUrl(imageUrl || null),
+        phone: saved?.phone ?? null,
+        imageUrl: signUploadUrl(saved?.imageUrl ?? null),
       },
     });
   })

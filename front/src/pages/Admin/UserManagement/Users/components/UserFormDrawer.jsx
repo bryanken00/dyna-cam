@@ -34,6 +34,7 @@ import SectionLabel from "../../../../../components/SectionLabel";
 import StatusToggle from "../../../../../components/StatusToggle";
 import { useDiscardGuard } from "../../../../../hooks/useDiscardGuard";
 import { getRoles } from "../../../../../services/api/admin/roles";
+import { useAdminAuthStore } from "../../../../../store/authStore";
 import {
   useCreateUser,
   useUpdateUser,
@@ -47,13 +48,15 @@ import {
 } from "../../../../../utils/phoneFormat";
 
 const baseShape = {
-  firstName: z.string().trim().min(1, "First name is required"),
-  lastName: z.string().trim().min(1, "Last name is required"),
+  // BUG-026: the API's limits (admin-users.validator.js)
+  firstName: z.string().trim().min(1, "First name is required").max(50, "At most 50 characters"),
+  lastName: z.string().trim().min(1, "Last name is required").max(50, "At most 50 characters"),
   email: z
     .string()
     .trim()
     .min(1, "Email is required")
-    .email("Enter a valid email address"),
+    .email("Enter a valid email address")
+    .max(100, "At most 100 characters"),
   phone: zPhone,
   roleId: z.string().min(1, "Please select a role"),
   status: z.enum(["Active", "Inactive"]),
@@ -74,6 +77,7 @@ const req = <span style={{ color: "var(--color-error)" }}>*</span>;
 const UserFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
   const [showPassword, setShowPassword] = useState(false);
   const isEditMode = !!entity;
+  const isOwnAccount = isEditMode && entity?.accountId === useAdminAuthStore.getState().userData?.accountId;
 
   const createUserMutation = useCreateUser();
   const updateUserMutation = useUpdateUser();
@@ -332,6 +336,8 @@ const UserFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                       <Select
                         value={field.value || undefined}
                         onValueChange={field.onChange}
+                        // BUG-012: nobody changes their own role (the API refuses it)
+                        disabled={isOwnAccount}
                       >
                         <FormControl>
                           <SelectTrigger className="h-10 w-full">

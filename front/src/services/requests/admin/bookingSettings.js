@@ -29,6 +29,8 @@ export const useUpdateBookingSettings = () => {
     onSuccess: (_data, { venueId }) => {
       toast.success("Booking settings saved");
       queryClient.invalidateQueries({ queryKey: ["bookingSettings", venueId] });
+      // BUG-035: opening hours shape the day grid
+      queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to save the booking settings");

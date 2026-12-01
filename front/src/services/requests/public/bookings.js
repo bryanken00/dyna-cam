@@ -53,9 +53,15 @@ export const useGetMyBooking = (manageToken) => {
     retry: retryUnless404,
     refetchInterval: (query) => {
       const booking = query.state.data?.data?.booking;
-      if (booking?.status !== "Pending") return false;
-      return booking.checkoutOpen ? 5 * 1000 : 30 * 1000;
+      if (booking?.status === "Pending") return booking.checkoutOpen ? 5 * 1000 : 30 * 1000;
+      // BUG-020: a Confirmed booking still to play — check in opens, it ends, the
+      // cut-off passes while the page is open; look again each minute so the page
+      // (I'm at the court, Cancel / Move) follows without a reload
+      if (booking?.status === "Confirmed" && !booking.hasEnded) return 60 * 1000;
+      return false;
     },
+    // A phone coming back to this tab gets the booking as it is now
+    refetchOnWindowFocus: true,
   });
 };
 

@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { apiErrorMessage } from "../../../utils/apiError";
 import { zPhone } from "../../../utils/phoneFormat";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import {
@@ -14,6 +15,8 @@ import {
   useUpdatePlayerProfile,
 } from "../../../services/requests/public/player";
 import { NOT_SAID, SKILL_LEVELS } from "../../../utils/venueFacts";
+// BUG-033: the same allow-list as the sign-in page — a crafted `next` crashed the page
+import { safeNext } from "../../../utils/safeNext";
 
 // Mirrors playerProfileSchema: first and last name; the middle name and phone optional
 const namePart = (label) =>
@@ -25,9 +28,6 @@ const profileSchema = z.object({
   phone: zPhone,
 });
 
-/** Only a player page of this app — never another site. */
-const safeNext = (value) =>
-  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/me/games";
 
 /**
  * `/me/profile` (PLAN-006): the player's name and phone. Asked once, right
@@ -84,7 +84,7 @@ export const useProfilePageHooks = () => {
           },
           onError: (err) =>
             setSaveError(
-              err?.response?.data?.message ||
+              apiErrorMessage(err) ||
                 (err?.response ? "Couldn't save your profile. Please try again." : "Couldn't reach DGSports — check your connection."),
             ),
         },
@@ -168,7 +168,7 @@ export const useSportCardHooks = () => {
             toast.success("Saved");
           },
           onError: (err) =>
-            setSaveError(err?.response?.data?.message || "Couldn't save — check your connection and try again."),
+            setSaveError(apiErrorMessage(err) || "Couldn't save — check your connection and try again."),
         },
       );
     },

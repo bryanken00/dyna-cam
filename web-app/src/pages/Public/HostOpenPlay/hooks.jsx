@@ -4,8 +4,10 @@ import dayjs from "dayjs";
 import { toast } from "sonner";
 
 import { usePlayerSignedIn } from "../../../store/playerStore";
+import { apiErrorMessage } from "../../../utils/apiError";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatTimeRange } from "../../../utils/dynaCam";
+import { MAX_HOSTED_PLAYERS, hostedFeeProblem } from "../../../utils/openPlay";
 import { NOT_SAID } from "../../../utils/venueFacts";
 import { useGetHostableBookings, useHostSession } from "../../../services/requests/public/openPlay";
 import { useProfileRedirect } from "../../../services/requests/public/player";
@@ -42,7 +44,7 @@ export const useHostOpenPlayHooks = () => {
   );
   const pickedBookings = bookings.filter((b) => picked.includes(b.key));
   const group = pickedBookings[0]?.group || null;
-  const maxPlayers = Math.max(1, pickedBookings.length) * MAX_PER_COURT;
+  const maxPlayers = Math.min(MAX_HOSTED_PLAYERS, Math.max(1, pickedBookings.length) * MAX_PER_COURT);
 
   const handlePick = useCallback(
     (b) => {
@@ -71,7 +73,7 @@ export const useHostOpenPlayHooks = () => {
       if (!Number.isInteger(capacity) || capacity < 4 || capacity > maxPlayers) {
         return setFormError(`Players: between 4 and ${maxPlayers} for ${pickedBookings.length === 1 ? "one court" : `${pickedBookings.length} courts`}.`);
       }
-      if (!Number.isFinite(fee) || fee < 0) return setFormError("Enter the fee as an amount, like 150 — or leave it empty if it's free.");
+      if (hostedFeeProblem(fee)) return setFormError(hostedFeeProblem(fee));
       return host.mutate(
         {
           bookingKeys: picked,
@@ -87,7 +89,7 @@ export const useHostOpenPlayHooks = () => {
             toast.success("You're hosting Open Play — share the link");
             navigate(`/open-play/${res.data.playToken}`);
           },
-          onError: (err) => setFormError(err?.response?.data?.message || "Couldn't save — please try again."),
+          onError: (err) => setFormError(apiErrorMessage(err) || "Couldn't save — please try again."),
         },
       );
     },

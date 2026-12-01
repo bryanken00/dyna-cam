@@ -308,15 +308,40 @@ describe("videos straight from the box to Google Drive (CR-040)", () => {
     assert.equal(opened.data.drive, true);
   });
 
-  it("Admin retry sends a kept video again", async () => {
-    const courtId = await newCourt(home);
+  it("Admin retry sends a kept video again — only once the court's Drive is connected (BUG-035)", async () => {
+    // A court without Drive: nowhere to send it, like /drive-upload says
+    const bare = await newCourt(home);
+    const kept = await endedGame(home, bare);
+    const keptId = kept.job.sessionVideoId;
+    await driveSession(home.token, keptId);
+    assert.equal((await videoRow(keptId)).driveStatus, "Skipped");
+    const refused = await call("POST", `/admin/sessions/${kept.sessionId}/videos/0/retry`);
+    assert.equal(refused.status, 409, JSON.stringify(refused.body));
+    assert.match(refused.body.message, /no Google Drive connected/);
+    let row = await videoRow(keptId);
+    assert.equal(row.status, "Ready");
+    assert.equal(row.driveStatus, "Skipped");
+    assert.equal((await gameJobs(ctx, home.token, kept.sessionId)).length, 0);
+
+    // A court whose Drive needs reconnecting: refused until it's connected again
+    const courtId = await newCourt(home, "venue8@drive.test");
     const game = await endedGame(home, courtId);
     const id = game.job.sessionVideoId;
+    await ctx.sql.query(`UPDATE courts SET driveStatus = 'NeedsReconnect' WHERE courtId = ?`, [
+      courtId,
+    ]);
     await driveSession(home.token, id);
     assert.equal((await videoRow(id)).driveStatus, "Skipped");
+    const later = await call("POST", `/admin/sessions/${game.sessionId}/videos/0/retry`);
+    assert.equal(later.status, 409, JSON.stringify(later.body));
+    assert.match(later.body.message, /Reconnect/);
+
+    await ctx.sql.query(`UPDATE courts SET driveStatus = 'Connected' WHERE courtId = ?`, [courtId]);
     const retry = await call("POST", `/admin/sessions/${game.sessionId}/videos/0/retry`);
     assert.equal(retry.status, 200, JSON.stringify(retry.body));
-    assert.equal((await videoRow(id)).status, "Pending");
+    row = await videoRow(id);
+    assert.equal(row.status, "Pending");
+    assert.equal(row.driveStatus, null);
   });
 
   it("Re-upload to Drive sends a box-kept video from the box (never queued for the server's Drive job)", async () => {

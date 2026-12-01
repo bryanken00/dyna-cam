@@ -11,6 +11,7 @@ import ThemeToggle from "../ThemeToggle";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useWindowSize } from "../../hooks/useWindowSize";
 import { filterNavigationByPermissions } from "../../utils/filterNavigation";
+import { useLogoutAdminAuth } from "../../services/requests/admin/auth";
 import Sidebar, { RAIL_WIDTH, SIDEBAR_WIDTH } from "./Sidebar";
 
 // Derive a readable page title from the current pathname + nav tree
@@ -38,12 +39,13 @@ const getPageTitle = (pathname, navigations, defaultTitle = "Dashboard") => {
  * sidebar (brand, search, the pages, the account menu), the top bar (page title,
  * theme, the user) and the page. `navigations` are already the ones to show.
  * `subtitle` sits under the brand; `accountRoute` is the account menu's Account
- * settings; `onLogout` signs out.
+ * settings; `onLogout` signs out (`loggingOut` while it's on its way — BUG-035).
  */
 export const PortalLayout = ({
   navigations,
   userData,
   onLogout,
+  loggingOut = false,
   subtitle = "Court replay admin",
   accountRoute = "/admin/account-settings",
   defaultTitle = "Dashboard",
@@ -74,6 +76,7 @@ export const PortalLayout = ({
         handleCollapse={handleCollapse}
         navigations={filteredNavigations}
         handleLogout={onLogout}
+        loggingOut={loggingOut}
         userData={userData}
         subtitle={subtitle}
         accountRoute={accountRoute}
@@ -227,15 +230,26 @@ export const PortalLayout = ({
 
 /** The Admin portal's frame: the pages the staff member's permissions allow. */
 const BasicLayout = ({ navigations, store }) => {
-  const { userData, reset } = store();
+  const { userData } = store();
   const { hasPermission, isLoading } = usePermissions();
+  // BUG-011: sign out on the server too (revokes the refresh token), then locally
+  const logout = useLogoutAdminAuth();
 
   const filteredNavigations = useMemo(() => {
     if (isLoading) return [];
     return filterNavigationByPermissions(navigations, hasPermission);
   }, [navigations, hasPermission, isLoading]);
 
-  return <PortalLayout navigations={filteredNavigations} userData={userData} onLogout={reset} />;
+  return (
+    <PortalLayout
+      navigations={filteredNavigations}
+      userData={userData}
+      onLogout={() => {
+        if (!logout.isPending) logout.mutate();
+      }}
+      loggingOut={logout.isPending}
+    />
+  );
 };
 
 export default BasicLayout;

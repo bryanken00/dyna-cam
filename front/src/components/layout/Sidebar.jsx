@@ -439,6 +439,7 @@ const UserFooter = ({
   userData,
   onNavigate,
   onLogout,
+  loggingOut = false,
   collapsed,
   accountRoute = "/admin/account-settings",
 }) => {
@@ -452,6 +453,7 @@ const UserFooter = ({
       .toUpperCase() || "?";
 
   const confirmLogout = async () => {
+    if (loggingOut) return;
     const ok = await confirm({
       title: "Logout",
       description: "Do you want to logout?",
@@ -535,9 +537,10 @@ const UserFooter = ({
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={confirmLogout}>
+          {/* BUG-035: one sign-out at a time, and it shows it's on its way */}
+          <DropdownMenuItem variant="destructive" onClick={confirmLogout} disabled={loggingOut}>
             <LogOut className="w-4 h-4" />
-            Logout
+            {loggingOut ? "Logging out…" : "Logout"}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -551,6 +554,7 @@ const SidebarShell = ({
   pathname,
   onNavigate,
   onLogout,
+  loggingOut,
   collapsed = false,
   userData,
   onExpand,
@@ -733,6 +737,7 @@ const SidebarShell = ({
         userData={userData}
         onNavigate={onNavigate}
         onLogout={onLogout}
+        loggingOut={loggingOut}
         collapsed={collapsed}
         accountRoute={accountRoute}
       />
@@ -746,6 +751,7 @@ const Sidebar = ({
   handleCollapse,
   navigations,
   handleLogout,
+  loggingOut,
   userData,
   // PLAN-008: the back office uses the same sidebar (its own subtitle and account page)
   subtitle,
@@ -777,6 +783,7 @@ const Sidebar = ({
             pathname={pathname}
             onNavigate={close}
             onLogout={handleLogout}
+            loggingOut={loggingOut}
             userData={userData}
             isMobile
             subtitle={subtitle}
@@ -808,6 +815,7 @@ const Sidebar = ({
         pathname={pathname}
         onNavigate={() => {}}
         onLogout={handleLogout}
+        loggingOut={loggingOut}
         collapsed={collapsed}
         userData={userData}
         onExpand={() => handleCollapse(false)}

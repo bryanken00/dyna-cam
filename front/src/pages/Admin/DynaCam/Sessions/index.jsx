@@ -32,7 +32,7 @@ import SearchInput from "../../../../components/SearchInput";
 import SearchableSelect from "../../../../components/SearchableSelect";
 import DataTable from "../../../../components/DataTable";
 import FilterField from "../../../../components/FilterField";
-import { BOOKINGS_PATH } from "../../../../utils/dynaCam";
+import { BOOKINGS_PATH, manilaNow } from "../../../../utils/dynaCam";
 
 const ALL = "all";
 /** CR-016: a recording game this close to its end counts as "Ending soon". */
@@ -75,6 +75,7 @@ const SessionsPage = () => {
     addTimeTarget,
     handleAddTimeClose,
     driveTarget,
+    driveSession,
     handleDriveClose,
   } = useSessionHooks();
 
@@ -84,12 +85,15 @@ const SessionsPage = () => {
   const totalSessions = pagination?.total || 0;
   const recording = data?.filter((s) => s.status === "Recording").length || 0;
   // CR-016: recording games that stop by themselves within 10 minutes (Add time?)
+  // BUG-026: endAt is Manila wall-clock time — compare with Manila "now"
+  const now = manilaNow();
+  const manilaNowAt = dayjs(`${now.date} ${now.time}`);
   const endingSoon =
     data?.filter(
       (s) =>
         s.status === "Recording" &&
         s.endAt &&
-        dayjs(s.endAt).diff(dayjs(), "minute") < ENDING_SOON_MINUTES,
+        dayjs(s.endAt).diff(manilaNowAt, "minute") < ENDING_SOON_MINUTES,
     ).length || 0;
 
   const hasPanelFilters = Boolean(
@@ -97,20 +101,6 @@ const SessionsPage = () => {
   );
   const hasActiveFilters = Boolean(filters.search) || hasPanelFilters;
   const isEmpty = !isLoading && (data?.length || 0) === 0;
-
-  if (error) {
-    return (
-      <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading sessions</AlertTitle>
-          <AlertDescription>
-            {error.message || "Failed to load sessions. Please try again."}
-          </AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
 
   return (
     <div className="p-8 space-y-5">
@@ -261,8 +251,20 @@ const SessionsPage = () => {
           </div>
         )}
 
-        {/* Table + custom pagination footer */}
-        {isEmpty ? (
+        {/* Table + custom pagination footer — an error keeps the toolbar (BUG-035) */}
+        {error ? (
+          <div className="p-4.5">
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>Error loading sessions</AlertTitle>
+              <AlertDescription>
+                {error.response?.data?.message ||
+                  error.message ||
+                  "Failed to load sessions. Please try again."}
+              </AlertDescription>
+            </Alert>
+          </div>
+        ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
             <p style={{ fontSize: 13.5, color: "var(--color-text-muted)" }}>
               {hasActiveFilters
@@ -320,7 +322,7 @@ const SessionsPage = () => {
       {/* CR-001: a finished game's Google Drive folder as a QR + link */}
       <GameDriveDialog
         open={!!driveTarget}
-        session={driveTarget}
+        session={driveSession}
         onClose={handleDriveClose}
         canWrite={canWrite}
       />

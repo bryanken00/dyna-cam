@@ -231,8 +231,11 @@ const CompanyFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                 {textField("name", "Company name", { icon: Building2, placeholder: "e.g., BigPickle Inc.", required: true })}
                 {textField("slug", "Company link", {
                   icon: Link2,
-                  placeholder: slugPreview,
-                  description: "Lowercase letters, numbers and dashes. Left empty, it's made from the name.",
+                  // BUG-035: on edit, an empty link keeps the current one (the API never renames it)
+                  placeholder: isEditMode ? entity?.slug || slugPreview : slugPreview,
+                  description: isEditMode
+                    ? "Lowercase letters, numbers and dashes. Left empty, the current link stays."
+                    : "Lowercase letters, numbers and dashes. Left empty, it's made from the name.",
                   disabled: entity?.isDefault,
                 })}
                 {textField("contactEmail", "Contact email", { icon: Mail, placeholder: "hello@company.com", type: "email" })}

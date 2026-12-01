@@ -14,6 +14,13 @@ import {
 // A 404 means the link isn't valid (turned off, replaced) — don't retry it
 const retryUnless404 = (count, error) => error?.response?.status !== 404 && count < 2;
 
+// BUG-027: a booking changed from its own page — My games and the bookings a
+// player can host on show it too
+const invalidateMyGames = (queryClient) => {
+  queryClient.invalidateQueries({ queryKey: ["player", "games"] });
+  queryClient.invalidateQueries({ queryKey: ["player", "hostable"] });
+};
+
 // Query: the venue's booking page
 export const useGetBookingPage = (bookingToken) => {
   return useQuery({
@@ -53,9 +60,15 @@ export const useGetMyBooking = (manageToken) => {
     retry: retryUnless404,
     refetchInterval: (query) => {
       const booking = query.state.data?.data?.booking;
-      if (booking?.status !== "Pending") return false;
-      return booking.checkoutOpen ? 5 * 1000 : 30 * 1000;
+      if (booking?.status === "Pending") return booking.checkoutOpen ? 5 * 1000 : 30 * 1000;
+      // BUG-020: a Confirmed booking still to play — check in opens, it ends, the
+      // cut-off passes while the page is open; look again each minute so the page
+      // (I'm at the court, Cancel / Move) follows without a reload
+      if (booking?.status === "Confirmed" && !booking.hasEnded) return 60 * 1000;
+      return false;
     },
+    // A phone coming back to this tab gets the booking as it is now
+    refetchOnWindowFocus: true,
   });
 };
 
@@ -67,6 +80,7 @@ export const usePayBookingOnline = () => {
     mutationFn: payBookingOnlineApi,
     onSuccess: (_data, manageToken) => {
       queryClient.invalidateQueries({ queryKey: ["publicBooking", manageToken] });
+      invalidateMyGames(queryClient);
     },
   });
 };
@@ -78,6 +92,7 @@ export const useCheckInBooking = () => {
     mutationFn: checkInBookingApi,
     onSuccess: (_data, manageToken) => {
       queryClient.invalidateQueries({ queryKey: ["publicBooking", manageToken] });
+      invalidateMyGames(queryClient);
     },
   });
 };
@@ -89,6 +104,7 @@ export const useCancelMyBooking = () => {
     mutationFn: cancelMyBookingApi,
     onSuccess: (_data, manageToken) => {
       queryClient.invalidateQueries({ queryKey: ["publicBooking", manageToken] });
+      invalidateMyGames(queryClient);
     },
   });
 };
@@ -113,6 +129,7 @@ export const useMoveMyBooking = () => {
     onSuccess: (_data, { manageToken }) => {
       queryClient.invalidateQueries({ queryKey: ["publicBooking", manageToken] });
       queryClient.invalidateQueries({ queryKey: ["publicMoveOptions", manageToken] });
+      invalidateMyGames(queryClient);
     },
   });
 };
@@ -124,5 +141,18 @@ export const useGetPublicVenues = () => {
     queryFn: getPublicVenuesApi,
     staleTime: 5 * 60 * 1000,
   });
+};
+
+// Query: BUG-027 — is Google sign-in on for this server? The venue list says
+// (`signInAvailable`; the same cached call /book makes). true until it's known,
+// so a slow or failed answer never hides the sign-in button.
+export const useSignInAvailable = () => {
+  const { data } = useQuery({
+    queryKey: ["publicVenues"],
+    queryFn: getPublicVenuesApi,
+    staleTime: 5 * 60 * 1000,
+    select: (response) => response?.data?.signInAvailable !== false,
+  });
+  return data !== false;
 };
 

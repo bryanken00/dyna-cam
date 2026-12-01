@@ -18,6 +18,13 @@ import { toStoredPath } from "../utils/file/signedUrl.js";
  * "optional/nullable fields mirror the column's NULL constraint" rule in
  * docs/validators.md.
  */
+/**
+ * BUG-028: a money amount with at most 2 decimals (pesos and centavos). Compared with a
+ * tolerance: in floating point `149.95 * 100` is `14994.999999999998`, so an exact
+ * `Math.round(v * 100) === v * 100` refused 1 in 8 ordinary prices.
+ */
+export const atMostTwoDecimals = (value) => Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
+
 export const emptyToUndefined = (schema) =>
   z.preprocess((v) => (v === "" || v === null ? undefined : v), schema);
 

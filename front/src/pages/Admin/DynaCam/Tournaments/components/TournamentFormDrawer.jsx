@@ -39,6 +39,7 @@ import {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^\d{2}:\d{2}$/;
+const MAX_DAYS = 14;
 
 // Mirrors createTournamentSchema / updateTournamentSchema
 const schema = z
@@ -56,6 +57,10 @@ const schema = z
   })
   .superRefine((v, ctx) => {
     if (v.endDate < v.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: "The last day can't be before the first" });
+    // BUG-026: the API's MAX_DAYS
+    else if ((Date.parse(v.endDate) - Date.parse(v.startDate)) / 86400000 >= MAX_DAYS) {
+      ctx.addIssue({ code: "custom", path: ["endDate"], message: `A tournament runs at most ${MAX_DAYS} days` });
+    }
     if (v.dailyEnd !== "00:00" && v.dailyEnd <= v.dailyStart) {
       ctx.addIssue({ code: "custom", path: ["dailyEnd"], message: "Must be after the start" });
     }

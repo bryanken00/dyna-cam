@@ -4,6 +4,7 @@ import { catchAsync, validateQuery } from "../../../utils/catchAsync.js";
 import { dynamicLimiter } from "../../../middlewares/rateLimiter.js";
 import {
   appSignedInUrl,
+  challengeOf,
   DEFAULT_RETURN_PATH,
   exchangeLoginCode,
   GoogleSignInError,
@@ -30,6 +31,7 @@ import { googleStartQuerySchema } from "../../../validators/player.validator.js"
  *
  *   off        sign-in isn't set up on this server
  *   expired    the 10-minute `state` ran out or was tampered with
+ *   restart    a web start without its tab's secret (a new tab, a copied link) — BUG-018
  *   cancelled  the player backed out on Google's screen
  *   refused    an unverified Google email, or a Blocked player
  *   failed     Google couldn't be reached or answered something unusable
@@ -40,6 +42,10 @@ import { googleStartQuerySchema } from "../../../validators/player.validator.js"
  * PLAN-009: the mobile app starts with `?app=1&challenge=<base64url SHA-256 of a
  * secret>` and comes back to `dgsports://signed-in?code=…` (or `?error=…`); its
  * code is redeemable only with that secret (POST /player/session `verifier`).
+ *
+ * BUG-018: a web page starts with `?bind=<a secret it keeps for this tab>`; its hash
+ * is the challenge, so the code redeems only in the browser that started — a link
+ * to someone else's callback can't sign a victim in to that account.
  */
 const router = express.Router();
 
@@ -63,8 +69,14 @@ router.get(
         fromApp ? appSignedInUrl({ error: "off" }) : signedInUrl({ error: "off", next: returnPath })
       );
     }
+    // BUG-018: a web sign-in must be bound to its browser; an old page without the
+    // secret is sent back to try again
+    if (!fromApp && !req.query.bind) {
+      return res.redirect(303, signedInUrl({ error: "restart", next: returnPath }));
+    }
     const nonce = newNonce();
-    const state = signLoginState({ returnPath, nonce, challenge: fromApp ? req.query.challenge : null });
+    const challenge = fromApp ? req.query.challenge : challengeOf(req.query.bind);
+    const state = signLoginState({ returnPath, nonce, challenge, app: fromApp });
     return res.redirect(303, signInUrl({ state, nonce }));
   })
 );
@@ -75,7 +87,7 @@ router.get(
   catchAsync(async (req, res) => {
     const state = readLoginState(req.query.state);
     const next = state?.returnPath || DEFAULT_RETURN_PATH;
-    const fromApp = Boolean(state?.challenge);
+    const fromApp = Boolean(state?.app);
     const back = (query) => (fromApp ? appSignedInUrl(query) : signedInUrl({ ...query, next }));
     const fail = (error) => res.redirect(303, back({ error }));
 

@@ -21,5 +21,19 @@ export const levelFits = (level, min, max) => {
   return true;
 };
 
+// A player-hosted session (hostedFields in open-play.validator.js): at most 64
+// players, a fee of 0–10000 pesos with at most 2 decimals
+export const MAX_HOSTED_PLAYERS = 64;
+const MAX_HOSTED_FEE = 10000;
+
+/** A hosted session's fee → what's wrong with it, or "". */
+export const hostedFeeProblem = (fee) => {
+  if (!Number.isFinite(fee) || fee < 0) return "Enter the fee as an amount, like 150 — or leave it empty if it's free.";
+  if (fee > MAX_HOSTED_FEE) return `The fee can be at most ${MAX_HOSTED_FEE.toLocaleString()} pesos.`;
+  // BUG-028: with a tolerance — floating point makes 149.95 * 100 = 14994.999999999998
+  if (Math.abs(Math.round(fee * 100) - fee * 100) >= 1e-6) return "Use at most 2 decimals for the fee.";
+  return "";
+};
+
 /** 0 → "Full", 1 → "1 spot left", 7 → "7 spots left". */
 export const spotsText = (left) => (left <= 0 ? "Full" : left === 1 ? "1 spot left" : `${left} spots left`);

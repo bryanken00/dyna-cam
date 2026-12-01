@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
+  acrossTabs,
   createPlayerBookingApi,
   followVenueApi,
   getPlayerFollowsApi,
@@ -11,10 +12,11 @@ import {
   getPlayerGamesApi,
   getPlayerMeApi,
   logoutPlayerApi,
+  refreshSettled,
   startPlayerSessionApi,
   updatePlayerProfileApi,
 } from "../../api/public/player";
-import { usePlayerSignedIn, usePlayerStore } from "../../../store/playerStore";
+import { readStoredRefreshToken, usePlayerSignedIn, usePlayerStore } from "../../../store/playerStore";
 
 // A refused session (401) isn't worth retrying — the interceptor signed the player out
 const retryUnless401 = (count, error) => error?.response?.status !== 401 && count < 2;
@@ -63,13 +65,19 @@ export const useStartPlayerSession = () => {
 // Mutation: sign out here. The session ends on this browser even if the API can't be reached.
 export const useSignOutPlayer = () => {
   return useMutation({
+    // BUG-015 (round 2): after any refresh in flight, under the same cross-tab lock — a
+    // logout racing a refresh made the refresh reuse a revoked token, which ends every
+    // session of the player (every tab and the mobile app)
     mutationFn: async () => {
-      const { refreshToken } = usePlayerStore.getState();
-      try {
-        if (refreshToken) await logoutPlayerApi(refreshToken);
-      } finally {
-        usePlayerStore.getState().clear();
-      }
+      await refreshSettled();
+      await acrossTabs(async () => {
+        const refreshToken = readStoredRefreshToken();
+        try {
+          if (refreshToken) await logoutPlayerApi(refreshToken);
+        } finally {
+          usePlayerStore.getState().clear();
+        }
+      });
     },
   });
 };

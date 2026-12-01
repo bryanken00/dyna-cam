@@ -32,6 +32,8 @@ import {
 } from "../../../../services/requests/admin/bookingSettings";
 
 const EMPTY_FILTERS = { search: "", status: "", dateFrom: "", dateTo: "" };
+// BUG-035: the list opens "from today" — that default isn't an active filter, and Clear all returns to it
+const defaultFilters = () => ({ ...EMPTY_FILTERS, dateFrom: manilaNow().date });
 
 /**
  * PLAN-003 Phase B — Dyna Cam → Bookings: one venue's day (courts × hours) or
@@ -49,7 +51,7 @@ export const useBookingHooks = () => {
   // null = the first venue, once the options load
   const [pickedVenueId, setPickedVenueId] = useState(null);
   const [date, setDate] = useState(() => manilaNow().date);
-  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, dateFrom: manilaNow().date }));
+  const [filters, setFilters] = useState(defaultFilters);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 20 });
   const debouncedSearch = useDebounce(filters.search, 500);
 
@@ -60,7 +62,12 @@ export const useBookingHooks = () => {
   const detailBookingId = searchParams.get("booking");
 
   // ─── API Hooks ─────────────────────────────────────────────────────
-  const { data: optionsData, isLoading: optionsLoading } = useGetBookingOptions();
+  const {
+    data: optionsData,
+    isLoading: optionsLoading,
+    error: optionsError,
+    refetch: refetchOptions,
+  } = useGetBookingOptions();
   const venues = useMemo(() => optionsData?.data?.venues || [], [optionsData]);
   const allCourts = useMemo(() => optionsData?.data?.courts || [], [optionsData]);
   const venueId = pickedVenueId || venues[0]?.venueId || "";
@@ -167,7 +174,7 @@ export const useBookingHooks = () => {
   }, []);
 
   const handleClearFilters = useCallback(() => {
-    setFilters(EMPTY_FILTERS);
+    setFilters(defaultFilters());
     setPagination((prev) => ({ ...prev, current: 1 }));
   }, []);
 
@@ -352,7 +359,9 @@ export const useBookingHooks = () => {
     [formPrefill, venueId, venueCourts],
   );
 
-  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  const activeFilterCount = Object.entries(filters).filter(([key, value]) =>
+    key === "dateFrom" ? value !== manilaNow().date : Boolean(value),
+  ).length;
 
   return {
     canWrite,
@@ -364,6 +373,8 @@ export const useBookingHooks = () => {
     venueCourts,
     allCourts,
     optionsLoading,
+    optionsError,
+    refetchOptions,
     hasVenues: venues.length > 0,
     date,
     // apiData = { success, message, data: { date, hours, courts, bookings, games, closures } }

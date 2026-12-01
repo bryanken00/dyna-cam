@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  atMostTwoDecimals,
   emptyToUndefined,
   optionalPhone,
   optionalString,
@@ -21,7 +22,7 @@ const clipPrice = z.coerce
   .number()
   .min(0, "The price can't be negative")
   .max(100000, "The price is too high")
-  .refine((value) => Math.round(value * 100) === value * 100, "Use at most 2 decimals");
+  .refine(atMostTwoDecimals, "Use at most 2 decimals");
 
 // CR-050: PSGC codes (digits) from the address lists, and the map pin
 const psgcCode = (max) =>

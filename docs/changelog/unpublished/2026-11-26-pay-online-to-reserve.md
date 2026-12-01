@@ -31,3 +31,4 @@ is gone from Sessions. Old games and clips that were never paid are now free, so
   `POST /admin/payments`, `GET /admin/payments/settlement`. The payments list, options and refund stay.
 - back/ tests: `ctx.markGamePaid(sessionId, amount)` stores a game paid in cash before CR-046.
 - app/, edge/: no change.
+- BUG-021 (fixed before release): a cancelled or declined checkout returns with `?checkout=failed` (Xendit `failure_redirect_url`, and the test checkout's Go back) and the booking page says the payment didn't go through, with Pay again and the deadline; "Checking your payment…" shows for a minute at most; the `checkout` parameter is dropped from the address once read; the Pay button doesn't stay spinning after Back from the checkout.

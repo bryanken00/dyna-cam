@@ -74,12 +74,16 @@ const sessionView = (row, now) => {
   };
 };
 
-/** Drop paid sessions at venues that can't take online payment (asked once per venue). */
+/**
+ * Drop paid sessions at venues that can't take online payment (asked once per venue).
+ * BUG-022: a player-hosted session's fee is paid to the host at the court, not online,
+ * so it's always listed — the same rule as the single-session page.
+ */
 const payable = async (db, rows) => {
   const paysOnline = new Map();
   const kept = [];
   for (const row of rows) {
-    if (Number(row.pricePerHead) > 0) {
+    if (Number(row.pricePerHead) > 0 && !row.hostName) {
       if (!paysOnline.has(row.venueId)) paysOnline.set(row.venueId, await venuePaysOnline(db, row.venueId));
       if (!paysOnline.get(row.venueId)) continue;
     }

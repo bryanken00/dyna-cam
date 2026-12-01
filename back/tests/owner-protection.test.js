@@ -251,4 +251,51 @@ describe("owner protection", () => {
       );
     });
   });
+
+  // BUG-026: the Users / Roles stat cards count every record, not the page shown — and
+  // never the Owner
+  describe("list stats", () => {
+    it("counts every user and role of the company, without the Owner", async () => {
+      const [[{ companyId }]] = await ctx.sql.query(
+        `SELECT companyId FROM users WHERE accountId = ?`,
+        [admin.accountId]
+      );
+      const [[u]] = await ctx.sql.query(
+        `SELECT COUNT(*) AS total, SUM(u.status = 'Active') AS active
+         FROM users u JOIN roles r ON r.roleId = u.roleId
+         WHERE u.companyId = ? AND u.status != 'Deleted' AND r.roleName != 'Owner'`,
+        [companyId]
+      );
+      assert.ok(Number(u.total) >= 2);
+      const users = await call("GET", "/admin/users?page=1&pageSize=1");
+      assert.equal(users.status, 200);
+      assert.equal(users.data.users.length, 1);
+      assert.deepEqual(users.data.stats, {
+        total: Number(u.total),
+        active: Number(u.active),
+        inactive: Number(u.total) - Number(u.active),
+      });
+
+      const [[r]] = await ctx.sql.query(
+        `SELECT COUNT(*) AS total, SUM(status = 'Active') AS active
+         FROM roles WHERE companyId = ? AND status != 'Deleted' AND roleName != 'Owner'`,
+        [companyId]
+      );
+      const [[g]] = await ctx.sql.query(
+        `SELECT COUNT(*) AS n FROM role_permissions rp JOIN roles r ON r.roleId = rp.roleId
+         WHERE r.companyId = ? AND r.status != 'Deleted' AND r.roleName != 'Owner'`,
+        [companyId]
+      );
+      assert.ok(Number(r.total) >= 2);
+      const roles = await call("GET", "/admin/roles?page=1&pageSize=1");
+      assert.equal(roles.status, 200);
+      assert.equal(roles.data.roles.length, 1);
+      assert.deepEqual(roles.data.stats, {
+        total: Number(r.total),
+        active: Number(r.active),
+        permissionsGranted: Number(g.n),
+      });
+      assert.ok(roles.data.stats.permissionsGranted > 0);
+    });
+  });
 });

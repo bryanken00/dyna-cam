@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Loader2,
   PlayCircle,
   RotateCcw,
 } from "lucide-react";
@@ -43,6 +44,15 @@ const cardStyle = {
 const when = (startAt, endAt) => {
   const start = dayjs(startAt);
   return `${start.format("ddd, MMM D, YYYY")} · ${start.format("h:mm A")} – ${dayjs(endAt).format("h:mm A")}`;
+};
+
+/**
+ * BUG-027: the booking's page in this app — the API sends only its full link
+ * (…/booking/<manageToken>), which may be another origin. → "/booking/<token>", or null.
+ */
+const bookingPath = (bookingUrl) => {
+  const token = String(bookingUrl || "").split(/[?#]/)[0].split("/").filter(Boolean).pop();
+  return token ? `/booking/${encodeURIComponent(token)}` : null;
 };
 
 /** One booking and its games. */
@@ -109,7 +119,11 @@ const BookingCard = ({ booking }) => (
         {booking.price > 0 ? formatPeso(booking.price) : "Free"}
       </span>
       <Button asChild size="sm" variant="ghost">
-        <a href={booking.bookingUrl}>Booking details</a>
+        {bookingPath(booking.bookingUrl) ? (
+          <Link to={bookingPath(booking.bookingUrl)}>Booking details</Link>
+        ) : (
+          <a href={booking.bookingUrl}>Booking details</a>
+        )}
       </Button>
     </div>
   </div>
@@ -140,6 +154,7 @@ const MyGamesPage = () => {
     isLoading,
     isFetching,
     loadError,
+    reconnecting,
     refetch,
     handleOlder,
     handleNewer,
@@ -188,6 +203,13 @@ const MyGamesPage = () => {
   return (
     <PublicLayout wide>
       <div className="space-y-6">
+        {/* BUG-036: a refresh failed — the games stay as they were while the page retries */}
+        {reconnecting && (
+          <p role="status" className="m-0 inline-flex items-center gap-2" style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+            <Loader2 className="size-4 animate-spin" />
+            Reconnecting…
+          </p>
+        )}
         {/* PLAN-009 design pass: the court band, with what's next */}
         <CourtBand title="Play" lead={player ? `Your games, spots and teams — ${player.email}` : "Your games, spots and teams."}>
           {nextUp && <BandFact>{nextUp}</BandFact>}

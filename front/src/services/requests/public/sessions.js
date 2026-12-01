@@ -11,7 +11,8 @@ import {
   stopPublicStreamApi,
 } from "../../api/public/sessions";
 
-const LIVE = ["Scheduled", "Recording", "Processing"];
+// BUG-027: "Waiting" too (an older / API-created game not started yet) — so its page follows when recording starts
+const LIVE = ["Scheduled", "Waiting", "Recording", "Processing"];
 
 // Query: a booked session. Polls every 10 s until it is Ready or Failed, then
 // every 15 s while its whole video is being joined (CR-003).
@@ -23,6 +24,8 @@ export const useGetPublicSession = (shareToken) => {
     enabled: !!shareToken,
     retry: (count, error) => error?.response?.status !== 404 && count < 2,
     refetchInterval: (query) => {
+      // BUG-036: the link stopped working (cancelled / deleted) — stop asking
+      if (query.state.error?.response?.status === 404) return false;
       const session = query.state.data?.data?.session;
       // CR-015: not paid yet — open by itself once staff record the payment
       if (LIVE.includes(session?.status) || session?.locked) return 10 * 1000;

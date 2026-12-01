@@ -2,7 +2,7 @@ import { useLocation } from "react-router";
 
 import { Button } from "@/components/ui/button";
 
-import { playerSignInUrl } from "../../services/api/public/player";
+import { playerSignInUrl, startPlayerSignInUrl } from "../../services/api/public/player";
 
 /** Google's "G" mark — Google's brand colours, never themed (their sign-in branding rules). */
 const GoogleMark = () => (
@@ -36,7 +36,19 @@ const GoogleSignInButton = ({ returnPath, label = "Sign in with Google", size = 
   const back = returnPath || `${location.pathname}${location.search}`;
   return (
     <Button asChild variant="outline" size={size} className={className}>
-      <a href={playerSignInUrl(back)} onClick={onClick}>
+      <a
+        href={playerSignInUrl(back)}
+        onClick={(event) => {
+          onClick?.(event);
+          if (event.defaultPrevented) return;
+          // A new tab / window (middle-click, Ctrl/Cmd/Shift) is the browser's — that tab
+          // starts again on its own sign-in page (BUG-018, round 2)
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          // BUG-018: the tab's sign-in secret is made on the tap, then the sign-in starts
+          event.preventDefault();
+          window.location.assign(startPlayerSignInUrl(back));
+        }}
+      >
         <GoogleMark />
         {label}
       </a>

@@ -29,6 +29,15 @@ set -u
 
 cd "$(dirname "$0")" || exit 1
 
+# ⚠️ Not on Windows: `ipconfig getifaddr` there runs Windows' ipconfig, whose help
+#    text would be written into every .env URL as the "IP". Use ./run.sh (Git Bash).
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    echo "This is the macOS script — on Windows use ./run.sh (Git Bash) or run.bat" >&2
+    exit 1
+    ;;
+esac
+
 # The API listens on PORT from back/.env (4021 if unset); Vite on 4020 (front)
 # and 4022 (web-app, strictPort in its vite.config.js).
 BACK_PORT="$(sed -n 's/^PORT=\([0-9][0-9]*\).*/\1/p' back/.env 2>/dev/null | tail -n 1)"
@@ -90,6 +99,12 @@ lan_ip() {
 update_env_ips() {
   local ip="$1"
   shift
+  # Only a private IPv4 goes into the .env files — anything else (a tool's error or help
+  # text) would be written into every URL.
+  if ! [[ "$ip" =~ ^(10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.[0-9]+\.[0-9]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+)$ ]]; then
+    echo "!! '${ip:0:40}' is not a private LAN IPv4 — .env URLs left as they are" >&2
+    return 1
+  fi
   node - "$ip" "$@" <<'NODE'
 const fs = require("fs");
 const [ip, ...files] = process.argv.slice(2);
@@ -368,9 +383,10 @@ trap stop INT TERM EXIT
 if [ "${NO_IP_UPDATE:-}" != "1" ]; then
   CURRENT_IP="$(lan_ip)"
   if [ -n "$CURRENT_IP" ]; then
-    update_env_ips "$CURRENT_IP" "${ENV_FILES[@]}"
-    printf 'LAN IP %s  (phones and the recorder box reach the API at http://%s:%s)\n' \
-      "$CURRENT_IP" "$CURRENT_IP" "$BACK_PORT"
+    if update_env_ips "$CURRENT_IP" "${ENV_FILES[@]}"; then
+      printf 'LAN IP %s  (phones and the recorder box reach the API at http://%s:%s)\n' \
+        "$CURRENT_IP" "$CURRENT_IP" "$BACK_PORT"
+    fi
   else
     echo "!! no LAN IP found (offline?) — .env URLs left as they are" >&2
   fi

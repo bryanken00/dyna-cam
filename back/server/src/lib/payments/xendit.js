@@ -143,11 +143,15 @@ const toInvoice = (raw) => {
  * @param {string} invoice.externalId - ours: "booking-<bookingCode>"
  * @param {number} invoice.amount - the booking's price (pesos), never a client-sent value
  * @param {number} invoice.durationSeconds - how long the checkout stays payable (the hold)
- * @param {string} invoice.returnUrl - the player's booking page (success and failure)
+ * @param {string} invoice.returnUrl - the player's page after paying (`?checkout=done`);
+ *   a failure comes back to the same page with `?checkout=failed` (BUG-021)
  * @param {string|null} [invoice.email] - the payer's email (Xendit sends its receipt)
  * @param {string} invoice.description
  * @returns {Promise<{ id, externalId, status, paid, amount, url, expiresAt }>}
  */
+/** BUG-021: the same page, marked as a failed or cancelled checkout. */
+export const failureUrlOf = (returnUrl) => String(returnUrl).replace("checkout=done", "checkout=failed");
+
 export const createInvoice = async (
   { externalId, amount, durationSeconds, returnUrl, email = null, description },
   account = envAccount()
@@ -163,7 +167,9 @@ export const createInvoice = async (
         description: description.slice(0, 255),
         invoice_duration: Math.max(60, Math.floor(durationSeconds)),
         success_redirect_url: returnUrl,
-        failure_redirect_url: returnUrl,
+        // BUG-021: a cancelled or declined payment comes back marked as such, so the
+        // page says it didn't go through instead of "Checking your payment…"
+        failure_redirect_url: failureUrlOf(returnUrl),
         ...(email ? { payer_email: email } : {}),
       },
       account

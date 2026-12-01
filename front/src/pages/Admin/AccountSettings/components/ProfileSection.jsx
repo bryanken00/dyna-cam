@@ -23,7 +23,7 @@ import {
 
 import SectionLabel from "../../../../components/SectionLabel";
 import { useAdminAuthStore } from "../../../../store/authStore";
-import { useUpdateProfile } from "../../../../services/requests/account";
+import { useGetMe, useUpdateProfile } from "../../../../services/requests/account";
 import {
   PHONE_MAX_LENGTH,
   PHONE_PLACEHOLDER,
@@ -31,9 +31,18 @@ import {
   zPhone,
 } from "../../../../utils/phoneFormat";
 
+/** The profile fields Account Settings keeps from `/auth/me` or a save (BUG-014). */
+const profileFields = (user) => {
+  const fields = {};
+  for (const key of ["firstName", "lastName", "phone", "roleName", "companyName", "companyStatus"]) {
+    if (user[key] !== undefined) fields[key] = user[key];
+  }
+  return fields;
+};
+
 const schema = z.object({
-  firstName: z.string().trim().min(1, "First name is required"),
-  lastName: z.string().trim().min(1, "Last name is required"),
+  firstName: z.string().trim().min(1, "First name is required").max(50, "At most 50 characters"),
+  lastName: z.string().trim().min(1, "Last name is required").max(50, "At most 50 characters"),
   email: z.string(),
   phone: zPhone,
 });
@@ -45,6 +54,18 @@ const ProfileSection = () => {
   const setUserData = useAdminAuthStore((s) => s.setUserData);
 
   const { mutate, isPending } = useUpdateProfile();
+  // BUG-014: load what's saved (the phone isn't in the login reply), merged into the
+  // signed-in user's data so the form below fills from it
+  const { data: meData } = useGetMe();
+  useEffect(() => {
+    const me = meData?.data?.user;
+    // Only the profile fields the login reply lacks. Never `mustChangePassword`: a cached
+    // reply from before a password change would lock every page again (BUG-014, round 2).
+    // imageUrl is a signed, expiring link — never kept in the persisted store.
+    if (me) {
+      setUserData({ ...useAdminAuthStore.getState().userData, ...profileFields(me) });
+    }
+  }, [meData, setUserData]);
 
   const form = useForm({
     resolver: zodResolver(schema),
@@ -75,7 +96,10 @@ const ProfileSection = () => {
       {
         onSuccess: (response) => {
           const updated = response?.data?.user;
-          if (updated) setUserData(updated);
+          // BUG-014: merge, so the role and company in the account menu stay
+          if (updated) {
+            setUserData({ ...useAdminAuthStore.getState().userData, ...profileFields(updated) });
+          }
           toast.success("Profile updated successfully");
           form.reset(values); // new baseline
         },

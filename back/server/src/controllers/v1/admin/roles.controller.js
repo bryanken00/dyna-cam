@@ -2,6 +2,7 @@ import express from "express";
 import { catchAsync, validateBody, validateQuery } from "../../../utils/catchAsync.js";
 import { getCurrentTimestampLocal } from "../../../utils/dateUtils.js";
 import { checkPermission } from "../../../middlewares/checkPermission.middleware.js";
+import { grantProblem, SELF_EDIT, txQuery } from "../../../utils/permissionGuard.js";
 import { callerCompany } from "../../../utils/companyScope.js";
 import {
   createRoleSchema,
@@ -48,7 +49,7 @@ router.get(
     const safeSortBy = allowedSortColumns.includes(sortBy) ? sortBy : "dateCreated";
     const safeSortOrder = sortOrder.toUpperCase() === "ASC" ? "ASC" : "DESC";
 
-    const [countRows, roles] = await Promise.all([
+    const [countRows, roles, statRows] = await Promise.all([
       req.db.query(
         `SELECT COUNT(*) as total FROM roles r ${whereClause}`,
         params
@@ -67,11 +68,26 @@ router.get(
       LIMIT ? OFFSET ?`,
         [...params, Number(pageSize), Number(offset)]
       ),
+      // BUG-026: the stat cards count every role, not just the page shown
+      req.db.query(
+        `SELECT COUNT(*) AS total,
+                COALESCE(SUM(r.status = 'Active'), 0) AS active,
+                COALESCE(SUM((SELECT COUNT(*) FROM role_permissions rp WHERE rp.roleId = r.roleId)), 0)
+                  AS permissionsGranted
+         FROM roles r
+         WHERE r.companyId = ? AND r.status != 'Deleted' AND r.roleName != 'Owner'`,
+        [callerCompany(req)]
+      ),
     ]);
     const total = countRows[0]?.total || 0;
 
     return res.sendSuccess("Roles retrieved successfully", {
       roles,
+      stats: {
+        total: Number(statRows[0]?.total || 0),
+        active: Number(statRows[0]?.active || 0),
+        permissionsGranted: Number(statRows[0]?.permissionsGranted || 0),
+      },
       pagination: {
         page: Number(page),
         pageSize: Number(pageSize),
@@ -298,6 +314,23 @@ router.post(
       if (roleRows.length === 0) {
         await req.db.rollback(conn);
         return res.sendError("Role not found", 404);
+      }
+
+      // BUG-012: never the role you hold; nothing above your own level (a permission the
+      // role already has, unchanged, may stay)
+      if (roleId === req.user.roleId) {
+        await req.db.rollback(conn);
+        return res.sendError(SELF_EDIT.message, SELF_EDIT.status);
+      }
+      const [currentRows] = await conn.execute(
+        `SELECT permissionId, accessLevel FROM role_permissions WHERE roleId = ?`,
+        [roleId]
+      );
+      const current = new Map(currentRows.map((r) => [r.permissionId, r.accessLevel]));
+      const problem = await grantProblem(txQuery(conn), req.user, permissions, current);
+      if (problem) {
+        await req.db.rollback(conn);
+        return res.sendError(problem.message, problem.status);
       }
 
       // Remove existing permissions for this role

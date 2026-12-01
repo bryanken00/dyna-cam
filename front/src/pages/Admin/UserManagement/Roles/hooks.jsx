@@ -10,6 +10,7 @@ import { Key, Pencil, Trash2 } from "lucide-react";
 import RowActions from "../../../../components/RowActions";
 import { getRoles, deleteRole } from "../../../../services/api/admin/roles";
 import { usePermissions } from "../../../../hooks/usePermissions";
+import { useAdminAuthStore } from "../../../../store/authStore";
 import { decodeHTML } from "../../../../utils/decode-html";
 import { confirm } from "../../../../store/confirmStore";
 
@@ -17,6 +18,8 @@ export const useRolesData = () => {
   const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const canWrite = hasPermission("users", "roles", "write");
+  // BUG-012: nobody edits the permissions of the role they hold (the API refuses it)
+  const myRoleId = useAdminAuthStore((state) => state.userData?.roleId);
 
   const [pagination, setPagination] = useState({
     current: 1,
@@ -44,6 +47,15 @@ export const useRolesData = () => {
       }),
     placeholderData: keepPreviousData, // v5 API; `keepPreviousData: true` was a no-op here
   });
+
+  // BUG-026: deleting the last row of the last page steps back to the new last page
+  const lastPage = Math.max(
+    1,
+    Math.ceil((data?.data?.pagination?.total || 0) / pagination.pageSize),
+  );
+  if (data && !isFetching && pagination.current > lastPage) {
+    setPagination((prev) => ({ ...prev, current: lastPage }));
+  }
 
   // Delete role mutation
   const deleteMutation = useMutation({
@@ -136,12 +148,16 @@ export const useRolesData = () => {
 
       if (canWrite) {
         items.push(
-          {
-            key: "permissions",
-            label: "Manage permissions",
-            icon: <Key className="w-4 h-4" />,
-            onClick: () => handleManagePermissions(record),
-          },
+          ...(record.roleId === myRoleId
+            ? []
+            : [
+                {
+                  key: "permissions",
+                  label: "Manage permissions",
+                  icon: <Key className="w-4 h-4" />,
+                  onClick: () => handleManagePermissions(record),
+                },
+              ]),
           {
             key: "edit",
             label: "Edit role",
@@ -161,7 +177,7 @@ export const useRolesData = () => {
 
       return items;
     },
-    [canWrite, handleManagePermissions, handleEdit, handleDeleteRequest],
+    [canWrite, myRoleId, handleManagePermissions, handleEdit, handleDeleteRequest],
   );
 
   // # (mono) · initial-avatar + name · secondary text · status dot · ⋮
@@ -278,6 +294,8 @@ export const useRolesData = () => {
 
   return {
     data: data?.data?.roles || [],
+    // BUG-026: counts across every role, from the API (not the page shown)
+    stats: data?.data?.stats || { total: 0, active: 0, permissionsGranted: 0 },
     pagination: {
       ...pagination,
       total: data?.data?.pagination?.total || 0,

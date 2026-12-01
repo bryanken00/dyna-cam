@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
 import { usePlayerSignedIn } from "../../../store/playerStore";
+import { apiErrorMessage } from "../../../utils/apiError";
 import { decodeHTML } from "../../../utils/decode-html";
 import { dateRange } from "../../../utils/tournaments";
 import { useGetTeamInvite, useJoinTeam } from "../../../services/requests/public/tournaments";
@@ -30,7 +31,7 @@ export const useTeamInviteHooks = () => {
         toast.success(res?.message || "You're on the team");
         navigate(`/events/${invite.tournamentKey}`, { replace: true });
       },
-      onError: (err) => setJoinError(err?.response?.data?.message || "Couldn't join — please try again."),
+      onError: (err) => setJoinError(apiErrorMessage(err) || "Couldn't join — please try again."),
     });
   }, [join, inviteToken, invite, navigate]);
 

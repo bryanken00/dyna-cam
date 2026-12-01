@@ -28,7 +28,13 @@ const EMPTY_FILTERS = { venueId: "", status: "", dateFrom: "", dateTo: "" };
 const METHOD_LABEL = { CASH: "Cash", ONLINE: "Online" };
 
 /** What was paid for: a replay, a whole game (CR-015) or a court booking (PLAN-003). */
-const KIND_LABEL = { Clip: "Replay", Game: "Game", Booking: "Court booking" };
+const KIND_LABEL = {
+  Clip: "Replay",
+  Game: "Game",
+  Booking: "Court booking",
+  "Open Play": "Open Play spot",
+  Tournament: "Tournament entry",
+};
 
 export const usePaymentHooks = () => {
   const { hasPermission } = usePermissions();

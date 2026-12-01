@@ -12,7 +12,7 @@ public/uploads/
 └── admin/
     ├── avatars/{accountId}/      ← User avatars (per-user)
     ├── signatures/{accountId}/   ← User signatures (per-user)
-    ├── images/                   ← General images (venue logos too)
+    ├── images/{companyId}/       ← General images (venue logos too), one folder per company (BUG-013)
     └── clips/{venueId}/{clipId}/ ← Legacy: replay clips and game videos boxes uploaded before CR-040
 ```
 
@@ -33,7 +33,7 @@ through the API.
 
 ```js
 // ✅ CORRECT
-filePath: () => "uploads/admin/images";
+filePath: (req) => `uploads/admin/images/${req.user.companyId}`;
 
 // ❌ WRONG — no admin/ prefix
 filePath: () => "uploads/images";
@@ -78,7 +78,7 @@ request never writes a file.
 | -------------- | --------------------------------------- | ----------------------------- |
 | User avatar    | `uploads/admin/avatars/{accountId}/`    | `req.user.accountId`          |
 | User signature | `uploads/admin/signatures/{accountId}/` | `req.user.accountId`          |
-| General image  | `uploads/admin/images/`                 | —                             |
+| General image  | `uploads/admin/images/{companyId}/`     | `req.user.companyId`          |
 | Replay clip (legacy, no longer written) | `uploads/admin/clips/{venueId}/{clipId}/` | the clip row |
 
 ---
@@ -93,9 +93,9 @@ const adminAvatarUpload = upload({
   maxFileSize: 1024 * 1024 * 2,
 });
 
-// General image
+// General image — the caller's company's folder
 const adminImageUpload = upload({
-  filePath: () => "uploads/admin/images",
+  filePath: (req) => `uploads/admin/images/${req.user.companyId}`,
   fileTypes: ["images"],
   maxFileSize: 1024 * 1024 * 5,
 });
@@ -168,8 +168,11 @@ imageUrl: optionalUploadPath(255), // "http://host/public/uploads/x.png?expires=
 
 Whatever path you save, the API will later hand back **signed**. So an endpoint that stores a
 client-sent path must first call `canAccessUpload(req.user, path)` and reject a `false`. Without
-it, a user could save a path outside `uploads/admin/`, or another user's avatar or signature, and
-receive a working link to that file.
+it, a user could save a path outside `uploads/admin/`, another user's avatar or signature, or
+another company's image, and receive a working link to that file. `canAccessUpload()` allows only
+the caller's own avatar / signature and images under their company's folder (BUG-013); clips and
+snapshots are never reachable through it. A file every company may need (none today) must not
+go in `images/`.
 
 ```js
 if (imageUrl && !canAccessUpload(req.user, imageUrl)) {

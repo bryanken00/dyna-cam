@@ -31,7 +31,10 @@ export const useMyGamesHooks = () => {
     totalPast: pagination.total,
     isLoading: signedIn && isLoading,
     isFetching,
-    loadError: error && error?.response?.status !== 401 ? error : null,
+    // BUG-036: a failed refresh keeps the games on screen (BUG-023) — the error page is
+    // only for a first load that failed
+    loadError: !log && error && error?.response?.status !== 401 ? error : null,
+    reconnecting: Boolean(log && error) && error?.response?.status !== 401,
     refetch,
     handleOlder,
     handleNewer,

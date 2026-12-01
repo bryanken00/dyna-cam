@@ -50,18 +50,6 @@ const CompaniesPage = () => {
   const hasActiveFilters = Boolean(filters.search || filters.status);
   const isEmpty = !isLoading && data.length === 0;
 
-  if (error) {
-    return (
-      <div className="p-4 sm:p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading companies</AlertTitle>
-          <AlertDescription>{error.response?.data?.message || error.message}</AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
-
   return (
     <div className="p-4 sm:p-8 space-y-5">
       <PageHeader
@@ -143,7 +131,16 @@ const CompaniesPage = () => {
           </div>
         )}
 
-        {isEmpty ? (
+        {/* An error keeps the toolbar (BUG-035) */}
+        {error ? (
+          <div className="p-4.5">
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>Error loading companies</AlertTitle>
+              <AlertDescription>{error.response?.data?.message || error.message}</AlertDescription>
+            </Alert>
+          </div>
+        ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
             <p style={{ fontSize: 13.5, color: "var(--color-text-muted)" }}>No companies found</p>
             <Button onClick={handleCreate}>

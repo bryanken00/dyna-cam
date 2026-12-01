@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import dayjs from "dayjs";
+import { toast } from "sonner";
 
+import { apiErrorMessage } from "../../../utils/apiError";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatPhoneDisplay } from "../../../utils/phoneFormat";
 import { getImageUrl } from "../../../utils/upload";
@@ -132,7 +134,14 @@ export const useVenuesPageHooks = () => {
   const handleClearFilters = useCallback(() => setFilters(new Set()), []);
 
   const handleFollow = useCallback(
-    (venue) => followMutation.mutate({ venueKey: venue.venueKey, on: !venue.following }),
+    (venue) =>
+      followMutation.mutate(
+        { venueKey: venue.venueKey, on: !venue.following },
+        {
+          onError: (err) =>
+            toast.error(apiErrorMessage(err) || (venue.following ? "Couldn't unfollow — please try again." : "Couldn't follow — please try again.")),
+        }
+      ),
     [followMutation]
   );
 

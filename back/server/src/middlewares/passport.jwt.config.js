@@ -24,8 +24,15 @@ const configurePassport = (db) => {
   passport.use(
     "jwt",
     new JwtStrategy(opts, async (jwt_payload, done) => {
-      const { userId, exp } = jwt_payload; //destructuring data
+      const { userId, exp, type } = jwt_payload; //destructuring data
       const currentTime = Math.floor(Date.now() / 1000); // Current time in seconds
+
+      // BUG-011: only an access token opens the API. A refresh token is signed with the
+      // same key, issuer and audience — accepted here it would be a 7-day session that
+      // sign-out, password change and reuse detection never end.
+      if (type !== "access") {
+        return done(null, false, { message: "Invalid token type" });
+      }
 
       // Check if the token is expired manually (optional; passport-jwt does this too)
       if (exp && exp < currentTime) {

@@ -147,6 +147,7 @@ const ClipPage = () => {
     isFetching,
     notFound,
     loadError,
+    reconnecting,
     refetch,
     progress,
     handleShare,
@@ -191,7 +192,16 @@ const ClipPage = () => {
   }
 
   const heading = (
-    <ClipHeading clip={clip} courtName={courtName} venueName={venueName} />
+    <>
+      {/* BUG-023: a refresh failed — the page stays as it was while it retries */}
+      {reconnecting && (
+        <p role="status" className="m-0 mb-2 inline-flex items-center gap-2" style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+          <Loader2 className="size-4 animate-spin" />
+          Reconnecting…
+        </p>
+      )}
+      <ClipHeading clip={clip} courtName={courtName} venueName={venueName} />
+    </>
   );
 
   if (clip.status === "Failed") {

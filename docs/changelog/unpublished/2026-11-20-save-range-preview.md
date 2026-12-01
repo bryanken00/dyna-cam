@@ -22,3 +22,5 @@ view.
   (`utils/sessionDevices.js` `replayLink`, `signReplayLink`).
 - front/: game page `SaveStretch` + `PreviewPlayer` replace `SaveLastMinutes`.
 - No migration, no app build.
+- BUG-016 (fixed before release): the preview's length is fixed when Preview is tapped and the player doesn't reload when it changes, so a stretch ending on "now" plays instead of restarting every second; after a playback error, Preview again / the other camera work (the video stays mounted).
+- BUG-029 (fixed before release): Save after a Preview saves exactly the previewed stretch.

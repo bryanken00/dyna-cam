@@ -22,7 +22,8 @@ import {
 } from "../../api/admin/sessions";
 
 /** Statuses that still change on their own (parts arrive, status settles). */
-export const SESSION_LIVE_STATUSES = ["Scheduled", "Recording", "Processing"];
+// BUG-026: a Waiting game (checked in, not yet started) moves on by itself too
+export const SESSION_LIVE_STATUSES = ["Scheduled", "Waiting", "Recording", "Processing"];
 
 // Query: Get all sessions. Refreshes every 30 s while a row is still moving.
 export const useGetSessions = (filters = {}) => {

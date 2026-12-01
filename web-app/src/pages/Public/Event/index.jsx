@@ -21,13 +21,13 @@ const row = { fontSize: 14, color: "var(--color-text-secondary)" };
 const icon = "h-4 w-4 shrink-0 mt-0.5";
 
 /** The player's own entry: paid or not, the partner invite, withdraw. */
-const MyEntry = ({ team, onPay, onCopyInvite, onWithdraw, isPaying }) => {
+const MyEntry = ({ team, onPay, onCopyInvite, onWithdraw, isPaying, isWithdrawing }) => {
   const unpaid = team.captain && team.paymentStatus === "Unpaid";
   return (
     <div className="p-4 space-y-3" style={{ ...card, borderColor: team.status === "Registered" ? "var(--color-success)" : "var(--color-warning)" }}>
       <div>
         <div style={{ fontSize: 15.5, fontWeight: 600, color: "var(--color-text-dark)" }}>
-          {team.status === "Registered" ? `You're in: ${decodeHTML(team.name)}` : `Team ${decodeHTML(team.name)} — not in yet`}
+          {team.status === "Registered" ? `You're in: ${decodeHTML(team.name)}` : `${decodeHTML(team.name)} — not in yet`}
         </div>
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
           {decodeHTML(team.divisionName)} ·{" "}
@@ -56,7 +56,7 @@ const MyEntry = ({ team, onPay, onCopyInvite, onWithdraw, isPaying }) => {
           </Button>
         )}
         {team.canWithdraw && (
-          <Button variant="ghost" onClick={() => onWithdraw(team)}>
+          <Button variant="ghost" onClick={() => onWithdraw(team)} disabled={isWithdrawing}>
             Withdraw
           </Button>
         )}
@@ -86,6 +86,7 @@ const EventPage = () => {
     handleWithdraw,
     isRegistering,
     isPaying,
+    isWithdrawing,
     actionError,
     isLoading,
     isFetching,
@@ -180,7 +181,7 @@ const EventPage = () => {
           {hasSide && (
             <div className="space-y-4 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-22">
               {myTeams.map((t) => (
-                <MyEntry key={t.teamCode} team={t} onPay={handlePay} onCopyInvite={handleCopyInvite} onWithdraw={handleWithdraw} isPaying={isPaying} />
+                <MyEntry key={t.teamCode} team={t} onPay={handlePay} onCopyInvite={handleCopyInvite} onWithdraw={handleWithdraw} isPaying={isPaying} isWithdrawing={isWithdrawing} />
               ))}
               {actionError && (
                 <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
@@ -220,8 +221,8 @@ const EventPage = () => {
                     <Input
                       className="h-11 w-56"
                       placeholder="Team name (optional)"
-                      value={teamName}
-                      onChange={(e) => handleTeamName(e.target.value)}
+                      value={teamName(d)}
+                      onChange={(e) => handleTeamName(d, e.target.value)}
                       maxLength={60}
                       aria-label="Team name"
                     />

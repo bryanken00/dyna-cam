@@ -52,6 +52,8 @@ const BookingsPage = () => {
     venueOptions,
     allCourts,
     optionsLoading,
+    optionsError,
+    refetchOptions,
     hasVenues,
     date,
     day,
@@ -121,7 +123,19 @@ const BookingsPage = () => {
         }
       />
 
-      {!hasVenues ? (
+      {/* BUG-026: a failed load is not "no venues" */}
+      {optionsError ? (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertTitle>Couldn&apos;t load your venues</AlertTitle>
+          <AlertDescription>
+            {optionsError.response?.data?.message || optionsError.message || "Please try again."}
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => refetchOptions()}>
+              Try again
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : !hasVenues ? (
         <div
           className="bg-surface flex flex-col items-center justify-center gap-2 py-20 text-center"
           style={{ border: "1px solid var(--color-line)", borderRadius: "var(--radius-card)" }}

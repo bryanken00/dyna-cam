@@ -59,6 +59,8 @@ router.get(
          FROM court_rates r
          LEFT JOIN courts c ON c.courtId = r.courtId
          WHERE r.venueId = ? AND r.status = 'Active'
+           -- BUG-030: never a deleted court's rate (it can't be saved back)
+           AND (r.courtId IS NULL OR c.status != 'Deleted')
          ORDER BY r.courtId IS NOT NULL, c.name, r.startTime, r.name`,
         [venue.venueId]
       ),

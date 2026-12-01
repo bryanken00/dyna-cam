@@ -48,8 +48,18 @@ export const useOpenPlayQueueHooks = () => {
   }, []);
 
   const handleEnd = useCallback(
-    (game) => {
+    async (game) => {
       const s = scores[game.playGameId] || {};
+      // BUG-026: a score is saved only with both sides — say so before dropping one
+      if (Boolean(s.a) !== Boolean(s.b)) {
+        const ok = await confirm({
+          title: "End without a score?",
+          description: "Only one side's score is typed, so no score will be saved. Type both to keep it.",
+          confirmText: "End without score",
+          cancelText: "Type both",
+        });
+        if (!ok) return;
+      }
       const data = s.a && s.b ? { scoreA: Number(s.a), scoreB: Number(s.b) } : {};
       endGame.mutate({ playSessionId, playGameId: game.playGameId, data });
     },

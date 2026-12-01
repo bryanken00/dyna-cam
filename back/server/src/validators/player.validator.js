@@ -4,13 +4,24 @@ import { SKILL_LEVELS, SPORTS } from "../utils/venueFacts.js";
 
 /** PLAN-006: validators for player sign-in (controllers/v1/auth/google, controllers/v1/player). */
 
+// BUG-032: a venue's booking page sends its picked hours along (~29 characters each)
+const RETURN_PATH_MAX = 1000;
+
 // GET /auth/google/start?return=<player page> — checked again by safeReturnPath()
 export const googleStartQuerySchema = z
   .object({
-    return: z.string().max(300).optional(),
+    // BUG-032: never a 400 on this browser navigation — an over-long path is dropped (the
+    // player lands on the default page), and safeReturnPath() checks the rest
+    return: z
+      .string()
+      .optional()
+      .transform((v) => (v && v.length > RETURN_PATH_MAX ? undefined : v)),
     // PLAN-009: the mobile app — back to dgsports://signed-in, with a PKCE-style challenge
     app: z.enum(["1"]).optional(),
     challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "Invalid challenge").optional(),
+    // BUG-018: the web page's per-tab secret — its hash binds the sign-in to this browser
+    // (the code then redeems only with it), so nobody can sign a victim in to their account
+    bind: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/, "Invalid sign-in").optional(),
   })
   .refine((q) => !q.app || q.challenge, { message: "The app sends a challenge", path: ["challenge"] });
 

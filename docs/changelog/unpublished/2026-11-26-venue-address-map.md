@@ -26,3 +26,4 @@ their typed address until someone edits them.
   the demo seed, which now builds 15 companies and 28 venues (`scripts/_demo-venues.js`), every
   venue with a real PSGC address and a pin.
 - app/, edge/: no change.
+- BUG-031 (fixed before release): the venue form can't save while its address lists load, so an edit doesn't drop the barangay or city.

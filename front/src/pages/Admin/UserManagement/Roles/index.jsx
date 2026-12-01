@@ -22,6 +22,7 @@ import DataTable from "../../../../components/DataTable";
 const RolesPage = () => {
   const {
     data,
+    stats,
     pagination,
     filters,
     isLoading,
@@ -44,10 +45,9 @@ const RolesPage = () => {
 
   const [isFilterVisible, setIsFilterVisible] = useState(false);
 
-  const totalRoles = pagination?.total || 0;
-  const activeRoles = data?.filter((r) => r.status === "Active").length || 0;
-  const totalPermissions =
-    data?.reduce((sum, role) => sum + (role.permissionCount || 0), 0) || 0;
+  const totalRoles = stats.total;
+  const activeRoles = stats.active;
+  const totalPermissions = stats.permissionsGranted;
 
   const hasActiveFilters = Boolean(filters.search || filters.status);
   const isEmpty = !isLoading && (data?.length || 0) === 0;
@@ -93,13 +93,13 @@ const RolesPage = () => {
         <StatCard
           title="Active roles"
           value={activeRoles}
-          change="on this page"
+          change="right now"
           icon={<CheckCircle className="w-4.25 h-4.25" strokeWidth={1.8} />}
         />
         <StatCard
           title="Permissions granted"
           value={totalPermissions}
-          change="on this page"
+          change="across all roles"
           icon={<Key className="w-4.25 h-4.25" strokeWidth={1.8} />}
         />
       </div>

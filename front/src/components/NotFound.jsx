@@ -51,7 +51,7 @@ const NotFound = ({ homePath = "/" }) => {
           The page you&apos;re looking for doesn&apos;t exist or may have been moved.
         </p>
         <Button size="lg" onClick={() => navigate(homePath)}>
-          Back to dashboard
+          Back to home
         </Button>
       </div>
     </div>

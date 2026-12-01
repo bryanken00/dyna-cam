@@ -22,3 +22,4 @@ the coach's name shown, which players find under Discover → Coaching and join 
   Who can join.
 - web-app/: a Clubs tab (`/clubs`, `/clubs/:key`), Discover → Coaching (`/coaching`), and the
   coach and members-only notice on a session's page.
+- BUG-034 (fixed before release): a player staff took out of a club can't rejoin on their own — asking again makes them Pending for the club to decide; a player who left rejoins as before. **Deploy:** `npm run db:migrate` (057_club_member_removed_by.sql: `club_members.removedBy`).

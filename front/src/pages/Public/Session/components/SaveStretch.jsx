@@ -159,9 +159,21 @@ const SaveStretch = ({ capture, since, save, preview }) => {
 
   const onPreview = () => {
     preview.reset();
+    // BUG-016: the stretch signed now — its length must not keep growing with "now",
+    // or the player restarts every second and never plays
+    const lengthSeconds = to - from;
+    // BUG-029: pin the handles to it too, so Save sends the stretch that was watched (with
+    // the end on "now" both ends would keep moving). Moving a handle closes the preview.
+    setPickedFrom(from);
+    setPickedTo(to);
     preview.mutate(
       { from, to },
-      { onSuccess: (response) => setShown(response?.data?.preview || null) },
+      {
+        onSuccess: (response) => {
+          const signed = response?.data?.preview;
+          setShown(signed ? { ...signed, lengthSeconds } : null);
+        },
+      },
     );
   };
 
@@ -284,7 +296,7 @@ const SaveStretch = ({ capture, since, save, preview }) => {
           </div>
 
           {shown && (
-            <PreviewPlayer preview={shown} lengthSeconds={length} onClose={closePreview} />
+            <PreviewPlayer preview={shown} lengthSeconds={shown.lengthSeconds} onClose={closePreview} />
           )}
 
           <div className="grid grid-cols-2 gap-2 mt-4">

@@ -15,7 +15,7 @@ const card = { background: "var(--color-surface)", border: "1px solid var(--colo
 
 /** `/clubs/:clubKey` (PLAN-009 phase F) — a club's page. */
 const ClubPage = () => {
-  const { signedIn, profileRedirect, returnPath, club, membership, isLoading, notFound, loadError, handleJoin, handleLeave, isJoining, actionError } = useClubHooks();
+  const { signedIn, profileRedirect, returnPath, club, membership, isLoading, notFound, loadError, handleJoin, handleLeave, isJoining, isLeaving, actionError } = useClubHooks();
 
   if (profileRedirect) return <Navigate to={profileRedirect} replace />;
   if (isLoading) {
@@ -69,11 +69,11 @@ const ClubPage = () => {
             {!signedIn ? (
               <GoogleSignInButton returnPath={returnPath} className="w-full" />
             ) : membership === "Active" ? (
-              <Button variant="outline" className="w-full" onClick={handleLeave}>
+              <Button variant="outline" className="w-full" onClick={handleLeave} disabled={isLeaving}>
                 Leave the club
               </Button>
             ) : membership === "Pending" ? (
-              <Button variant="outline" className="w-full" onClick={handleLeave}>
+              <Button variant="outline" className="w-full" onClick={handleLeave} disabled={isLeaving}>
                 Cancel request
               </Button>
             ) : (

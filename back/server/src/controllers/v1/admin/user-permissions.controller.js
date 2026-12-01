@@ -7,6 +7,7 @@ import {
   setUserPermissionSchema,
   bulkUserPermissionsSchema,
 } from "../../../validators/user-permissions.validator.js";
+import { grantProblem, roleGrants, SELF_EDIT, txQuery } from "../../../utils/permissionGuard.js";
 
 const router = express.Router();
 
@@ -103,6 +104,22 @@ router.post(
         return res.sendError("User not found", 404);
       }
 
+      // BUG-012: never your own account, never above your own level
+      if (accountId === req.user.accountId) {
+        await req.db.rollback(conn);
+        return res.sendError(SELF_EDIT.message, SELF_EDIT.status);
+      }
+      const [currentRows] = await conn.execute(
+        `SELECT accessLevel FROM user_permissions WHERE accountId = ? AND permissionId = ? LIMIT 1`,
+        [accountId, permissionId]
+      );
+      const current = new Map(currentRows.length ? [[permissionId, currentRows[0].accessLevel]] : []);
+      const problem = await grantProblem(txQuery(conn), req.user, [{ permissionId, accessLevel }], current);
+      if (problem) {
+        await req.db.rollback(conn);
+        return res.sendError(problem.message, problem.status);
+      }
+
       // Generate UUID from MySQL
       const [uuidRow] = await conn.execute(`SELECT UUID() as id`);
       const userPermissionId = uuidRow[0].id;
@@ -159,6 +176,25 @@ router.delete(
     if (userRows.length === 0) {
       return res.sendError("User not found", 404);
     }
+    // BUG-012: removing your own override can raise you back to your role's level
+    if (accountId === req.user.accountId) return res.sendError(SELF_EDIT.message, SELF_EDIT.status);
+    // ...and removing anyone's puts them back at their role's level for it — that counts as
+    // granting that level, so it may not be above the caller's own
+    const query = req.db.query.bind(req.db);
+    const [override] = await query(
+      `SELECT permissionId, accessLevel FROM user_permissions WHERE userPermissionId = ? AND accountId = ? LIMIT 1`,
+      [permissionId, accountId]
+    );
+    if (override) {
+      const roleLevel = (await roleGrants(query, userRows[0].roleId)).find((g) => g.permissionId === override.permissionId);
+      const problem = await grantProblem(
+        query,
+        req.user,
+        [{ permissionId: override.permissionId, accessLevel: roleLevel?.accessLevel || "none" }],
+        new Map([[override.permissionId, override.accessLevel]])
+      );
+      if (problem) return res.sendError(problem.message, problem.status);
+    }
 
     const result = await req.db.query(
       `DELETE FROM user_permissions WHERE userPermissionId = ? AND accountId = ?`,
@@ -196,6 +232,32 @@ router.post(
       if (userRows.length === 0) {
         await req.db.rollback(conn);
         return res.sendError("User not found", 404);
+      }
+
+      // BUG-012: never your own account; nothing above your own level (an override the
+      // user already has, unchanged, may stay)
+      if (accountId === req.user.accountId) {
+        await req.db.rollback(conn);
+        return res.sendError(SELF_EDIT.message, SELF_EDIT.status);
+      }
+      const [currentRows] = await conn.execute(
+        `SELECT permissionId, accessLevel FROM user_permissions WHERE accountId = ? FOR UPDATE`,
+        [accountId]
+      );
+      const current = new Map(currentRows.map((r) => [r.permissionId, r.accessLevel]));
+      // An override left out of the new list is removed: the user falls back to their role's
+      // level for it, which counts as granting that level (BUG-012, round 2)
+      const sent = new Set((permissions || []).map((g) => g.permissionId));
+      const roleLevels = new Map(
+        (await roleGrants(txQuery(conn), userRows[0].roleId)).map((g) => [g.permissionId, g.accessLevel])
+      );
+      const fallbacks = currentRows
+        .filter((r) => !sent.has(r.permissionId))
+        .map((r) => ({ permissionId: r.permissionId, accessLevel: roleLevels.get(r.permissionId) || "none" }));
+      const problem = await grantProblem(txQuery(conn), req.user, [...(permissions || []), ...fallbacks], current);
+      if (problem) {
+        await req.db.rollback(conn);
+        return res.sendError(problem.message, problem.status);
       }
 
       // Remove all existing overrides for this user

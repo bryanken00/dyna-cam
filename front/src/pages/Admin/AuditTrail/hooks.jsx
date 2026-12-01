@@ -26,7 +26,8 @@ export const ACTION_DOT = {
 };
 
 // Modules that are currently audited (see backend route middleware:
-// auditTrail("...") and the recordAudit() calls in auth.controller.js)
+// auditTrail("...") in routes/v1/admin/index.js and routes/route.js, and the
+// recordAudit() calls in auth.controller.js, google.controller.js, platformAudit.js)
 const MODULE_OPTIONS = [
   { value: "auth", label: "Sign-in & Account" },
   { value: "users", label: "Users" },
@@ -34,7 +35,33 @@ const MODULE_OPTIONS = [
   { value: "user-permissions", label: "User Permissions" },
   { value: "settings", label: "Settings" },
   { value: "upload", label: "File Uploads" },
+  { value: "venues", label: "Venues" },
+  { value: "courts", label: "Courts" },
+  { value: "sessions", label: "Games" },
+  { value: "clips", label: "Clips" },
+  { value: "payments", label: "Payments" },
+  { value: "company-payments", label: "Online Payments Setup" },
+  { value: "bookings", label: "Bookings" },
+  { value: "booking_settings", label: "Booking Settings" },
+  { value: "closures", label: "Closures" },
+  { value: "open_play", label: "Open Play" },
+  { value: "tournaments", label: "Tournaments" },
+  { value: "clubs", label: "Clubs" },
+  { value: "company", label: "DGSports (Back office)" },
 ];
+
+// A failed export comes back as a Blob (responseType "blob"), so read its JSON message
+const exportErrorMessage = async (err) => {
+  const body = err.response?.data;
+  if (body instanceof Blob) {
+    try {
+      return JSON.parse(await body.text())?.message;
+    } catch {
+      return undefined;
+    }
+  }
+  return body?.message;
+};
 
 export const useAuditTrailHooks = () => {
 
@@ -107,7 +134,7 @@ export const useAuditTrailHooks = () => {
       toast.success("Audit trail exported");
     } catch (err) {
       toast.error(
-        err.response?.data?.message || "Failed to export audit trail",
+        (await exportErrorMessage(err)) || "Failed to export audit trail",
       );
     } finally {
       setIsExporting(false);

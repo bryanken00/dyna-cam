@@ -149,7 +149,7 @@ export const handle = (method, apiPath, body) => {
  * What the test checkout page shows, or null for an unknown checkout.
  *
  * @param {string} checkoutId
- * @returns {null | { description, amount, currency, status, expiresAt, returnUrl }}
+ * @returns {null | { description, amount, currency, status, expiresAt, returnUrl, failureUrl }}
  */
 export const checkoutView = (checkoutId) => {
   if (!ID_PATTERN.test(checkoutId)) return null;
@@ -163,6 +163,8 @@ export const checkoutView = (checkoutId) => {
     status: c.status,
     expiresAt: c.expiry_date,
     returnUrl: c.success_redirect_url,
+    // BUG-021: Go back without paying returns as a cancelled checkout
+    failureUrl: c.failure_redirect_url || c.success_redirect_url,
   };
 };
 

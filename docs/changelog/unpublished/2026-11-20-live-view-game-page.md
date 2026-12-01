@@ -26,3 +26,5 @@ plays on the venue Wi-Fi. Ending the game stays on the court device and in Admin
   plain-HTTP live video: give the box its certificate (`CERT_PATH`, with `LIVE_HOST` a name the
   certificate covers) for the live view to play on the game page.
 - app/: no change.
+- BUG-023 (fixed before release): one failed refresh no longer replaces the game page (or the booking and clip pages) with "Couldn't load…" — the page stays as it was, with a small "Reconnecting…" note, so the live view and a picked stretch aren't lost.
+- BUG-023 (round 2): a booking removed while its page is open shows "not found" instead of "Reconnecting…" forever.

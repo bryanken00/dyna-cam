@@ -6,9 +6,16 @@ import { toast } from "sonner";
 import { confirm } from "../../../store/confirmStore";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import { copyText } from "../../../utils/clipboard";
+import { apiErrorMessage } from "../../../utils/apiError";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatPeso, formatTimeRange } from "../../../utils/dynaCam";
-import { levelFits, levelRange, spotsText } from "../../../utils/openPlay";
+import {
+  MAX_HOSTED_PLAYERS,
+  hostedFeeProblem,
+  levelFits,
+  levelRange,
+  spotsText,
+} from "../../../utils/openPlay";
 import { NOT_SAID } from "../../../utils/venueFacts";
 import { getImageUrl } from "../../../utils/upload";
 import {
@@ -33,7 +40,7 @@ import {
 
 /** An action's error in the player's words. */
 const errorText = (err) =>
-  err?.response?.data?.message ||
+  apiErrorMessage(err) ||
   (err?.response
     ? "Something went wrong — please try again."
     : "Couldn't reach DGSports — check your connection.");
@@ -57,7 +64,10 @@ export const useOpenPlaySessionHooks = () => {
   const joinMutation = useJoinOpenPlay();
   const payMutation = usePayPlaySpot();
   const cancelMutation = useCancelPlaySpot();
-  const [actionError, setActionError] = useState("");
+  // BUG-036: back from a cancelled or declined checkout (?checkout=failed) — say so
+  const [actionError, setActionError] = useState(() =>
+    params.get("checkout") === "failed" ? "The payment didn't go through — nothing was charged." : "",
+  );
   // PLAN-009: a session the viewer hosts on their own booking
   const { data: hostedData } = useGetMyHosted();
   const isHost = (hostedData?.data?.sessions || []).some(
@@ -145,6 +155,19 @@ export const useOpenPlaySessionHooks = () => {
       },
     });
   }, [params, setParams, mine, payMutation]);
+
+  // BUG-036: the failed checkout is said (actionError) — drop the parameter
+  useEffect(() => {
+    if (params.get("checkout") !== "failed") return;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("checkout");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [params, setParams]);
 
   const handleJoin = useCallback(() => {
     setActionError("");
@@ -270,12 +293,15 @@ export const useOpenPlaySessionHooks = () => {
       const fee = editing.fee.trim() === "" ? 0 : Number(editing.fee);
       if (!editing.title.trim())
         return setEditError("Give the session a name.");
-      if (!Number.isInteger(capacity) || capacity < 4)
-        return setEditError("Most players: 4 or more.");
-      if (!Number.isFinite(fee) || fee < 0)
+      if (
+        !Number.isInteger(capacity) ||
+        capacity < 4 ||
+        capacity > MAX_HOSTED_PLAYERS
+      )
         return setEditError(
-          "Enter the fee as an amount, like 150 — or leave it empty if it's free.",
+          `Most players: between 4 and ${MAX_HOSTED_PLAYERS}.`,
         );
+      if (hostedFeeProblem(fee)) return setEditError(hostedFeeProblem(fee));
       return updateHosted.mutate(
         {
           playToken,

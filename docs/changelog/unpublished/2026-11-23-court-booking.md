@@ -38,3 +38,7 @@ Payments shows each venue's online money for settling up.
   found — `BOOKINGS_PATH` is now `/admin/dyna-cam/bookings`.
 - front/ (BUG-009, before release): copy buttons inside drawers and dialogs (e.g. Copy the player's link)
   copied nothing on the plain-http LAN address — `copyText()`'s fallback now works inside a dialog.
+- BUG-020 (fixed before release): a Confirmed booking's page (front and web-app) refreshes every minute and on returning to the tab, so "I'm at the court" appears at check-in time without a reload; an Open Play session page refreshes before its start and while Live.
+- BUG-024 (fixed before release): adding, changing or deleting a court or venue refreshes the Bookings and Payments pickers (a new court is pickable at once, a deleted venue disappears); a refund refreshes Bookings; a closure refreshes Payments.
+- BUG-028 (fixed before release): prices like ₱19.99 or ₱149.95 are no longer refused as "more than 2 decimals" (court rates, venue clip price, Open Play and tournament fees) — `atMostTwoDecimals()` in `validators/_helpers.js`.
+- BUG-030 (fixed before release): deleting a court retires its own rates and closures, so the venue's Booking settings save again. **Deploy:** `npm run db:migrate` (056_retire_deleted_court_rates_closures.sql, data only).

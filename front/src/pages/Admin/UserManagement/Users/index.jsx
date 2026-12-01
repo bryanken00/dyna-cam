@@ -32,6 +32,7 @@ import DataTable from "../../../../components/DataTable";
 const UsersPage = () => {
   const {
     data,
+    stats,
     isLoading,
     isFetching,
     error,
@@ -64,9 +65,9 @@ const UsersPage = () => {
   const [isFilterVisible, setIsFilterVisible] = useState(false);
 
   const users = data?.users || [];
-  const totalUsers = pagination?.total || 0;
-  const activeUsers = users.filter((u) => u.status === "Active").length;
-  const inactiveUsers = users.length - activeUsers;
+  const totalUsers = stats.total;
+  const activeUsers = stats.active;
+  const inactiveUsers = stats.inactive;
 
   const hasSelectedRows = selectedRowKeys.length > 0;
   const hasActiveFilters = Boolean(search || statusFilter);
@@ -124,13 +125,13 @@ const UsersPage = () => {
         <StatCard
           title="Active users"
           value={activeUsers}
-          change="on this page"
+          change="right now"
           icon={<CheckCircle className="w-4.25 h-4.25" strokeWidth={1.8} />}
         />
         <StatCard
           title="Inactive users"
           value={inactiveUsers}
-          change="on this page"
+          change="right now"
           icon={<UserX className="w-4.25 h-4.25" strokeWidth={1.8} />}
         />
       </div>

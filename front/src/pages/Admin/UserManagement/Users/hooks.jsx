@@ -4,6 +4,7 @@ import { Eye, Pencil, Trash2, UserCog } from "lucide-react";
 import RowActions from "../../../../components/RowActions";
 import { useDebounce } from "../../../../hooks/useDebounce";
 import { usePermissions } from "../../../../hooks/usePermissions";
+import { useAdminAuthStore } from "../../../../store/authStore";
 import { decodeHTML } from "../../../../utils/decode-html";
 import { formatPhoneDisplay } from "../../../../utils/phoneFormat";
 import { getImageUrl } from "../../../../utils/upload";
@@ -15,6 +16,8 @@ import {
 export const useUserHooks = () => {
   const { hasPermission } = usePermissions();
   const canWrite = hasPermission("users", "list", "write");
+  // BUG-012: nobody manages their own permissions (the API refuses it)
+  const myAccountId = useAdminAuthStore((s) => s.userData?.accountId);
 
   // State
   const [currentPage, setCurrentPage] = useState(1);
@@ -41,6 +44,10 @@ export const useUserHooks = () => {
     search: debouncedSearch,
     status: statusFilter,
   });
+
+  // BUG-026: deleting the last row(s) of the last page steps back to the new last page
+  const lastPage = Math.max(1, Math.ceil((data?.data?.pagination?.total || 0) / pageSize));
+  if (data && !isFetching && currentPage > lastPage) setCurrentPage(lastPage);
 
   // Delete user mutation
   const deleteUserMutation = useDeleteUser();
@@ -148,12 +155,16 @@ export const useUserHooks = () => {
             icon: <Pencil className="w-4 h-4" />,
             onClick: () => handleEdit(record),
           },
-          {
-            key: "permissions",
-            label: "Manage permissions",
-            icon: <UserCog className="w-4 h-4" />,
-            onClick: () => handleManagePermissions(record),
-          },
+          ...(record.accountId === myAccountId
+            ? []
+            : [
+                {
+                  key: "permissions",
+                  label: "Manage permissions",
+                  icon: <UserCog className="w-4 h-4" />,
+                  onClick: () => handleManagePermissions(record),
+                },
+              ]),
           { type: "divider" },
           {
             key: "delete",
@@ -169,6 +180,7 @@ export const useUserHooks = () => {
     },
     [
       canWrite,
+      myAccountId,
       handleView,
       handleEdit,
       handleManagePermissions,
@@ -362,6 +374,8 @@ export const useUserHooks = () => {
       users,
       pagination: data?.data?.pagination || { total: 0, page: 1, pageSize: 10 },
     },
+    // BUG-026: counts across every user, from the API (not the page shown)
+    stats: data?.data?.stats || { total: 0, active: 0, inactive: 0 },
     isLoading,
     isFetching,
     error,

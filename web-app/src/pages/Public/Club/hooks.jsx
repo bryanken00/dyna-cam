@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { confirm } from "../../../store/confirmStore";
 import { usePlayerSignedIn } from "../../../store/playerStore";
+import { apiErrorMessage } from "../../../utils/apiError";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatPeso, formatTimeRange } from "../../../utils/dynaCam";
 import { spotsText } from "../../../utils/openPlay";
@@ -29,14 +30,15 @@ export const useClubHooks = () => {
     setActionError("");
     join.mutate(clubKey, {
       onSuccess: (res) => toast.success(res?.message || "Joined"),
-      onError: (err) => setActionError(err?.response?.data?.message || "Couldn't join — please try again."),
+      onError: (err) => setActionError(apiErrorMessage(err) || "Couldn't join — please try again."),
     });
   }, [join, clubKey]);
 
   const handleLeave = useCallback(async () => {
     const ok = await confirm({ title: "Leave the club?", description: "You can join again later.", confirmText: "Leave", cancelText: "Stay", danger: true });
     if (!ok) return;
-    leave.mutate(clubKey, { onSuccess: () => toast.success("You left the club") });
+    setActionError("");
+    leave.mutate(clubKey, { onSuccess: () => toast.success("You left the club"), onError: (err) => setActionError(apiErrorMessage(err) || "Couldn't leave — please try again.") });
   }, [leave, clubKey]);
 
   return {
@@ -67,6 +69,7 @@ export const useClubHooks = () => {
     handleJoin,
     handleLeave,
     isJoining: join.isPending,
+    isLeaving: leave.isPending,
     actionError,
   };
 };

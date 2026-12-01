@@ -194,6 +194,11 @@ const VenueFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
     barangay: labelOf(barangays, barangayCode),
   };
   const builtAddress = buildAddress({ street, ...picked });
+  // BUG-031: the address is rebuilt from the lists' labels — while a list is still loading
+  // (or failed), a picked level has no label yet and would drop out of the saved address
+  const addressLabelsMissing =
+    (provinceCode && !picked.province) || (cityMunCode && !picked.city) || (barangayCode && !picked.barangay);
+  const addressListsLoading = Boolean(regionCode) && (!psgc || barangaysLoading);
   // Where the map goes while there's no pin (the most precise level picked)
   const focusQuery = [picked.barangay, picked.city, picked.province].filter(Boolean).join(", ");
   const focusZoom = picked.barangay ? 16 : picked.city ? 14 : 11;
@@ -304,7 +309,13 @@ const VenueFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
       const payload = {
         name: values.name,
         // CR-050: built from the picked address; an older typed one stays until a region is picked
-        address: (values.regionCode ? builtAddress : values.address.trim()) || null,
+        // BUG-031: a level without its label yet keeps the address already saved
+        address:
+          (values.regionCode
+            ? addressLabelsMissing
+              ? values.address.trim() || builtAddress
+              : builtAddress
+            : values.address.trim()) || null,
         regionCode: values.regionCode || null,
         provinceCode: values.provinceCode || null,
         cityMunCode: values.cityMunCode || null,
@@ -853,7 +864,7 @@ const VenueFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                     <Button
                       type="submit"
                       size="lg"
-                      disabled={saveDisabled || isPending}
+                      disabled={saveDisabled || isPending || addressListsLoading}
                     >
                       {isPending ? <Loader2 className="animate-spin" /> : <Plus />}
                       {isEditMode ? "Update Venue" : "Create Venue"}

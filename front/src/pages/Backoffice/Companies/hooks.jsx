@@ -39,6 +39,15 @@ export const useCompaniesPage = () => {
     search: filters.search,
     status: filters.status,
   });
+  // BUG-026: when the last row of the last page leaves the list (e.g. suspended under
+  // an Active filter), step back to the new last page
+  const lastPage = Math.max(
+    1,
+    Math.ceil((data?.data?.pagination?.total || 0) / pagination.pageSize),
+  );
+  if (data && !isFetching && pagination.current > lastPage) {
+    setPagination((prev) => ({ ...prev, current: lastPage }));
+  }
   const suspendMutation = useSuspendCompany();
   const reactivateMutation = useReactivateCompany();
   const resetMutation = useResetOwnerPassword();

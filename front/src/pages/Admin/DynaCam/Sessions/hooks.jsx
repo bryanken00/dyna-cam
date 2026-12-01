@@ -41,6 +41,7 @@ import { confirm } from "../../../../store/confirmStore";
 import { useGetClipOptions } from "../../../../services/requests/admin/clips";
 import {
   useGetSessions,
+  useGetSessionById,
   useCancelSession,
   useEndSession,
   useReuploadSessionDrive,
@@ -108,6 +109,9 @@ export const useSessionHooks = () => {
   // CR-018 (2026-11-20): Re-upload to Google Drive / Re-send email
   const reuploadMutation = useReuploadSessionDrive();
   const sendEmailMutation = useSendSessionDriveEmail();
+  // BUG-035: list rows carry no videos — the Drive dialog reads the game's detail for its keep time
+  const { data: driveDetail } = useGetSessionById(driveTarget?.sessionId);
+  const driveSession = driveDetail?.data?.session || driveTarget;
 
   const venueOptions = useMemo(
     () =>
@@ -635,6 +639,7 @@ export const useSessionHooks = () => {
     addTimeTarget,
     handleAddTimeClose,
     driveTarget,
+    driveSession,
     handleShowDrive,
     handleDriveClose,
   };

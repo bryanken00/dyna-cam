@@ -111,7 +111,8 @@ export const quoteQuerySchema = z.object({
   courtId: z.string().trim().min(1, "Court is required").max(50),
   date: bookingDate(),
   startTime: startTime(),
-  durationMinutes: bookingLength(360),
+  // BUG-035: Move quotes a booking at its full length, and online ones go to 24 hours
+  durationMinutes: bookingLength(1440),
   // Moving a booking: its own slot doesn't count as taken
   bookingId: emptyToUndefined(z.string().max(50).optional()),
 });

@@ -89,7 +89,7 @@ const driveVideoStatus = (video) => {
   return video.status === "Expired" ? "Deleted" : video.status;
 };
 
-const WholeVideoRow = ({ video, sessionId, canWrite }) => {
+const WholeVideoRow = ({ video, sessionId, canWrite, driveConnected = true }) => {
   const retryMutation = useRetrySessionVideo();
   const ready = video.status === "Ready";
   // CR-040: sent from the venue box to Google Drive; the server never has it
@@ -146,7 +146,7 @@ const WholeVideoRow = ({ video, sessionId, canWrite }) => {
               </a>
             </Button>
           )}
-          {keptOnBox && !video.boxDeletedAt && canWrite && (
+          {keptOnBox && !video.boxDeletedAt && canWrite && driveConnected && (
             <Button
               variant="outline"
               size="sm"
@@ -658,6 +658,8 @@ const SessionDetailSheet = ({
                         video={video}
                         sessionId={session.sessionId}
                         canWrite={canWrite}
+                        // BUG-035: no Send to Drive while the court has no usable Drive
+                        driveConnected={!session.driveUpload?.problem}
                       />
                     ))}
                   </div>

@@ -1,6 +1,7 @@
 import dayjs from "dayjs";
 import PickChip from "./PickChip";
 import Spinner from "./Spinner";
+import { apiErrorMessage } from "../utils/apiError";
 import { decodeHTML } from "../utils/decode-html";
 import { formatMinutes, formatPeso, formatSlotHour } from "../utils/dynaCam";
 
@@ -43,7 +44,7 @@ const CourtSlotPicker = ({
         className="m-0"
         style={{ fontSize: 13.5, color: "var(--color-error)" }}
       >
-        {error.response?.data?.message ||
+        {apiErrorMessage(error) ||
           "Couldn't load the free times. Try again."}
       </p>
     );

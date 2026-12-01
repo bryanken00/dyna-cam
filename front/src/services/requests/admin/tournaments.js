@@ -14,6 +14,8 @@ const useTournamentMutation = (mutationFn, failure, { silent = false } = {}) => 
     onSuccess: (response) => {
       if (!silent) toast.success(response?.message || "Saved");
       queryClient.invalidateQueries({ queryKey: ["tournaments"] });
+      // BUG-035: team fees, withdrawals and cancels take or refund money — Payments shows it
+      queryClient.invalidateQueries({ queryKey: ["payments"] });
     },
     onError: (error) => toast.error(errorText(error, failure)),
   });

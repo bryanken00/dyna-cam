@@ -180,10 +180,16 @@ router.get(
       params.push(`${dateTo} 23:59:59`);
     }
     if (search) {
+      // BUG-026: a phone typed without (or with other) spaces still matches the stored
+      // `0912 3456 789` — compare digits only
+      const digits = search.replace(/\D/g, "");
+      const phoneDigits = digits.length >= 3 ? " OR REPLACE(b.phone, ' ', '') LIKE ?" : "";
       whereClause +=
-        " AND (b.playerName LIKE ? OR b.phone LIKE ? OR b.email LIKE ? OR b.bookingCode LIKE ?)";
+        ` AND (b.playerName LIKE ? OR b.phone LIKE ?${phoneDigits} OR b.email LIKE ? OR b.bookingCode LIKE ?)`;
       const like = `%${search}%`;
-      params.push(like, like, like, like.replace(/\s+/g, "").toUpperCase());
+      params.push(like, like);
+      if (phoneDigits) params.push(`%${digits}%`);
+      params.push(like, like.replace(/\s+/g, "").toUpperCase());
     }
     const safeSortOrder = sortOrder === "DESC" ? "DESC" : "ASC";
 

@@ -77,6 +77,10 @@ const BookingPage = () => {
     isCheckingIn,
     checkInError,
     awaitingPayment,
+    paymentFailed,
+    payAmount,
+    orderBookings,
+    reconnecting,
     handlePay,
     isPaying,
     payError,
@@ -144,7 +148,15 @@ const BookingPage = () => {
   // CR-046: every unpaid booking is paid online (no pay at the desk)
   const status =
     booking.status === "Pending"
-      ? { icon: CreditCard, title: awaitingPayment ? "Checking your payment…" : "Pay now to confirm", tone: "var(--color-warning)" }
+      ? {
+          icon: CreditCard,
+          title: awaitingPayment
+            ? "Checking your payment…"
+            : paymentFailed
+              ? "The payment didn't go through"
+              : "Pay now to confirm",
+          tone: "var(--color-warning)",
+        }
       : STATUS[booking.status] || STATUS.Confirmed;
   const StatusIcon = status.icon;
   const start = dayjs(booking.startAt);
@@ -164,6 +176,13 @@ const BookingPage = () => {
 
   return (
     <PublicLayout wide footer="Keep this page's link — it's how you get back to your booking.">
+      {/* BUG-023: a refresh failed — the booking stays as it was while the page retries */}
+      {reconnecting && (
+        <p role="status" className="m-0 mb-3 inline-flex items-center gap-2" style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+          <Loader2 className="size-4 animate-spin" />
+          Reconnecting…
+        </p>
+      )}
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-6 lg:items-start">
         {/* Left: status, paying, check-in, the code (CR-035: two columns on wide screens) */}
         <div className="space-y-4 min-w-0">
@@ -200,7 +219,8 @@ const BookingPage = () => {
             )}
             {booking.status === "Pending" && booking.payBy && !awaitingPayment && (
               <p className="m-0 mt-3" style={{ fontSize: 13.5, color: "var(--color-text-dark)" }}>
-                {`Pay ${formatPeso(booking.price)} online by `}
+                {paymentFailed && "Nothing was charged. "}
+                {`Pay ${formatPeso(payAmount)} online by `}
                 <strong>{dayjs(booking.payBy).format("h:mm A, ddd MMM D")}</strong>, or the court is released.
               </p>
             )}
@@ -230,8 +250,28 @@ const BookingPage = () => {
                 disabled={isPaying}
               >
                 {isPaying ? <Loader2 className="size-5 animate-spin" /> : <CreditCard className="size-5" />}
-                {booking.checkoutOpen ? `Pay again — ${formatPeso(booking.price)}` : `Pay ${formatPeso(booking.price)} now`}
+                {booking.checkoutOpen ? `Pay again — ${formatPeso(payAmount)}` : `Pay ${formatPeso(payAmount)} now`}
               </Button>
+              {/* BUG-019: booked with other courts in one checkout — one payment covers them all */}
+              {orderBookings.length > 1 && (
+                <div className="mt-3 text-left" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+                  <p className="m-0 mb-1.5">One payment for the {orderBookings.length} courts you booked together:</p>
+                  <ul className="m-0 p-0 list-none space-y-1">
+                    {orderBookings.map((item, i) => (
+                      <li key={i} className="flex items-start justify-between gap-3">
+                        {/* BUG-036: a long court name truncates; the time stays on its own line */}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate" style={{ fontWeight: item.isThis ? 600 : 400, color: "var(--color-text-dark)" }}>
+                            {decodeHTML(item.courtName)}
+                          </span>
+                          <span className="block">{dayjs(item.startAt).format("ddd MMM D, h:mm A")}</span>
+                        </span>
+                        <span className="shrink-0">{formatPeso(item.price)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {payError && (
                 <p role="alert" className="m-0 mt-3 text-center" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
                   {payError}
@@ -241,7 +281,7 @@ const BookingPage = () => {
                 {booking.paymentSandbox
                   ? "Test checkout — no real money moves."
                   : "GCash, Maya or a card, on Xendit's secure page."}
-                {booking.checkoutOpen && " Already paid? It shows here within a minute."}
+                {booking.checkoutOpen && !paymentFailed && " Already paid? It shows here within a minute."}
               </p>
             </div>
           )}

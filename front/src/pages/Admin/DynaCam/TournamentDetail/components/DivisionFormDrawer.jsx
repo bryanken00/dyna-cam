@@ -50,7 +50,9 @@ const schema = z
     entryFee: z
       .string()
       .trim()
-      .regex(/^\d+(\.\d{1,2})?$/, "Enter an amount like 500"),
+      .regex(/^\d+(\.\d{1,2})?$/, "Enter an amount like 500")
+      // BUG-026: the API's limit
+      .refine((v) => Number(v) <= 100000, "The fee is too high"),
     format: z.enum(["RoundRobin", "SingleElimination", "RoundRobinThenKnockout"]),
     groupSize: z.string(),
     advancePerGroup: z.string(),
