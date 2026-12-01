@@ -5,7 +5,9 @@
   <name>DGSports API</name>
   <description>DGSports standalone: the API, the Admin website and the players' pages on port 4021.</description>
   <executable>%BASE%\..\node\node.exe</executable>
-  <arguments>server\bin\www.js</arguments>
+  <!-- update-ip.mjs points back\.env at this PC's current LAN IP, then runs server\bin\www.js
+       in the same process (WinSW 2.12 has no pre-start hook) -->
+  <arguments>..\tools\update-ip.mjs --start</arguments>
   <workingdirectory>%BASE%\..\back</workingdirectory>
   <startmode>Automatic</startmode>
   <delayedAutoStart>false</delayedAutoStart>

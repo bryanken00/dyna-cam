@@ -125,8 +125,41 @@ describe("configure.mjs (PLAN-011)", () => {
     assert.equal(env.get("UPLOAD_URL_SECRET"), "a".repeat(64), "a real secret is never replaced");
   });
 
-  it("hides secrets from setup output", () => {
-    assert.equal(safeOutput("ok\npass s3cret\n\ndone", ["s3cret", ""]), "ok\ndone");
+  it("upgrade: a required box setting left empty (or missing) gets the install's value", () => {
+    const text = buildEnv({
+      exampleText: "API_URL=https://api.example.com\nDATA_DIR=./data\nLIVE_HOST=\n",
+      existingText: "API_URL=\nLIVE_HOST=\nOWN=keep\n",
+      values: { API_URL: "http://127.0.0.1:4021", DATA_DIR: "./data", LIVE_HOST: "" },
+      fillEmpty: ["API_URL", "DATA_DIR"],
+    });
+    const env = parseEnv(text);
+    assert.equal(env.get("API_URL"), "http://127.0.0.1:4021", "empty → filled");
+    assert.equal(env.get("DATA_DIR"), "./data", "missing → the install's value, not the example's");
+    assert.equal(env.get("LIVE_HOST"), "", "not required → stays empty");
+    assert.equal(env.get("OWN"), "keep");
+    const kept = buildEnv({
+      exampleText: "API_URL=https://api.example.com\n",
+      existingText: "API_URL=http://10.0.0.9:4021\n",
+      values: { API_URL: "http://127.0.0.1:4021" },
+      fillEmpty: ["API_URL"],
+    });
+    assert.equal(parseEnv(kept).get("API_URL"), "http://10.0.0.9:4021", "a set value is never replaced");
+  });
+
+  it("masks secrets in setup output", () => {
+    assert.equal(safeOutput("ok\npass s3cret\n\ndone", ["s3cret", ""]), "ok\npass ***\ndone");
+  });
+
+  it("keeps the reason when a secret is a common word (DB_PASS=password)", () => {
+    const out = safeOutput(
+      "❌ Database setup failed: OWNER_PASSWORD refused: This password is too common.",
+      ["password"]
+    );
+    assert.equal(out, "Database setup failed: OWNER_PASSWORD refused: This *** is too common.");
+  });
+
+  it("gives the installer plain ASCII", () => {
+    assert.equal(safeOutput("Setting up… — done → ok"), "Setting up... - done -> ok");
   });
 
   it("a whole new install: both .env files, keys, setup, then no OWNER_PASSWORD in the file", () => {
@@ -175,7 +208,7 @@ describe("configure.mjs (PLAN-011)", () => {
     const logged = [];
     assert.throws(
       () => configure({ root, answers: ANSWERS, log: (m) => logged.push(m) }),
-      (err) => err.code === "SETUP_FAILED" && /Check that MySQL is running/.test(err.message)
+      (err) => err.code === "SETUP_FAILED" && /the reason is in the lines just above/.test(err.message)
     );
     assert.ok(!logged.join("\n").includes(ANSWERS.db.password));
     // The Owner wasn't made, so its password is still there for the next try

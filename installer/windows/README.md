@@ -58,7 +58,23 @@ The installer writes `back\.env` and `edge\.env`, makes the sign-in keys, sets u
 (migrations, company, Owner, venue, box key), removes the Owner password from `.env`, limits the
 secret files to SYSTEM and Administrators, installs and starts both services, opens TCP 4021
 (website/API) and 8090 (live view) in Windows Firewall (all network profiles — venue Wi-Fi is
-often "Public"), and adds **DGSports Admin** shortcuts.
+often "Public"), and adds the **DGSports** shortcuts (desktop and Start menu).
+
+**DGSports.exe** (the shortcuts; `launcher.nsi` + `tools\launch.mjs`) opens the Admin page. If
+the website already answers it just opens the browser. If not, it asks for administrator once
+(UAC), updates the LAN IP, starts **DGSports API** and **DGSports Recorder**, shows "Starting
+DGSports…" until the website answers, then opens the browser. The services start with Windows
+anyway, so most days it's just the browser.
+
+**When the PC's IP changes** (the router hands out a new one), the website follows by itself:
+`tools\update-ip.mjs` — the installed twin of the repo's `update-ip.sh` — points `APP_URL`,
+`FRONTEND_URL` and `ALLOWED_ORIGINS` in `back\.env` at the current LAN IP each time **DGSports API**
+starts, and the **DGSports IP check** scheduled task (every 5 minutes, as SYSTEM) restarts the API
+when the IP has changed. `localhost` addresses are never touched (the recorder reaches the API on
+`127.0.0.1`). Turn it off with `AUTO_UPDATE_IP=false` in `back\.env`; run it by hand (as
+administrator) with `C:\DGSports\node\node.exe C:\DGSports\tools\update-ip.mjs [IP]`.
+⚠️ Court QR signs printed before an IP change point at the old address — give this PC a **DHCP
+reservation** in the venue router so its IP (and the QRs) never change.
 
 **Update:** run a newer `.exe`. It skips the questions, stops the services, replaces the code,
 keeps `.env`, keys, uploads, recordings and logs, applies new migrations and starts again.
@@ -70,7 +86,8 @@ code, and asks before deleting settings and data. The MySQL database is never de
 
 | | |
 | --- | --- |
-| Setup failed during install | The details list shows why — usually the MySQL login or MySQL not running. Fix it and run the installer again. |
+| Setup failed during install | The details list shows why — usually the MySQL login, MySQL not running, or an Owner password that is too short or too common. Fix it and run the installer again. |
+| Website moved / QR signs stopped working | The PC got a new IP. The website follows within 5 minutes (`[update-ip]` lines in `DGSports-API.out.log`); reprint the QR signs, and add a DHCP reservation in the router so it doesn't happen again. |
 | Admin doesn't open | `services.msc` → **DGSports API** running? Its log: `C:\DGSports\services\logs\DGSports-API.out.log` / `.err.log`. |
 | Box not recording | **DGSports Recorder** log in the same folder; camera addresses in Admin → the court. |
 | Phones can't open the QR page | Phone on the venue Wi-Fi (not a guest network with client isolation)? Firewall rule "DGSports website and API (TCP 4021)" present? |

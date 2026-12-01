@@ -134,6 +134,9 @@ export function backValues(answers) {
 /** Settings an upgraded install gets only when its .env doesn't have them yet. */
 const BACK_UPGRADE_DEFAULTS = { WEB_DIST: "./web", COOKIE_SECURE: "false" };
 
+/** edge\.env settings a reinstall fills in when they are missing or empty. */
+const EDGE_REQUIRED = ["API_URL", "DATA_DIR", "FFMPEG_PATH", "FFPROBE_PATH"];
+
 /** edge\.env values for a NEW install. */
 export function edgeValues(root) {
   return {
@@ -154,19 +157,35 @@ export function edgeValues(root) {
  * example's settings it lacks (with `upgradeDefaults` winning over the example's value).
  * Both: secrets that are placeholders or empty are generated.
  */
-export function buildEnv({ exampleText, existingText, values, upgradeDefaults = {}, secrets = [] }) {
+export function buildEnv({
+  exampleText,
+  existingText,
+  values,
+  upgradeDefaults = {},
+  secrets = [],
+  fillEmpty = [],
+}) {
   let text;
   if (existingText == null) {
     text = setEnv(exampleText, values);
   } else {
     const have = parseEnv(existingText);
     const missing = {};
+    // A setting this install must have: missing, or present but empty → the install's value
+    const required = (key) => fillEmpty.includes(key) && values[key];
     for (const [key, value] of parseEnv(exampleText)) {
-      if (!have.has(key)) missing[key] = key in upgradeDefaults ? upgradeDefaults[key] : value;
+      if (!have.has(key)) {
+        missing[key] = required(key) ? values[key] : key in upgradeDefaults ? upgradeDefaults[key] : value;
+      }
     }
     for (const [key, value] of Object.entries(upgradeDefaults)) {
       if (!have.has(key)) missing[key] = value;
     }
+    const empty = {};
+    for (const key of fillEmpty) {
+      if (have.has(key) && !String(have.get(key)).trim() && values[key]) empty[key] = values[key];
+    }
+    if (Object.keys(empty).length) existingText = setEnv(existingText, empty);
     text = Object.keys(missing).length ? setEnv(existingText, missing, "# Added by a DGSports update") : existingText;
   }
   const now = parseEnv(text);
@@ -226,11 +245,32 @@ function runBackScript(backDir, script, args = []) {
   return { ok: run.status === 0, output: `${run.stdout || ""}${run.stderr || ""}` };
 }
 
-/** Lines of setup output safe to show: drop any that could carry a value from .env. */
+/**
+ * Plain ASCII for the installer's log: NSIS reads a child's output in the ANSI code page, so
+ * UTF-8 "…" showed as "â€¦". Common punctuation is spelled out; anything else non-ASCII goes.
+ */
+export const toAscii = (text) =>
+  String(text)
+    .replace(/…/g, "...")
+    .replace(/[—–]/g, "-")
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/→/g, "->")
+    .replace(/[^\x09\x0a\x0d\x20-\x7e]/g, "")
+    .replace(/^ +/gm, "");
+
+/**
+ * Setup output safe to show, in plain ASCII: every value from .env in `secretsToHide` is masked
+ * as *** where it appears. Masked, not the line dropped: a DB_PASS of "password" used to drop
+ * "This password is too common" — the one line that said what was wrong.
+ */
 export function safeOutput(output, secretsToHide = []) {
+  const secrets = secretsToHide.filter(Boolean).sort((a, b) => b.length - a.length);
   return String(output || "")
     .split(/\r?\n/)
-    .filter((line) => line.trim() && !secretsToHide.some((s) => s && line.includes(s)))
+    .map((line) => secrets.reduce((text, secret) => text.split(secret).join("***"), line))
+    .map(toAscii)
+    .filter((line) => line.trim())
     .join("\n");
 }
 
@@ -258,6 +298,8 @@ export function configure({ root, answers, log = console.log }) {
     existingText: readIf(edgeEnvFile),
     values: edgeValues(root),
     upgradeDefaults: {},
+    // An earlier, interrupted install can leave these empty; the box won't start without them
+    fillEmpty: EDGE_REQUIRED,
   });
   writePrivate(edgeEnvFile, edgeText);
   log(edgeExisted ? "Kept edge\\.env (added any new settings)" : "Wrote edge\\.env");
@@ -268,15 +310,16 @@ export function configure({ root, answers, log = console.log }) {
     log("Made the sign-in keys");
   }
 
-  log("Setting up the database (this can take a minute)…");
+  log("Setting up the database (this can take a minute)...");
   const env = parseEnv(fs.readFileSync(backEnvFile, "utf8"));
   const hide = [env.get("DB_PASS"), env.get("OWNER_PASSWORD"), ...SECRET_KEYS.map((k) => env.get(k))];
   const setup = runBackScript(backDir, "setup-database.js");
   log(safeOutput(setup.output, hide));
   if (!setup.ok) {
     const err = new Error(
-      "The database setup failed. Check that MySQL is running and that the database user, " +
-        "password and host are right, then run the installer again."
+      "The database setup failed - the reason is in the lines just above. Usually it is the " +
+        "MySQL login (is MySQL running; are the user, password and host right?) or an Owner " +
+        "password that is too short or too common. Fix it, then run the installer again."
     );
     err.code = "SETUP_FAILED";
     throw err;

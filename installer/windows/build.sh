@@ -174,7 +174,7 @@ say "node.exe, ffmpeg, services"
 unzip_files "$CACHE/$NODE_ZIP" "$APP/node" "node-v${NODE_VERSION}-win-x64/node.exe" "node-v${NODE_VERSION}-win-x64/LICENSE"
 FF_DIR="${FFMPEG_ZIP%.zip}"
 unzip_files "$CACHE/$FFMPEG_ZIP" "$APP/ffmpeg" "$FF_DIR/bin/ffmpeg.exe" "$FF_DIR/bin/ffprobe.exe" "$FF_DIR/LICENSE"
-cp "$HERE/configure.mjs" "$APP/tools/"
+cp "$HERE/configure.mjs" "$HERE/update-ip.mjs" "$HERE/launch.mjs" "$APP/tools/"
 for svc in DGSports-API DGSports-Recorder; do
   cp "$CACHE/$WINSW_EXE" "$APP/services/$svc.exe"
   cp "$HERE/winsw/$svc.xml" "$APP/services/$svc.xml"
@@ -187,6 +187,11 @@ if [[ $STAGE_ONLY -eq 1 ]]; then
   say "Staged in $STAGE (makensis skipped)"
   exit 0
 fi
+
+# ── launcher → app\DGSports.exe (the desktop / Start menu shortcut) ─────────
+say "Launcher"
+MSYS2_ARG_CONV_EXCL="*" "$MAKENSIS" -V2 -DVERSION="$VERSION" -DOUTFILE="$(native "$APP/DGSports.exe")" \
+  "$(native "$HERE/launcher.nsi")"
 
 # ── installer ───────────────────────────────────────────────────────────────
 say "Installer"

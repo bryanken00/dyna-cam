@@ -28,6 +28,7 @@ ${StrStr}
 !define APP "DGSports Standalone"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DGSportsStandalone"
 !define ADMIN_URL "http://localhost:4021/admin"
+!define IP_TASK "DGSports IP check"
 !define FW_WEB "DGSports website and API (TCP 4021)"
 !define FW_LIVE "DGSports live view (TCP 8090)"
 ; Locale-independent account SIDs for the secrets' ACLs
@@ -123,12 +124,30 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-; Only SYSTEM (the services) and Administrators may read a secret file or folder
-!macro LockDown TARGET FLAGS
+; Only SYSTEM (the services) and Administrators may read a secret file or folder.
+; ⚠️ (OI)(CI) are folder-only flags: on a FILE icacls says "Successfully processed" yet leaves it
+; with NO permissions — nobody, not even SYSTEM, can read it (the API then started without its
+; .env). Files get a plain F; a folder gets (OI)(CI)F without /T (its files inherit it) and its
+; contents are reset to inherit — which also mends files an earlier installer emptied.
+!macro LockFile TARGET
   ${If} ${FileExists} "${TARGET}"
-    nsExec::ExecToLog 'icacls "${TARGET}" /inheritance:r /grant:r ${SID_SYSTEM}:(OI)(CI)F ${SID_ADMINS}:(OI)(CI)F ${FLAGS}'
+    nsExec::ExecToLog 'icacls "${TARGET}" /inheritance:r /grant:r ${SID_SYSTEM}:F ${SID_ADMINS}:F'
     Pop $0
   ${EndIf}
+!macroend
+!macro LockFolder TARGET
+  ${If} ${FileExists} "${TARGET}\*.*"
+    nsExec::ExecToLog 'icacls "${TARGET}" /inheritance:r /grant:r ${SID_SYSTEM}:(OI)(CI)F ${SID_ADMINS}:(OI)(CI)F'
+    Pop $0
+    nsExec::ExecToLog 'icacls "${TARGET}\*" /reset /T'
+    Pop $0
+  ${EndIf}
+!macroend
+!macro LockSecrets
+  !insertmacro LockFile "$INSTDIR\back\.env"
+  !insertmacro LockFile "$INSTDIR\edge\.env"
+  !insertmacro LockFile "$INSTDIR\back\.box-enroll-key"
+  !insertmacro LockFolder "$INSTDIR\back\auth-keys"
 !macroend
 
 Function .onInit
@@ -356,6 +375,10 @@ Section "DGSports" SecMain
   File /r "${STAGE}\app\*.*"
   File "${STAGE}\LICENSE.txt"
 
+  ; Mend the secrets' permissions first: an earlier installer left them unreadable even to
+  ; administrators, and configure.mjs (below) must read the existing .env files
+  !insertmacro LockSecrets
+
   ; .env files, keys, database (migrations, company, Owner, venue, box key)
   DetailPrint "Configuring…"
   ${If} $Upgrade == 1
@@ -386,10 +409,7 @@ Section "DGSports" SecMain
   ${EndIf}
 
   ; Secrets: only the services (SYSTEM) and Administrators
-  !insertmacro LockDown "$INSTDIR\back\.env" ""
-  !insertmacro LockDown "$INSTDIR\edge\.env" ""
-  !insertmacro LockDown "$INSTDIR\back\.box-enroll-key" ""
-  !insertmacro LockDown "$INSTDIR\back\auth-keys" "/T"
+  !insertmacro LockSecrets
 
   ; Services: API first, the recorder depends on it
   DetailPrint "Starting the services…"
@@ -413,10 +433,20 @@ Section "DGSports" SecMain
   nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${FW_LIVE}" dir=in action=allow protocol=TCP localport=8090 profile=any'
   Pop $0
 
+  ; The PC's LAN IP can change (the router hands out a new one): the API service updates
+  ; back\.env each time it starts, and this task checks every 5 minutes while it runs
+  ; (tools\update-ip.mjs --restart restarts DGSports API only when the IP changed)
+  DetailPrint "Adding the LAN IP check…"
+  nsExec::ExecToLog 'schtasks /Create /F /TN "${IP_TASK}" /SC MINUTE /MO 5 /RU SYSTEM /RL HIGHEST /TR "\"$INSTDIR\node\node.exe\" \"$INSTDIR\tools\update-ip.mjs\" --restart"'
+  Pop $0
+
   ; Shortcuts
+  ; DGSports.exe (launcher.nsi): open the Admin page, starting DGSports first if it isn't running
   CreateDirectory "$SMPROGRAMS\DGSports"
-  WriteINIStr "$SMPROGRAMS\DGSports\DGSports Admin.url" "InternetShortcut" "URL" "${ADMIN_URL}"
-  WriteINIStr "$DESKTOP\DGSports Admin.url" "InternetShortcut" "URL" "${ADMIN_URL}"
+  Delete "$SMPROGRAMS\DGSports\DGSports Admin.url"
+  Delete "$DESKTOP\DGSports Admin.url"
+  CreateShortCut "$SMPROGRAMS\DGSports\DGSports.lnk" "$INSTDIR\DGSports.exe" "" "$INSTDIR\DGSports.exe" 0
+  CreateShortCut "$DESKTOP\DGSports.lnk" "$INSTDIR\DGSports.exe" "" "$INSTDIR\DGSports.exe" 0
   CreateShortCut "$SMPROGRAMS\DGSports\DGSports folder.lnk" "$INSTDIR"
   CreateShortCut "$SMPROGRAMS\DGSports\Uninstall DGSports.lnk" "$INSTDIR\Uninstall.exe"
 
@@ -438,6 +468,8 @@ Section "Uninstall"
   SetRegView 64
   SetShellVarContext all
 
+  nsExec::ExecToLog 'schtasks /Delete /F /TN "${IP_TASK}"'
+  Pop $0
   !insertmacro RemoveService "DGSports-Recorder"
   !insertmacro RemoveService "DGSports-API"
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${FW_WEB}"'
@@ -446,6 +478,7 @@ Section "Uninstall"
   Pop $0
 
   Delete "$DESKTOP\DGSports Admin.url"
+  Delete "$DESKTOP\DGSports.lnk"
   RMDir /r "$SMPROGRAMS\DGSports"
 
   ; The code goes; settings and data only if asked
@@ -460,6 +493,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\back\web"
   RMDir /r "$INSTDIR\edge\src"
   Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\DGSports.exe"
   Delete "$INSTDIR\Uninstall.exe"
 
   MessageBox MB_YESNO|MB_ICONQUESTION "Also delete DGSports' settings and data in $INSTDIR (the .env files, sign-in keys, uploaded logos, recordings and logs)?$\r$\n$\r$\nChoose No to keep them for a reinstall. The MySQL database is never deleted." IDNO keep
