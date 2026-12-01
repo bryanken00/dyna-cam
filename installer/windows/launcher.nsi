@@ -18,7 +18,8 @@ Unicode true
 !ifndef OUTFILE
   !define OUTFILE "DGSports.exe"
 !endif
-!define ADMIN_URL "http://localhost:4021/admin"
+; Only if node can't say (it prints http://<LAN IP>:4021/admin)
+!define FALLBACK_URL "http://localhost:4021/admin"
 !define NODE '"$EXEDIR\node\node.exe"'
 
 Name "DGSports"
@@ -67,7 +68,24 @@ Section
     ${EndIf}
   ${EndIf}
 
-  ExecShell "open" "${ADMIN_URL}"
+  ; The PC's LAN IP link (what phones, other PCs and the QR signs use), never localhost
+  nsExec::ExecToStack '${NODE} "$EXEDIR\tools\launch.mjs" --url'
+  Pop $0
+  Pop $1
+  ${If} $0 != 0
+  ${OrIf} $1 == ""
+    StrCpy $1 "${FALLBACK_URL}"
+  ${EndIf}
+  ; The output ends in a newline
+  ${Do}
+    StrCpy $2 $1 1 -1
+    ${If} $2 != "$\n"
+    ${AndIf} $2 != "$\r"
+      ${Break}
+    ${EndIf}
+    StrCpy $1 $1 -1
+  ${Loop}
+  ExecShell "open" "$1"
 SectionEnd
 
 ; The elevated copy: IP first, then the services (API first, the recorder depends on it)

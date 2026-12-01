@@ -82,6 +82,20 @@ export function checkIp(ip) {
 
 export class InputError extends Error {}
 
+/** Every standalone install sends as DGSports — fixed, not asked (verified in DGSports' SendGrid). */
+export const MAIL_FROM = "DGSports <no-reply@dynamicglobalsoft.ph>";
+
+/**
+ * Email through SendGrid (optional): the player's Google Drive link, password resets and venue
+ * alerts. Without a key nothing is sent — emails are only written to the log. The sender is
+ * always MAIL_FROM. → { SENDGRID_API_KEY, MAIL_FROM }
+ */
+export function mailValues(answers) {
+  const key = clean(answers.sendgridKey);
+  if (key && !key.startsWith("SG.")) throw new InputError('A SendGrid API key starts with "SG."');
+  return { SENDGRID_API_KEY: key, MAIL_FROM };
+}
+
 /** back\.env values for a NEW install, from the installer's answers. */
 export function backValues(answers) {
   const ip = checkIp(answers.lanIp);
@@ -97,6 +111,7 @@ export function backValues(answers) {
   if (!/^[A-Za-z0-9_]{1,64}$/.test(clean(db.name))) {
     throw new InputError("The database name may use letters, digits and _ only");
   }
+  const mail = mailValues(answers);
   if (!clean(answers.ownerEmail) || !clean(answers.ownerPassword)) {
     throw new InputError("Missing the Owner's email or password");
   }
@@ -120,6 +135,7 @@ export function backValues(answers) {
     VENUE_NAME: clean(answers.venueName),
     OWNER_EMAIL: clean(answers.ownerEmail).toLowerCase(),
     OWNER_PASSWORD: answers.ownerPassword,
+    ...mail,
     GOOGLE_CLIENT_ID: clean(answers.googleClientId),
     GOOGLE_CLIENT_SECRET: clean(answers.googleClientSecret),
     // Google accepts localhost here, never a LAN IP: connect Drive from a browser on this PC
@@ -219,6 +235,7 @@ export function answersFromEnv(env) {
     ownerPassword: env.DGS_OWNER_PASSWORD,
     googleClientId: env.DGS_GOOGLE_ID,
     googleClientSecret: env.DGS_GOOGLE_SECRET,
+    sendgridKey: env.DGS_SENDGRID_KEY,
   };
 }
 
@@ -289,7 +306,10 @@ export function configure({ root, answers, log = console.log }) {
     upgradeDefaults: BACK_UPGRADE_DEFAULTS,
     secrets: SECRET_KEYS,
   });
-  writePrivate(backEnvFile, backText);
+  // The sender is fixed: an update puts it back if it was changed
+  const fixedText =
+    parseEnv(backText).get("MAIL_FROM") === MAIL_FROM ? backText : setEnv(backText, { MAIL_FROM });
+  writePrivate(backEnvFile, fixedText);
   log(upgrade ? "Kept back\\.env (added any new settings)" : "Wrote back\\.env");
 
   const edgeExisted = fs.existsSync(edgeEnvFile);
@@ -312,7 +332,13 @@ export function configure({ root, answers, log = console.log }) {
 
   log("Setting up the database (this can take a minute)...");
   const env = parseEnv(fs.readFileSync(backEnvFile, "utf8"));
-  const hide = [env.get("DB_PASS"), env.get("OWNER_PASSWORD"), ...SECRET_KEYS.map((k) => env.get(k))];
+  const hide = [
+    env.get("DB_PASS"),
+    env.get("OWNER_PASSWORD"),
+    env.get("SENDGRID_API_KEY"),
+    env.get("GOOGLE_CLIENT_SECRET"),
+    ...SECRET_KEYS.map((k) => env.get(k)),
+  ];
   const setup = runBackScript(backDir, "setup-database.js");
   log(safeOutput(setup.output, hide));
   if (!setup.ok) {

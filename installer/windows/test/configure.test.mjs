@@ -15,6 +15,7 @@ import {
   buildEnv,
   checkIp,
   configure,
+  mailValues,
   needsSecret,
   parseEnv,
   safeOutput,
@@ -146,6 +147,17 @@ describe("configure.mjs (PLAN-011)", () => {
     assert.equal(parseEnv(kept).get("API_URL"), "http://10.0.0.9:4021", "a set value is never replaced");
   });
 
+  it("email: the SendGrid key is optional; the sender is always DGSports", () => {
+    const FROM = "DGSports <no-reply@dynamicglobalsoft.ph>";
+    assert.deepEqual(mailValues({}), { SENDGRID_API_KEY: "", MAIL_FROM: FROM });
+    assert.deepEqual(mailValues({ sendgridKey: " SG.abc " }), { SENDGRID_API_KEY: "SG.abc", MAIL_FROM: FROM });
+    assert.equal(mailValues({ sendgridKey: "SG.abc", mailFrom: "x@y.ph" }).MAIL_FROM, FROM, "not changeable");
+    assert.throws(() => mailValues({ sendgridKey: "abc" }), InputError);
+    const env = backValues({ ...ANSWERS, sendgridKey: "SG.k" });
+    assert.equal(env.SENDGRID_API_KEY, "SG.k");
+    assert.equal(env.MAIL_FROM, FROM);
+  });
+
   it("masks secrets in setup output", () => {
     assert.equal(safeOutput("ok\npass s3cret\n\ndone", ["s3cret", ""]), "ok\npass ***\ndone");
   });
@@ -192,6 +204,15 @@ describe("configure.mjs (PLAN-011)", () => {
     for (const secret of [ANSWERS.db.password, ANSWERS.ownerPassword, back.get("CSRF_SECRET")]) {
       assert.ok(!log.includes(secret), "a secret reached the log");
     }
+  });
+
+  it("an upgrade puts the fixed email sender back", () => {
+    const root = fakeInstall();
+    configure({ root, answers: ANSWERS, log: () => {} });
+    const file = path.join(root, "back", ".env");
+    fs.writeFileSync(file, setEnv(fs.readFileSync(file, "utf8"), { MAIL_FROM: "Someone <x@y.ph>" }));
+    configure({ root, answers: null, log: () => {} });
+    assert.equal(parseEnv(fs.readFileSync(file, "utf8")).get("MAIL_FROM"), "DGSports <no-reply@dynamicglobalsoft.ph>");
   });
 
   it("an upgrade keeps the settings and needs no answers", () => {

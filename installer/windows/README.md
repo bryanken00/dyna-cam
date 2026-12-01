@@ -48,11 +48,15 @@ Tests for `configure.mjs`: `node --test "installer/windows/test/*.test.mjs"`.
 3. Run the `.exe` as administrator. Windows SmartScreen warns about an unknown publisher (the
    installer isn't code-signed yet): **More info → Run anyway**.
 4. Answer: install folder, MySQL login, the PC's LAN IP (pre-filled), company / venue / Owner
-   email and password, optionally the Google Drive OAuth client.
-5. Finish → **Open DGSports Admin** (`http://localhost:4021/admin`; other PCs and phones on the
-   network: `http://<LAN IP>:4021/admin`). Sign in as the Owner, add the courts, their cameras
-   and QR signs; connect each court's Google Drive **from a browser on this PC** (Google only
-   accepts `localhost`).
+   email and password, optionally the Google Drive OAuth client and the **SendGrid API key**
+   (players' Drive links, password resets, venue alerts; empty = no email, only logged). Email
+   is always sent as `DGSports <no-reply@dynamicglobalsoft.ph>` — not asked, and an update puts
+   it back if `MAIL_FROM` was changed.
+5. Finish → **Open DGSports** runs the launcher, which opens `http://<LAN IP>:4021/admin` — the
+   one link for this PC, other PCs and phones (never `localhost`). Sign in as the Owner, add the
+   courts, their cameras and QR signs; connect each court's Google Drive **from a browser on this
+   PC**: Google only accepts a `localhost` redirect, so its sign-in passes through
+   `http://localhost:4021/api/v1/oauth/google/callback` on the way back to the IP link.
 
 The installer writes `back\.env` and `edge\.env`, makes the sign-in keys, sets up the database
 (migrations, company, Owner, venue, box key), removes the Owner password from `.env`, limits the

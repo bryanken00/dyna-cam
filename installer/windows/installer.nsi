@@ -27,7 +27,6 @@ ${StrStr}
 
 !define APP "DGSports Standalone"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DGSportsStandalone"
-!define ADMIN_URL "http://localhost:4021/admin"
 !define IP_TASK "DGSports IP check"
 !define FW_WEB "DGSports website and API (TCP 4021)"
 !define FW_LIVE "DGSports live view (TCP 8090)"
@@ -63,6 +62,7 @@ Var OwnerPass
 Var OwnerPass2
 Var GoogleId
 Var GoogleSecret
+Var SendgridKey
 Var Dialog
 Var C1
 Var C2
@@ -80,11 +80,13 @@ Page custom DbPage DbLeave
 Page custom PcPage PcLeave
 Page custom OwnerPage OwnerLeave
 Page custom GooglePage GoogleLeave
+Page custom MailPage MailLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "DGSports is installed"
-!define MUI_FINISHPAGE_TEXT "Open the Admin website and sign in with the Owner email and password.$\r$\n$\r$\nOn other computers and phones on this network: http://$LanIp:4021/admin$\r$\n$\r$\nIt can take up to a minute after installing before the website answers."
-!define MUI_FINISHPAGE_LINK "Open DGSports Admin"
-!define MUI_FINISHPAGE_LINK_LOCATION "${ADMIN_URL}"
+!define MUI_FINISHPAGE_TEXT "Open DGSports (the desktop icon) and sign in with the Owner email and password.$\r$\n$\r$\nThe website is http://$LanIp:4021/admin - the same link on this PC, other computers and phones on this network.$\r$\n$\r$\nIt can take up to a minute after installing before the website answers."
+; The launcher opens the LAN IP link (never localhost), waiting until the website answers
+!define MUI_FINISHPAGE_RUN "$INSTDIR\DGSports.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Open DGSports"
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -350,6 +352,36 @@ Function GoogleLeave
   ${NSD_GetText} $C2 $GoogleSecret
 FunctionEnd
 
+; ── page: email through SendGrid (optional) ─────────────────────────────────
+
+Function MailPage
+  ${If} $Upgrade == 1
+    Abort
+  ${EndIf}
+  !insertmacro MUI_HEADER_TEXT "Email (optional)" "Players' Google Drive links, password resets and venue alerts."
+  nsDialogs::Create 1018
+  Pop $Dialog
+  ${NSD_CreateLabel} 0 0 100% 36u "The SendGrid API key from DGSports (starts with SG.). Emails are sent as DGSports <no-reply@dynamicglobalsoft.ph>. Leave it empty to send no email for now — add SENDGRID_API_KEY to back\.env later. Needs internet."
+  Pop $0
+  ${NSD_CreateLabel} 0 44u 30% 12u "SendGrid API key"
+  Pop $0
+  ${NSD_CreatePassword} 32% 42u 66% 12u $SendgridKey
+  Pop $C1
+  nsDialogs::Show
+FunctionEnd
+
+Function MailLeave
+  ${NSD_GetText} $C1 $SendgridKey
+  ${If} $SendgridKey == ""
+    Return
+  ${EndIf}
+  StrCpy $0 $SendgridKey 3
+  ${If} $0 != "SG."
+    MessageBox MB_ICONEXCLAMATION "A SendGrid API key starts with SG. — check you copied all of it."
+    Abort
+  ${EndIf}
+FunctionEnd
+
 ; ── install ─────────────────────────────────────────────────────────────────
 
 Section "DGSports" SecMain
@@ -397,11 +429,13 @@ Section "DGSports" SecMain
     !insertmacro SetEnv "DGS_OWNER_PASSWORD" $OwnerPass
     !insertmacro SetEnv "DGS_GOOGLE_ID" $GoogleId
     !insertmacro SetEnv "DGS_GOOGLE_SECRET" $GoogleSecret
+    !insertmacro SetEnv "DGS_SENDGRID_KEY" $SendgridKey
     nsExec::ExecToLog '"$INSTDIR\node\node.exe" "$INSTDIR\tools\configure.mjs" --from-env'
     Pop $0
     !insertmacro ClearEnv "DGS_DB_PASS"
     !insertmacro ClearEnv "DGS_OWNER_PASSWORD"
     !insertmacro ClearEnv "DGS_GOOGLE_SECRET"
+    !insertmacro ClearEnv "DGS_SENDGRID_KEY"
   ${EndIf}
   ${If} $0 != 0
     MessageBox MB_ICONSTOP "DGSports couldn't finish its setup (see the details above). Fix the cause — usually the MySQL login — and run this installer again."
@@ -457,7 +491,7 @@ Section "DGSports" SecMain
   WriteRegStr HKLM "${REGKEY}" "Publisher" "DGSports"
   WriteRegStr HKLM "${REGKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKLM "${REGKEY}" "URLInfoAbout" "${ADMIN_URL}"
+  WriteRegStr HKLM "${REGKEY}" "URLInfoAbout" "http://$LanIp:4021/admin"
   WriteRegDWORD HKLM "${REGKEY}" "NoModify" 1
   WriteRegDWORD HKLM "${REGKEY}" "NoRepair" 1
 SectionEnd
