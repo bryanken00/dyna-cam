@@ -30,8 +30,8 @@ They connect the box to the cloud. They must be exact.
 | Value | What to write down | Where to get it |
 | --- | --- | --- |
 | **API_URL** | `https://office.dynamicglobalsoft.com:1342` | Always this. Port **1342** (the API), not 1343 (the website). |
-| **ENROLL_KEY** | a 64-character code | `RECORDER_ENROLL_KEY` from the server's `back/.env` — ask whoever runs the server. Treat it like a password. |
-| **VENUE_ID** | a code like `567311c4-e7c9-…` | Cloud Admin → Setup → Venues → your venue → **Copy ID** |
+| **ENROLL_KEY** | a 43-character code | The venue's company's **Box enroll key** — DGSports generates it in the back office (Companies → the company → Box enroll key) and gives it to you. It only works for that company's venues. Treat it like a password. |
+| **VENUE_ID** | a code like `567311c4-e7c9-…` | Cloud Admin → Venues → your venue → Venue ID → **Copy** |
 
 ---
 
@@ -115,7 +115,7 @@ When Git asks you to sign in, use a GitHub account that can see the repo.
 
 In a browser, at `https://office.dynamicglobalsoft.com:1343`:
 
-1. **Setup → Venues → your venue → add each court** with its camera address:
+1. **Venues → your venue → add each court** with its camera address:
    `rtsp://<camera-user>:<camera-password>@<camera-ip>:554/stream1`
 2. Within a minute the court shows **Recording**, and its setup page shows the camera picture. ✅
 3. **Setup → the court → Google Drive → Connect**, and sign in with that court's Google account.
@@ -251,7 +251,7 @@ firewall, updates, cameras. After the next restart, `pm2 logs dyna-cam-edge` sho
 | --- | --- |
 | `Missing API_URL` or `Missing ENROLL_KEY` | `.env` must be inside the `edge` folder and filled in (Part D). |
 | *The API refused this box's ENROLL_KEY / VENUE_ID* | One of them is wrong. Compare with A2 (no quotes, no spaces), save, restart. |
-| *Enrolment is turned off on the API* | The server has no `RECORDER_ENROLL_KEY`. Ask whoever runs the server to set it. |
+| *Enrolment is turned off on the API* | An older server without per-company enroll keys. Ask DGSports to generate the company's Box enroll key. |
 | *This box was revoked* and it stops | Delete `edge/data/revoked.json` and restart — it joins again as a new box. |
 | Court shows *Camera not reachable* | Camera on and on the same network? Check its IP and RTSP account. |
 | *Camera rejected the username/password* | Use the camera's RTSP account (Tapo: *Camera Account*), not the Tapo app login. |

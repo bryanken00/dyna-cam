@@ -64,9 +64,11 @@ export async function markRefused(dataDir, enrollKey, venueId) {
   await writeJsonAtomic(file, list.slice(-20), 0o600);
 }
 
+// PLAN-008 phase F (BUG-037): the key is the venue's company's, from the back office
 const REFUSED_HINT =
-  "Check that ENROLL_KEY is exactly the API's RECORDER_ENROLL_KEY and VENUE_ID is the venue's ID " +
-  "(Admin → Setup → Venues → the venue → Copy ID), then restart.";
+  "Check that ENROLL_KEY is exactly the venue's company's Box enroll key (back office → Companies → " +
+  "the company → Box enroll key; Regenerate if it's lost) and VENUE_ID is one of that company's " +
+  "venues (Admin → Venues → the venue → Venue ID → Copy), then restart.";
 
 /**
  * POST /pair/enroll until it answers. 400/422 (wrong key or venue) is final;
@@ -92,7 +94,7 @@ export async function enroll({ settings, api, agentVersion, log, sleep = default
       if (err.status === 403) {
         delay = ENROLL_RETRY_MAX_MS;
         log.error(
-          "Enrolment is turned off on the API (RECORDER_ENROLL_KEY is not set there) — trying again in 5 min"
+          "Enrolment is turned off on the API (an older API without per-company enroll keys) — trying again in 5 min"
         );
       } else if (err.status === 404) {
         delay = ENROLL_RETRY_MAX_MS;

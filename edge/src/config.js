@@ -62,7 +62,7 @@ const bool = (env, name, fallback) => {
   throw new ConfigError(`${name} must be true or false (got "${env[name]}")`);
 };
 
-/** The API's enrol key is at least this long (back: RECORDER_ENROLL_KEY). */
+/** A company's Box enroll key is at least this long (back office, PLAN-008 phase F). */
 export const ENROLL_KEY_MIN = 32;
 const VENUE_ID = /^[A-Za-z0-9-]{1,50}$/;
 
@@ -77,23 +77,23 @@ export function parseEnrollment(env, dataDir, { hostname = os.hostname } = {}) {
   const enrolled = fs.existsSync(path.join(dataDir, "device.json"));
   if (!enrollKey && !enrolled) {
     throw new ConfigError(
-      "Missing ENROLL_KEY. Set ENROLL_KEY (the API's RECORDER_ENROLL_KEY) and VENUE_ID " +
-        "(Setup → Venues → the venue → Copy ID) in .env — see .env.example."
+      "Missing ENROLL_KEY. Set ENROLL_KEY (the venue's company's Box enroll key from the back office) " +
+        "and VENUE_ID (Admin → Venues → the venue → Venue ID → Copy) in .env — see .env.example."
     );
   }
   if (enrollKey && enrollKey.length < ENROLL_KEY_MIN) {
     throw new ConfigError(
-      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the API's RECORDER_ENROLL_KEY`
+      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the company's Box enroll key from the back office`
     );
   }
   if (enrollKey && !venueId) {
     throw new ConfigError(
-      "Missing VENUE_ID: the ID of this box's venue (Admin → Setup → Venues → the venue → Copy ID)"
+      "Missing VENUE_ID: the ID of this box's venue (Admin → Venues → the venue → Venue ID → Copy)"
     );
   }
   if (venueId && !VENUE_ID.test(venueId)) {
     throw new ConfigError(
-      "VENUE_ID must be the venue's ID as copied from Admin → Setup → Venues (letters, digits and dashes)"
+      "VENUE_ID must be the venue's ID as copied from Admin → Venues → the venue (letters, digits and dashes)"
     );
   }
   const boxName = (String(env.BOX_NAME ?? "").trim() || String(hostname() || "").trim()).slice(

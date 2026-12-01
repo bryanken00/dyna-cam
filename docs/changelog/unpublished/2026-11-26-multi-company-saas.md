@@ -48,6 +48,9 @@ keeps using the server's Xendit keys until it connects its own.
   key. `setup.sh` asks for `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` and no longer wires a key.
 - front/: `/backoffice/*` (login, companies, onboarding, company page, account); Admin top bar shows
   the company; Payments → Online payment card + Connect Xendit drawer.
-- app/: no change. edge/: no code change — `ENROLL_KEY` is now the company's key (README,
-  `.env.example`).
+- app/: no change. edge/: `ENROLL_KEY` is now the company's key (README, `.env.example`).
+  BUG-037 (fixed before release): the box's enrolment messages (refused key, missing / short
+  key, missing venue ID) name the company's Box enroll key from the back office and
+  Admin → Venues → the venue → Venue ID → Copy, not the removed `RECORDER_ENROLL_KEY`. No
+  behaviour change; boxes pick it up with their next update.
 - BUG-013 (fixed before release): general uploads go to `uploads/admin/images/{companyId}/`; `canAccessUpload()` allows only the caller's own avatar / signature and their company's images (never clips or snapshots), so one company's staff can't delete or reuse another's files. A venue logo saved before this (flat `images/` folder) can still be re-saved by its own company. Test: `back/tests/uploads.test.js`.

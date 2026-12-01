@@ -83,7 +83,9 @@ describe("loadConfig", () => {
       (err) => {
         assert.ok(err instanceof ConfigError);
         assert.match(err.message, /at least 32 characters/);
-        assert.match(err.message, /RECORDER_ENROLL_KEY/);
+        // BUG-037: the company's key from the back office, not PLAN-002's shared key
+        assert.match(err.message, /Box enroll key from the back office/);
+        assert.ok(!err.message.includes("RECORDER_ENROLL_KEY"));
         assert.ok(!err.message.includes(short));
         return true;
       }

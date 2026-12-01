@@ -39,7 +39,7 @@ They connect the box to the cloud. They must be exact.
 | --- | --- | --- |
 | **API_URL** | `https://office.dynamicglobalsoft.com:1342` | Always this. Port **1342** (the API), not 1343 (the website). |
 | **ENROLL_KEY** | a 43-character code | The venue's company's **Box enroll key** — DGSports generates it in the back office and gives it to you. It only works for that company's venues. Treat it like a password. |
-| **VENUE_ID** | a code like `567311c4-e7c9-…` | Cloud Admin → Setup → Venues → your venue → **Copy ID** |
+| **VENUE_ID** | a code like `567311c4-e7c9-…` | Cloud Admin → Venues → your venue → Venue ID → **Copy** |
 
 ---
 
@@ -146,7 +146,7 @@ When Git asks you to sign in, use a GitHub account that can see the repo.
 
 In a browser, at `https://office.dynamicglobalsoft.com:1343`:
 
-1. **Setup → Venues → your venue → add each court** with its camera address:
+1. **Venues → your venue → add each court** with its camera address:
    `rtsp://<camera-user>:<camera-password>@<camera-ip>:554/stream1`
 2. Within a minute the court shows **Recording**, and its setup page shows the camera picture. ✅
 3. **Setup → the court → Google Drive → Connect**, and sign in with that court's Google account.
