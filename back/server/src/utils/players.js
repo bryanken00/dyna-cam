@@ -3,6 +3,7 @@ import { hashToken, randomToken } from "./crypto/tokens.js";
 import { playerTokenPair, verifyPlayerToken } from "./playerTokens.js";
 import { bookingManageUrl, sessionShareUrl } from "./clips.js";
 import { challengeOf } from "./googleSignIn.js";
+import { playerPhotoLink } from "./playerPhotos.js";
 import crypto from "node:crypto";
 
 /** Constant-time compare of two short strings (as SHA-256 digests, so lengths never leak). */
@@ -29,8 +30,8 @@ const DUPLICATE = "ER_DUP_ENTRY";
  * Find the player for a Google account, or make one, and give them a sign-in code.
  * @param {object} db  req.db
  * Until the player has completed their profile (first sign-in), the names
- * follow Google; after that only the email and photo do.
- * @param {{ sub, email, name, givenName, familyName, photoUrl }} identity  from utils/googleSignIn.js
+ * follow Google; after that only the email does. CR-052: the picture is never Google's.
+ * @param {{ sub, email, name, givenName, familyName }} identity  from utils/googleSignIn.js
  * @returns {Promise<{ code: string } | { blocked: true }>}
  */
 export const signInFromGoogle = async (db, identity, { retried = false, challenge = null } = {}) => {
@@ -51,14 +52,13 @@ export const signInFromGoogle = async (db, identity, { retried = false, challeng
       playerId = rows[0].playerId;
       await conn.execute(
         `UPDATE players
-         SET email = ?, photoUrl = ?, lastSignInAt = ?, dateUpdated = ?,
+         SET email = ?, lastSignInAt = ?, dateUpdated = ?,
              firstName = IF(profileCompletedAt IS NULL, ?, firstName),
              lastName = IF(profileCompletedAt IS NULL, ?, lastName),
              name = IF(profileCompletedAt IS NULL, ?, name)
          WHERE playerId = ?`,
         [
           identity.email,
-          identity.photoUrl,
           now,
           now,
           identity.givenName,
@@ -72,9 +72,9 @@ export const signInFromGoogle = async (db, identity, { retried = false, challeng
       playerId = uuidRow[0].id;
       await conn.execute(
         `INSERT INTO players
-           (playerId, googleSub, email, firstName, lastName, name, photoUrl, lastSignInAt, status,
+           (playerId, googleSub, email, firstName, lastName, name, lastSignInAt, status,
             dateCreated, dateUpdated)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?, ?)`,
         [
           playerId,
           identity.sub,
@@ -82,7 +82,6 @@ export const signInFromGoogle = async (db, identity, { retried = false, challeng
           identity.givenName,
           identity.familyName,
           identity.name,
-          identity.photoUrl,
           now,
           now,
           now,
@@ -243,7 +242,8 @@ export const playerView = (player) => ({
   lastName: player.lastName || "",
   name: player.name,
   email: player.email,
-  photoUrl: player.photoUrl || null,
+  // CR-052: their own upload, as a signed link — never Google's photo
+  photoUrl: playerPhotoLink(player.photoUrl),
   phone: player.phone || null,
   profileComplete: Boolean(player.profileCompletedAt),
 });

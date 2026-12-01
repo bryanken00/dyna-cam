@@ -6,13 +6,16 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { apiErrorMessage } from "../../../utils/apiError";
+import { getImageUrl, validateImageFile } from "../../../utils/upload";
 import { zPhone } from "../../../utils/phoneFormat";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import {
   useGetPlayerMe,
   useGetPlayerSports,
+  useRemovePlayerPhoto,
   useSavePlayerSport,
   useUpdatePlayerProfile,
+  useUploadPlayerPhoto,
 } from "../../../services/requests/public/player";
 import { NOT_SAID, SKILL_LEVELS } from "../../../utils/venueFacts";
 // BUG-033: the same allow-list as the sign-in page — a crafted `next` crashed the page
@@ -28,6 +31,11 @@ const profileSchema = z.object({
   phone: zPhone,
 });
 
+// CR-052: what PUT /player/me/photo takes
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const PHOTO_MAX_MB = 5;
+const photoErrorMessage = (err, fallback) =>
+  apiErrorMessage(err) || (err?.response ? fallback : "Couldn't reach DGSports — check your connection.");
 
 /**
  * `/me/profile` (PLAN-006): the player's name and phone. Asked once, right
@@ -93,6 +101,45 @@ export const useProfilePageHooks = () => {
     [saveMutation, navigate, next, firstTime, cameFromPage],
   );
 
+  // ── CR-052: the player's own picture (never Google's) ──
+  const photoInputRef = useRef(null);
+  const uploadPhotoMutation = useUploadPlayerPhoto();
+  const removePhotoMutation = useRemovePlayerPhoto();
+  const [photoError, setPhotoError] = useState("");
+
+  const handlePickPhoto = useCallback(() => photoInputRef.current?.click(), []);
+
+  const handlePhotoChange = useCallback(
+    (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = ""; // picking the same file again still fires
+      if (!file) return;
+      setPhotoError("");
+      const check = validateImageFile(file, { maxSizeMB: PHOTO_MAX_MB, allowedTypes: PHOTO_TYPES });
+      if (!check.valid) {
+        setPhotoError(
+          file.size > PHOTO_MAX_MB * 1024 * 1024
+            ? `Pick a picture under ${PHOTO_MAX_MB} MB.`
+            : "Pick a JPG, PNG or WebP picture.",
+        );
+        return;
+      }
+      uploadPhotoMutation.mutate(file, {
+        onSuccess: () => toast.success("Picture saved"),
+        onError: (err) => setPhotoError(photoErrorMessage(err, "Couldn't save your picture. Please try again.")),
+      });
+    },
+    [uploadPhotoMutation],
+  );
+
+  const handleRemovePhoto = useCallback(() => {
+    setPhotoError("");
+    removePhotoMutation.mutate(undefined, {
+      onSuccess: () => toast.success("Picture removed"),
+      onError: (err) => setPhotoError(photoErrorMessage(err, "Couldn't remove your picture. Please try again.")),
+    });
+  }, [removePhotoMutation]);
+
   return {
     signedIn,
     player,
@@ -106,6 +153,16 @@ export const useProfilePageHooks = () => {
     handleSave: form.handleSubmit(handleSave),
     isSaving: saveMutation.isPending,
     saveError,
+    // CR-052
+    photoUrl: getImageUrl(player?.photoUrl),
+    photoInputRef,
+    photoAccept: PHOTO_TYPES.join(","),
+    handlePickPhoto,
+    handlePhotoChange,
+    handleRemovePhoto,
+    isUploadingPhoto: uploadPhotoMutation.isPending,
+    isRemovingPhoto: removePhotoMutation.isPending,
+    photoError,
   };
 };
 

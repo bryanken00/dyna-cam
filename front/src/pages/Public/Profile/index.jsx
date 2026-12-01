@@ -18,6 +18,7 @@ import PublicLayout from "../../../components/layout/PublicLayout";
 import ResultState from "../../../components/ResultState";
 import Spinner from "../../../components/Spinner";
 import { PHONE_MAX_LENGTH, PHONE_PLACEHOLDER, formatPhoneOnChange } from "../../../utils/phoneFormat";
+import { getImageUrl } from "../../../utils/upload";
 
 const cardStyle = {
   background: "var(--color-surface)",
@@ -116,7 +117,7 @@ const ProfilePage = () => {
           {/* The Google account it belongs to */}
           <div className="flex items-center gap-3 mb-5">
             <Avatar className="size-10">
-              {player.photoUrl && <AvatarImage src={player.photoUrl} alt="" referrerPolicy="no-referrer" />}
+              {player.photoUrl && <AvatarImage src={getImageUrl(player.photoUrl)} alt="" />}
               <AvatarFallback>{(player.firstName || player.email).charAt(0).toUpperCase()}</AvatarFallback>
             </Avatar>
             <div className="min-w-0">

@@ -1,4 +1,4 @@
-import { CircleAlert, Loader2, Phone, RotateCcw, Save } from "lucide-react";
+import { Camera, CircleAlert, Loader2, Phone, RotateCcw, Save, Trash2 } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -52,6 +52,7 @@ const NameField = ({ control, name, label, required, placeholder, autoComplete }
  * `/me/profile` (PLAN-006) — the player's first name, middle name (optional),
  * last name and phone (optional). Shown right after the first Google sign-in, filled in
  * from Google; booking needs it. Later it's "Your profile" in the account menu.
+ * CR-052: full width, with the player's own picture beside the form (never Google's).
  */
 const ProfilePage = () => {
   const {
@@ -66,6 +67,15 @@ const ProfilePage = () => {
     handleSave,
     isSaving,
     saveError,
+    photoUrl,
+    photoInputRef,
+    photoAccept,
+    handlePickPhoto,
+    handlePhotoChange,
+    handleRemovePhoto,
+    isUploadingPhoto,
+    isRemovingPhoto,
+    photoError,
   } = useProfilePageHooks();
 
   // PLAN-009: Profile is under Settings — a signed-out visitor is asked to sign in here
@@ -119,25 +129,71 @@ const ProfilePage = () => {
           }
         />
 
-        {/* Wide like Discover: the form and the sport card side by side on large screens */}
-        <div className={`grid grid-cols-1 gap-4 items-start ${firstTime ? "lg:grid-cols-[minmax(0,40rem)]" : "lg:grid-cols-2"}`}>
-          <div className="p-5" style={cardStyle}>
-            {/* The Google account it belongs to */}
-            <div className="flex items-center gap-3 mb-5">
-              <Avatar className="size-10">
-                {player.photoUrl && <AvatarImage src={player.photoUrl} alt="" referrerPolicy="no-referrer" />}
-                <AvatarFallback>{(player.firstName || player.email).charAt(0).toUpperCase()}</AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <div style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>Signed in with Google</div>
-                <div className="truncate" style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-dark)" }}>
-                  {player.email}
-                </div>
+        {/* CR-052: the whole width — the picture beside the form on large screens */}
+        <div className="p-5 sm:p-6 grid grid-cols-1 gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8" style={cardStyle}>
+          {/* The player's own picture, and the Google account it belongs to */}
+          <div className="flex flex-col items-center text-center gap-3 lg:pr-8 lg:border-r" style={{ borderColor: "var(--color-line)" }}>
+            <Avatar className="size-28">
+              {photoUrl && <AvatarImage src={photoUrl} alt="Your picture" className="object-cover" />}
+              <AvatarFallback style={{ fontSize: 40, fontWeight: 600 }}>
+                {(player.firstName || player.email).charAt(0).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept={photoAccept}
+              className="hidden"
+              onChange={handlePhotoChange}
+            />
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10"
+                onClick={handlePickPhoto}
+                disabled={isUploadingPhoto || isRemovingPhoto}
+              >
+                {isUploadingPhoto ? <Loader2 className="animate-spin" /> : <Camera />}
+                {photoUrl ? "Change picture" : "Add a picture"}
+              </Button>
+              {photoUrl && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-10"
+                  onClick={handleRemovePhoto}
+                  disabled={isUploadingPhoto || isRemovingPhoto}
+                  aria-label="Remove picture"
+                >
+                  {isRemovingPhoto ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                  Remove
+                </Button>
+              )}
+            </div>
+            <p className="m-0" style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
+              JPG, PNG or WebP, up to 5 MB.
+            </p>
+            {photoError && (
+              <p role="alert" className="m-0 flex items-start gap-2 text-left" style={{ fontSize: 13, color: "var(--color-error)" }}>
+                <CircleAlert className="size-4 shrink-0 mt-0.5" />
+                {photoError}
+              </p>
+            )}
+
+            <div className="min-w-0 w-full pt-3 border-t" style={{ borderColor: "var(--color-line)" }}>
+              <div style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>Signed in with Google</div>
+              <div className="truncate" style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-dark)" }}>
+                {player.email}
               </div>
             </div>
+          </div>
 
+          <div className="min-w-0">
             <Form {...form}>
-              <form onSubmit={handleSave} noValidate className="space-y-4">
+              <form onSubmit={handleSave} noValidate className="space-y-5">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <NameField
                   control={form.control}
                   name="firstName"
@@ -190,6 +246,7 @@ const ProfilePage = () => {
                     </FormItem>
                   )}
                 />
+                </div>
 
                 {saveError && (
                   <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
@@ -198,17 +255,19 @@ const ProfilePage = () => {
                   </p>
                 )}
 
-                <Button type="submit" size="lg" className="w-full h-12" disabled={isSaving}>
-                  {isSaving ? <Loader2 className="animate-spin" /> : <Save />}
-                  {firstTime ? "Save and continue" : "Save"}
-                </Button>
+                <div className="flex md:justify-end">
+                  <Button type="submit" size="lg" className="w-full h-12 md:w-auto md:min-w-56" disabled={isSaving}>
+                    {isSaving ? <Loader2 className="animate-spin" /> : <Save />}
+                    {firstTime ? "Save and continue" : "Save"}
+                  </Button>
+                </div>
               </form>
             </Form>
           </div>
-
-          {/* PLAN-009 phase B: level and DUPR — after the first-sign-in profile is done */}
-          {!firstTime && <SportCard />}
         </div>
+
+        {/* PLAN-009 phase B: level and DUPR — after the first-sign-in profile is done */}
+        {!firstTime && <SportCard />}
       </div>
     </PublicLayout>
   );

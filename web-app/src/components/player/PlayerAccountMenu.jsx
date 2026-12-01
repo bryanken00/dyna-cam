@@ -16,6 +16,7 @@ import { usePlayerSignedIn } from "../../store/playerStore";
 import { useGetPlayerMe } from "../../services/requests/public/player";
 import { useConfirmSignOut } from "../../hooks/useConfirmSignOut";
 import { initials } from "../../utils/playerName";
+import { getImageUrl } from "../../utils/upload";
 
 /**
  * PLAN-006: the player pages' account corner (the phone top bar). Signed in:
@@ -42,7 +43,7 @@ const PlayerAccountMenu = ({ showSignIn = false }) => {
       >
         <Avatar className="size-8">
           {player?.photoUrl && (
-            <AvatarImage src={player.photoUrl} alt="" referrerPolicy="no-referrer" />
+            <AvatarImage src={getImageUrl(player.photoUrl)} alt="" />
           )}
           <AvatarFallback style={{ fontSize: 12, fontWeight: 600 }}>
             {initials(player?.name)}

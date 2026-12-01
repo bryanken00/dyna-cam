@@ -166,6 +166,24 @@ export const updatePlayerProfileApi = async (body) => {
   return response.data;
 };
 
+// CR-052: the player's own picture (never Google's). file: a JPG / PNG / WebP ≤ 5 MB
+// → { player } with photoUrl a signed link (a 512 px square)
+export const uploadPlayerPhotoApi = async (file) => {
+  const formData = new FormData();
+  formData.append("photo", file);
+  // multipart, not the instance's JSON default (axios would turn the form into JSON)
+  const response = await playerAxios.put("/api/v1/player/me/photo", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data;
+};
+
+// CR-052: no picture → { player } with photoUrl null
+export const removePlayerPhotoApi = async () => {
+  const response = await playerAxios.delete("/api/v1/player/me/photo");
+  return response.data;
+};
+
 // The game log → { upcoming: [booking], past: [booking], pagination }
 // booking: { bookingCode, venueName, courtName, startAt, endAt, status, paymentStatus, price,
 //            bookingUrl, games: [{ startAt, endAt, status, gameUrl, driveUrl }] }

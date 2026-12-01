@@ -10,6 +10,7 @@ import { SCREEN_NAVIGATION } from "@/constants/navigations";
 import { VERSION } from "@/constants/version";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhoneDisplay } from "@/utils/phoneFormat";
+import { uploadUri } from "@/utils/uploadUri";
 import { useMeScreen } from "./useMeScreen";
 
 const SettingsRow = ({ Icon, label, onPress, destructive, disabled }) => {
@@ -50,9 +51,9 @@ const MeScreen = ({ navigation }) => {
         <View className="border-border bg-card flex-row items-center gap-3.5 rounded-2xl border p-4">
           {p?.photoUrl ? (
             <Image
-              source={{ uri: p.photoUrl }}
+              source={{ uri: uploadUri(p.photoUrl) }}
               style={{ width: 52, height: 52, borderRadius: 14 }}
-              accessibilityLabel="Your photo"
+              accessibilityLabel="Your picture"
             />
           ) : (
             <InitialAvatar label={p?.name} size={52} />
