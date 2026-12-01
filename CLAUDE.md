@@ -6,7 +6,12 @@
 > free, 5 saves, `POST /public/courts/:qrToken/games`). Staff can also start a game from Sessions → New
 > game (`POST /admin/sessions`, always free). Booking, payment, Open Play, tournament,
 > club and player APIs stay in the code but nothing in `front/` reaches them, so `main` can still be
-> merged in. Everything below describes `main`; where it talks about booking, the player app or the
+> merged in. **No back office:** `/backoffice` and `/api/v1/backoffice/*` aren't routed; `npm run db:setup`
+> makes the one company and its Owner (`COMPANY_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD`, only when no
+> company exists) and stamps `BOX_ENROLL_KEY` on it (`scripts/_seed-standalone.js`; `db:data` re-applies
+> it after the demo load) — no super admin. Install: `back/` + `front/` + `edge/` on one venue machine, the box on the local API
+> over plain http (allowed because it's the same machine) — [docs/standalone-local-setup.md](docs/standalone-local-setup.md).
+> Everything below describes `main`; where it talks about booking, the player app or the
 > court QR being gone, this edition differs.
 
 The product was called **Dyna Cam** until CR-036 (2026-11-24); the repository, folders and code

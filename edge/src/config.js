@@ -77,13 +77,14 @@ export function parseEnrollment(env, dataDir, { hostname = os.hostname } = {}) {
   const enrolled = fs.existsSync(path.join(dataDir, "device.json"));
   if (!enrollKey && !enrolled) {
     throw new ConfigError(
-      "Missing ENROLL_KEY. Set ENROLL_KEY (the venue's company's Box enroll key from the back office) " +
+      "Missing ENROLL_KEY. Set ENROLL_KEY (the venue's company's Box enroll key from the back office; " +
+        "standalone: BOX_ENROLL_KEY from the API's back/.env) " +
         "and VENUE_ID (Admin → Venues → the venue → Venue ID → Copy) in .env — see .env.example."
     );
   }
   if (enrollKey && enrollKey.length < ENROLL_KEY_MIN) {
     throw new ConfigError(
-      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the company's Box enroll key from the back office`
+      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the company's Box enroll key from the back office (standalone: BOX_ENROLL_KEY in back/.env)`
     );
   }
   if (enrollKey && !venueId) {

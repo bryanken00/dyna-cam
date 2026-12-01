@@ -32,8 +32,6 @@ const TEST_DB_PREFIX = "tpl_test_";
 // The default company's Owner, onboarded by startTestApp() (setup makes no Owner — PLAN-008)
 export const OWNER = { email: "owner@template.com", password: "Test-Root-Passw0rd-1" };
 export const OWNER_PASSWORD = OWNER.password;
-// PLAN-008 phase B: the seeded back-office super admin (SUPERADMIN_EMAIL / _PASSWORD)
-export const SUPERADMIN = { email: "superadmin@dgsports.test", password: "Test-Super-Passw0rd-1" };
 // What the Owner types when creating a staff user; the user must replace it at first login
 export const TEMPORARY_PASSWORD = "Temp-First-Passw0rd";
 // What a staff user made by createStaff() chooses at first login
@@ -82,7 +80,7 @@ export const runScript = (script, env = {}) => {
 };
 
 /**
- * PLAN-008: setup creates only the super admin, so the tests' "Default company" and its
+ * CR-053 (standalone): setup's company seed is off here (no OWNER_EMAIL), so the tests' "Default company" and its
  * Owner (OWNER, temporary password — must change it at first sign-in) are onboarded here
  * exactly as the back office does it. Slug "default": the company that may use the
  * .env Xendit keys (utils/companyPayments.js).
@@ -160,8 +158,12 @@ export const loadTestEnv = (overrides = {}) => {
       `tpl-sandbox-${process.pid}-${crypto.randomBytes(4).toString("hex")}.json`
     ),
     RATE_LIMIT_PUBLIC_PAY_POINTS: "1000",
-    SUPERADMIN_EMAIL: SUPERADMIN.email,
-    SUPERADMIN_PASSWORD: SUPERADMIN.password,
+    // CR-053 (standalone): setup's company seed stays off — the harness onboards the
+    // "default" company itself (onboardDefaultCompany); back/.env's values never leak in
+    COMPANY_NAME: "",
+    OWNER_EMAIL: "",
+    OWNER_PASSWORD: "",
+    BOX_ENROLL_KEY: "",
     // The app runs from a temp directory, so key paths must be absolute
     jwtAuthPrivatePath: path.resolve(
       BACK,
@@ -597,34 +599,13 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
     };
   };
 
-  /**
-   * PLAN-008: the seeded super admin's back-office session (signed in once, then
-   * reused). Its password is SUPERADMIN_PASSWORD — no forced change for this account.
-   * @returns {{ token, refreshToken, admin }}
-   */
-  let superAdminSession;
-  const superAdmin = async () => {
-    if (superAdminSession) return superAdminSession;
-    const signedIn = await api("POST", "/backoffice/auth/login", {
-      body: { email: SUPERADMIN.email, password: SUPERADMIN.password },
-    });
-    if (signedIn.status !== 200) {
-      throw new Error(`super admin login failed: ${signedIn.status} ${JSON.stringify(signedIn.body)}`);
-    }
-    superAdminSession = {
-      token: signedIn.data.token,
-      refreshToken: signedIn.data.refreshToken.token,
-      admin: signedIn.data.admin,
-    };
-    return superAdminSession;
-  };
+  // CR-053 (standalone): no back office, so no superAdmin() session helper
 
   return {
     api,
     get,
     login,
     owner,
-    superAdmin,
     ownerRoleId,
     createStaff,
     createCompany,

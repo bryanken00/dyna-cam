@@ -67,7 +67,8 @@ export async function markRefused(dataDir, enrollKey, venueId) {
 // PLAN-008 phase F (BUG-037): the key is the venue's company's, from the back office
 const REFUSED_HINT =
   "Check that ENROLL_KEY is exactly the venue's company's Box enroll key (back office → Companies → " +
-  "the company → Box enroll key; Regenerate if it's lost) and VENUE_ID is one of that company's " +
+  "the company → Box enroll key; Regenerate if it's lost — on a standalone install, BOX_ENROLL_KEY " +
+  "in the API's back/.env, applied by npm run db:setup) and VENUE_ID is one of that company's " +
   "venues (Admin → Venues → the venue → Venue ID → Copy), then restart.";
 
 /**

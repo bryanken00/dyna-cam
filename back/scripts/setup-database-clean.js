@@ -11,10 +11,11 @@
 
 import "dotenv/config";
 import mysql from "mysql2/promise";
-import argon2 from "argon2";
 import moment from "moment-timezone";
 import { runMigrations } from "./migrate.js";
-import { checkSuperAdminSeedEnv, seedSuperAdmin } from "./_seed-superadmin.js";
+// CR-053 (standalone): no back office — setup makes the company, its Owner and the box
+// enroll key from back/.env instead of a super admin
+import { checkStandaloneSeedEnv, seedStandalone } from "./_seed-standalone.js";
 import { topUpOwnerRoles } from "./_owner-permissions.js";
 
 const DB_CONFIG = {
@@ -32,22 +33,13 @@ function now() {
   return moment().tz(process.env.TIMEZONE || "Asia/Manila").format("YYYY-MM-DD HH:mm:ss");
 }
 
-async function hashPassword(password) {
-  // Argon2 embeds a random salt in the encoded hash — no separate salt needed.
-  return argon2.hash(password, {
-    type: argon2.argon2id,
-    memoryCost: 19456, // 19 MiB (OWASP minimum for Argon2id)
-    timeCost: 3,
-    parallelism: 1,
-  });
-}
 
 async function main() {
   let connection;
 
   try {
-    // Fail on a bad SUPERADMIN_PASSWORD before anything is dropped
-    checkSuperAdminSeedEnv();
+    // Fail on a bad OWNER_PASSWORD / BOX_ENROLL_KEY before anything is dropped
+    checkStandaloneSeedEnv();
 
     console.log("⚠️  WARNING: This will DROP all tables and recreate them!");
     console.log("   All existing data will be lost.\n");
@@ -100,10 +92,9 @@ async function main() {
     }
     console.log(`   ✅ ${permissions.length} permissions seeded`);
 
-    // PLAN-008: setup creates only the first back-office super admin (SUPERADMIN_EMAIL);
-    // companies and their Owners are onboarded in the back office
-    console.log("\n👤 Creating the back-office super admin...");
-    await seedSuperAdmin(connection, { timestamp, hashPassword });
+    // CR-053 (standalone): the company, its Owner and the box enroll key (back/.env)
+    console.log("\n🏢 The company, its Owner and the box enroll key...");
+    await seedStandalone(connection, { timestamp });
     // Existing companies' Owner roles get any permission added since (no account is created)
     await topUpOwnerRoles(connection, timestamp);
 

@@ -9,6 +9,17 @@
   ask."* Sessions gets **New game** back (CR-039 removed it): staff pick the court, game time,
   optional player name / phone / email and maximum saves; it records at once, is free, and goes
   straight on to pairing the court's device.
+- 2026-12-01 — bryanken00: *"also this edge must be connect to local."* Decided: `back/`,
+  `front/` and `edge/` run on **one machine** at the venue, and videos still go to Google Drive. The
+  box already accepts plain `http://` to an API on its own machine (CR-044), so no code change:
+  setup written up in [standalone-local-setup.md](../../standalone-local-setup.md).
+- 2026-12-01 — bryanken00: *"can we remove this backoffice on standalone?"* The back office goes:
+  no `/backoffice` pages and no `/api/v1/backoffice/*`. What it did moves into `npm run db:setup`
+  (and `db:data`), from `back/.env`: the one company (`COMPANY_NAME`) and its Owner
+  (`OWNER_EMAIL`, `OWNER_PASSWORD` — the installer's own password, no forced change), made only
+  when no company exists yet; and the box enroll key (`BOX_ENROLL_KEY`, at least 32 characters)
+  stamped on that company on every run — the same value goes in `edge/.env` as `ENROLL_KEY`. No
+  super admin is created.
 
 > **Branch:** `standalone` only. This edition is **not** merged into `main`; `main` keeps booking,
 > payments and the player app.
@@ -67,9 +78,11 @@ setup small: no player app, no Google sign-in, no Xendit.
   board are not routed (they go to the home page). The game, clip and stream pages stay.
 - **Home page:** describes scan → start → play, watch, save → Google Drive. No Book a court.
 
+- **No back office** (revision): `/backoffice` and `/api/v1/backoffice/*` are gone; `npm run
+  db:setup` makes the company, its Owner and the box enroll key from `back/.env`.
+
 **Out**
 
-- The back office (`/backoffice`) stays — it onboards the company, its Owner and the box enroll key.
 - The booking, payment, Open Play, tournament, club and player APIs stay in the code (unused,
   unreachable from this front end) so `main` can still be merged into this branch.
 - `app/`, `web-app/` and `edge/` are not deployed in this edition and aren't changed.
@@ -89,6 +102,9 @@ setup small: no player app, no Google sign-in, no Xendit.
   the staff member as who started it. A court that already has a game says so.
 - The venue page shows courts only (no booking sections); the Dashboard shows no cash cards.
 - Opening `/book`, `/me/games` or `/booking/...` lands on the home page.
+- Opening `/backoffice` lands on the home page. On a fresh database, `npm run db:setup` with
+  `OWNER_EMAIL`, `OWNER_PASSWORD` and `BOX_ENROLL_KEY` set lets the Owner sign in to Admin and the
+  box enrol with `ENROLL_KEY` = `BOX_ENROLL_KEY`.
 
 ## Impact
 
@@ -98,6 +114,7 @@ setup small: no player app, no Google sign-in, no Xendit.
 | Data | None. `courts.qrToken` and `recording_sessions.startedByPlayer` already exist. |
 | API | Staff New game uses the existing `POST /api/v1/admin/sessions` (CR-039 kept it, always free). Added back: `POST /api/v1/public/courts/:qrToken/games` (CR-027, rate-limited by `RATE_LIMIT_PUBLIC_START_POINTS`, default 5/min per IP). `GET /public/courts/:qrToken` drops the booking fields. |
 | Build / rollout | Deploy `back/` and `front/` from the `standalone` branch. No app or recorder-box change. Print and put up a QR sign per court. |
+| Setup | `back/.env`: `COMPANY_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD`, `BOX_ENROLL_KEY` (new, standalone); `SUPERADMIN_*` unused. `db:data` re-applies them after the demo load. |
 | Permissions | None new. Only the company Owner (or staff with the venues / clips permissions) is expected to sign in, since Users and Roles aren't in this edition. |
 | Existing users | Different product edition, not a release of `main`; no changelog entry on `main`. |
 | Size | L — a public endpoint and page restored, the court QR UI restored, several pages trimmed. |

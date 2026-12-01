@@ -21,6 +21,11 @@
 - [x] Front: booking & player routes removed; home page describes the QR flow
 - [x] Front (revision): Sessions → New game drawer back (court, game time, player, max saves; no Free game box), createSessionApi / useCreateSession, header + empty-state buttons, Pair a device after create
 
+- [x] Back (revision): back office routes unmounted; `db:setup` / `db:data` make the company, Owner and box enroll key from `back/.env` (no super admin); `.env.example`
+- [x] Back tests (revision): setup tests for the standalone seed; enrolment tests without the back office; `/backoffice` 404; back-office tests removed
+- [x] Front (revision): `/backoffice` route removed
+- [x] Docs (revision): standalone-local-setup.md, CLAUDE.md note
+
 ## Acceptance
 
 - [ ] Sidebar shows only the three modules
@@ -32,6 +37,7 @@
 - [ ] New game in Sessions records at once, Free; busy court refused
 - [ ] Venue page has no booking sections; Dashboard no cash cards
 - [ ] `/book`, `/me/games`, `/booking/...` go home
+- [ ] `/backoffice` goes home; fresh `db:setup` → Owner signs in, box enrols with `BOX_ENROLL_KEY`
 
 ## Wrap-up
 
