@@ -1,7 +1,7 @@
 import express from "express";
 import { catchAsync, validateBody, validateParams, validateQuery } from "../../../utils/catchAsync.js";
-import { ERROR_CODES } from "../../../utils/APIError.js";
-import { dynamicLimiter } from "../../../middlewares/rateLimiter.js";
+import APIError, { ERROR_CODES } from "../../../utils/APIError.js";
+import { dynamicLimiter, uploadLimiter } from "../../../middlewares/rateLimiter.js";
 import { noIdempotencyCache } from "../../../middlewares/idempotency.middleware.js";
 import { requirePlayer } from "../../../middlewares/playerAuth.middleware.js";
 import { sessionReply } from "../../../utils/playerTokens.js";
@@ -21,6 +21,7 @@ import {
   playerSportSchema,
   venueKeyParamsSchema,
 } from "../../../validators/player.validator.js";
+import { playerPhotoUpload, setPlayerPhoto, squarePhoto } from "../../../utils/playerPhotos.js";
 import {
   findVenueByKey,
   followedVenues,
@@ -39,6 +40,9 @@ import {
  *   GET  /me                 Authorization: Player <token>
  *   PATCH /me                { firstName, middleName?, lastName, phone? } — the profile; asked on
  *                            the first sign-in (pre-filled from Google), booking needs it
+ *   PUT  /me/photo           CR-052: multipart `photo` (JPG / PNG / WebP ≤ 5 MB) — the player's
+ *                            own picture, stored as a 512 px square; replaces the old one
+ *   DELETE /me/photo         CR-052: no picture (the pages show the initial)
  *   GET  /games?page&limit   the game log: upcoming bookings, then past ones, with their games
  *   GET  /sports             PLAN-009 phase B: the sport profile (level, DUPR — unverified)
  *   PUT  /sports             { sport, skillLevel?, duprId?, duprRating? } — one sport's answers
@@ -109,6 +113,29 @@ router.patch(
   catchAsync(async (req, res) => {
     const player = await saveProfile(req.db, req.player.playerId, req.body);
     return res.sendSuccess("Profile saved", { player: playerView(player) });
+  })
+);
+
+// CR-052: the player's own picture — Google's photo is never used
+router.put(
+  "/me/photo",
+  requirePlayer,
+  uploadLimiter,
+  playerPhotoUpload.single("photo"),
+  catchAsync(async (req, res) => {
+    if (!req.file) throw new APIError("Pick a picture to upload", 400, ERROR_CODES.VALIDATION_FAILED);
+    const storedPath = await squarePhoto(req.file);
+    const player = await setPlayerPhoto(req.db, req.player.playerId, storedPath);
+    return res.sendSuccess("Picture saved", { player: playerView(player) });
+  })
+);
+
+router.delete(
+  "/me/photo",
+  requirePlayer,
+  catchAsync(async (req, res) => {
+    const player = await setPlayerPhoto(req.db, req.player.playerId, null);
+    return res.sendSuccess("Picture removed", { player: playerView(player) });
   })
 );
 

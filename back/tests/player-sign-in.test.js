@@ -205,7 +205,7 @@ describe("player sign-in with Google (PLAN-006)", () => {
         lastName: "Reyes",
         name: "Ana Reyes",
         email: "ana@example.test",
-        photoUrl: "https://lh3.googleusercontent.com/ana",
+        photoUrl: null, // CR-052: never Google's photo
         phone: null,
         profileComplete: false,
       });

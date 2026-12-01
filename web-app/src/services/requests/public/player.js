@@ -13,8 +13,10 @@ import {
   getPlayerMeApi,
   logoutPlayerApi,
   refreshSettled,
+  removePlayerPhotoApi,
   startPlayerSessionApi,
   updatePlayerProfileApi,
+  uploadPlayerPhotoApi,
 } from "../../api/public/player";
 import { readStoredRefreshToken, usePlayerSignedIn, usePlayerStore } from "../../../store/playerStore";
 
@@ -87,6 +89,28 @@ export const useUpdatePlayerProfile = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: updatePlayerProfileApi,
+    onSuccess: (response) => {
+      queryClient.setQueryData(["player", "me"], response);
+    },
+  });
+};
+
+// CR-052: Mutation: upload / change the player's own picture (a File)
+export const useUploadPlayerPhoto = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: uploadPlayerPhotoApi,
+    onSuccess: (response) => {
+      queryClient.setQueryData(["player", "me"], response);
+    },
+  });
+};
+
+// CR-052: Mutation: remove the player's picture
+export const useRemovePlayerPhoto = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: removePlayerPhotoApi,
     onSuccess: (response) => {
       queryClient.setQueryData(["player", "me"], response);
     },

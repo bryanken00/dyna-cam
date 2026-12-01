@@ -161,7 +161,7 @@ const decodeClaims = (idToken) => {
 
 /**
  * Check an ID token's claims (pure, exported for tests).
- * @returns {{ sub, email, name, givenName, familyName, photoUrl }}
+ * @returns {{ sub, email, name, givenName, familyName }}
  * @throws {GoogleSignInError}
  */
 export const checkIdToken = (claims, { clientId, nonce, nowSeconds = Math.floor(Date.now() / 1000) }) => {
@@ -184,7 +184,6 @@ export const checkIdToken = (claims, { clientId, nonce, nowSeconds = Math.floor(
   }
   const name =
     (typeof claims.name === "string" && claims.name.trim()) || email.split("@")[0] || "Player";
-  const photo = typeof claims.picture === "string" ? claims.picture : "";
   const part = (value) => (typeof value === "string" ? value.trim().slice(0, 50) : "") || null;
   return {
     sub: claims.sub,
@@ -193,13 +192,13 @@ export const checkIdToken = (claims, { clientId, nonce, nowSeconds = Math.floor(
     // Pre-fill the profile the player completes on their first sign-in
     givenName: part(claims.given_name),
     familyName: part(claims.family_name),
-    photoUrl: /^https:\/\//.test(photo) && photo.length <= 500 ? photo : null,
+    // CR-052: Google's photo is never used — the player uploads their own picture
   };
 };
 
 /**
  * Trade the code from Google's screen for the player's Google identity.
- * @returns {Promise<{ sub, email, name, photoUrl }>}
+ * @returns {Promise<{ sub, email, name, givenName, familyName }>}
  * @throws {GoogleSignInError}
  */
 export const exchangeLoginCode = async ({ code, nonce }) => {

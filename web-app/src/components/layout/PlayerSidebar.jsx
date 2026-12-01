@@ -20,6 +20,7 @@ import { usePlayerSignedIn } from "../../store/playerStore";
 import { useGetPlayerMe } from "../../services/requests/public/player";
 import { useConfirmSignOut } from "../../hooks/useConfirmSignOut";
 import { initials } from "../../utils/playerName";
+import { getImageUrl } from "../../utils/upload";
 
 /** A label on the right of an icon, only when the sidebar is folded. */
 const Tip = ({ show, label, children }) =>
@@ -110,7 +111,7 @@ const Account = ({ collapsed }) => {
           aria-label="Account menu"
         >
           <Avatar className="size-8 shrink-0" style={{ border: "1px solid var(--color-line)" }}>
-            {player?.photoUrl && <AvatarImage src={player.photoUrl} alt="" referrerPolicy="no-referrer" />}
+            {player?.photoUrl && <AvatarImage src={getImageUrl(player.photoUrl)} alt="" />}
             <AvatarFallback style={{ fontSize: 12, fontWeight: 600 }}>{initials(player?.name)}</AvatarFallback>
           </Avatar>
           {!collapsed && (

@@ -12,6 +12,7 @@ import SectionLabel from "../../../components/SectionLabel";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 import { APP_NAME } from "../../../components/brand/appName";
 import { initials } from "../../../utils/playerName";
+import { getImageUrl } from "../../../utils/upload";
 
 const cardStyle = {
   background: "var(--color-surface)",
@@ -68,7 +69,7 @@ const ProfileCard = ({ signedIn, player, phone, isLoading }) => {
       style={cardStyle}
     >
       <Avatar className="size-14 shrink-0" style={{ border: "1px solid var(--color-line)" }}>
-        {player.photoUrl && <AvatarImage src={player.photoUrl} alt="" referrerPolicy="no-referrer" />}
+        {player.photoUrl && <AvatarImage src={getImageUrl(player.photoUrl)} alt="" />}
         <AvatarFallback style={{ fontSize: 17, fontWeight: 600 }}>{initials(player.name)}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1 space-y-1">
