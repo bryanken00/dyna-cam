@@ -100,11 +100,22 @@ describe("resolveCredentials: which token", () => {
     assert.ok(logged.every((m) => !m.includes(ENROLLED.token) && !m.includes(KEY)));
   });
 
-  it("asks a person to act when .env has no enrol values", async () => {
+  it("asks a person to act when there is no enroll key", async () => {
     await assert.rejects(
       resolveCredentials(args(fakeApi([]), { enrollKey: null, venueId: null })),
-      (err) => err instanceof CredentialsError && /set ENROLL_KEY and VENUE_ID/.test(err.message)
+      (err) =>
+        err instanceof CredentialsError &&
+        /has no enroll key/.test(err.message) &&
+        /npm run db:setup/.test(err.message)
     );
+  });
+
+  it("enrols with no VENUE_ID (CR-053): the API picks the company's only venue", async () => {
+    const api = fakeApi([ENROLLED]);
+    const creds = await resolveCredentials(args(api, { venueId: null }));
+    assert.equal(creds.token, ENROLLED.token);
+    assert.equal(api.calls[0].venueId, null);
+    assert.match(logged.join("\n"), /for its company's venue/);
   });
 });
 
@@ -152,6 +163,16 @@ describe("enrolling: errors", () => {
       fs.access(path.join(dir, REFUSED_FILE)),
       "403 isn't remembered as refused"
     );
+  });
+
+  it("no venue yet (409, CR-053) retries every 5 min and isn't remembered as refused", async () => {
+    const sleeps = [];
+    const api = fakeApi([apiError(409, { code: "NO_VENUE" }), ENROLLED]);
+    const data = await enroll(args(api, { venueId: null }, sleeps));
+    assert.equal(data.token, ENROLLED.token);
+    assert.deepEqual(sleeps, [ENROLL_RETRY_MAX_MS]);
+    assert.match(logged.join("\n"), /no venue yet/);
+    await assert.rejects(fs.access(path.join(dir, REFUSED_FILE)), "409 isn't remembered as refused");
   });
 
   it("a 429 waits for Retry-After, or 60 s without it", async () => {

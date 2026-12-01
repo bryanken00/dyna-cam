@@ -102,7 +102,7 @@ const VenueDetailPage = () => {
 
   return (
     <div className="p-8 space-y-5">
-      {backLink}
+      {/* CR-053 (standalone): no "← Venues" — Venues opens this, the company's one venue */}
 
       {/* 1. HEADER */}
       <PageHeader

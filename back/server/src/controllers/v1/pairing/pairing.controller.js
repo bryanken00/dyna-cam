@@ -156,6 +156,11 @@ router.post(
  * key, a turned-off or regenerated one, a suspended company, another company's venue,
  * an unknown venue — gets the same refusal, so the reply never tells which part was
  * wrong. The per-IP limits and the global failure pause stay.
+ *
+ * CR-053 (standalone edition): `venueId` may be left out — the box on the API's machine
+ * reads the key from back/.box-enroll-key and has no VENUE_ID. Then the venue is the
+ * key's company's only Active venue; a company with several gets the same refusal (the
+ * box must name one), and one with none yet a 409 NO_VENUE the box retries.
  */
 router.post(
   "/enroll",
@@ -169,19 +174,29 @@ router.post(
     const now = getCurrentTimestampLocal();
     let conn;
     let result = null;
+    let noVenue = false;
     try {
       conn = await req.db.beginTransaction();
       // One lookup by the key's hash: the venue, only if it's an Active venue of the
-      // Active company that key belongs to
+      // Active company that key belongs to (CR-053: any of them when no venue is named)
       const [venues] = await conn.execute(
         `SELECT v.venueId, v.name
          FROM companies co
-         INNER JOIN venues v ON v.companyId = co.companyId AND v.venueId = ? AND v.status = 'Active'
+         INNER JOIN venues v ON v.companyId = co.companyId AND v.status = 'Active'
+           AND (? IS NULL OR v.venueId = ?)
          WHERE co.enrollKeyHash = ? AND co.status = 'Active'
-         LIMIT 1`,
-        [venueId, hashToken(enrollKey)]
+         LIMIT 2`,
+        [venueId ?? null, venueId ?? null, hashToken(enrollKey)]
       );
-      if (venues.length === 0) {
+      if (!venueId && venues.length === 0) {
+        // A right key whose company has no Active venue yet: say so, so the box waits
+        const [companies] = await conn.execute(
+          `SELECT 1 FROM companies WHERE enrollKeyHash = ? AND status = 'Active' LIMIT 1`,
+          [hashToken(enrollKey)]
+        );
+        await req.db.rollback(conn);
+        if (companies.length > 0) noVenue = true;
+      } else if (venues.length !== 1) {
         await req.db.rollback(conn);
       } else {
         const [uuidRow] = await conn.execute(`SELECT UUID() as id`);
@@ -193,7 +208,7 @@ router.post(
              (deviceId, venueId, name, tokenHash, lastSeenAt, agentVersion, status, dateCreated,
               dateUpdated)
            VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, ?)`,
-          [deviceId, venueId, boxName, hashToken(token), now, agentVersion || null, now, now]
+          [deviceId, venues[0].venueId, boxName, hashToken(token), now, agentVersion || null, now, now]
         );
         await req.db.commit(conn);
         result = { token, deviceId, name: boxName, venue: venues[0] };
@@ -203,6 +218,14 @@ router.post(
       throw err;
     }
 
+    if (noVenue) {
+      return res.sendError(
+        "This company has no venue yet — add it in Admin, then the box enrols by itself",
+        null,
+        409,
+        "NO_VENUE"
+      );
+    }
     if (!result) {
       failures.push(Date.now());
       logger.warn("Recorder box enrolment refused", { ip: req.ip });
@@ -215,7 +238,7 @@ router.post(
     }
 
     noIdempotencyCache(res); // the token must never sit in the cache table
-    logger.info("Recorder box enrolled", { deviceId: result.deviceId, venueId });
+    logger.info("Recorder box enrolled", { deviceId: result.deviceId, venueId: result.venue.venueId });
     return res.sendSuccess(
       "This recorder box is enrolled",
       {

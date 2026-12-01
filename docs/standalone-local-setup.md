@@ -47,37 +47,44 @@ for the machine's fixed IP):
 | `XENDIT_*` | empty | No payments in this edition. |
 | `COMPANY_NAME` | e.g. `Court Kings` | The company setup makes (there is no back office in this edition). |
 | `OWNER_EMAIL` / `OWNER_PASSWORD` | your Admin sign-in | The Owner setup makes with the company. Your own password, so no forced change. 8+ characters, not a common one. |
-| `BOX_ENROLL_KEY` | output of `openssl rand -base64 32` | The recorder box's enroll key. **The same value goes in `edge/.env` as `ENROLL_KEY`.** |
+| `VENUE_NAME` | optional, default the company name | The company's one venue. Admin has no Add venue in this edition. |
 
-Then `npm ci` and `npm run db:setup`. It applies the migrations and makes the company, its Owner
-and the box enroll key. Re-running it never changes an existing company or Owner, but it does
-apply a changed `BOX_ENROLL_KEY`. (`SUPERADMIN_*` aren't used: no back office.)
+Then `npm ci` and `npm run db:setup`. It applies the migrations and makes:
 
-> **Demo data:** `npm run db:data` empties the database and loads demo companies, then applies
-> `BOX_ENROLL_KEY` to the demo's main company (Smash Point Group, sign in with its demo Owner).
-> Venue IDs change on every run, so update `VENUE_ID` in `edge/.env` after it.
-> `npm run db:standalone` re-applies `BOX_ENROLL_KEY` on its own.
+- the company, its Owner and its **one venue** (only when they don't exist yet; re-running never
+  changes them), and
+- the recorder box's enroll key, in a private file **`back/.box-enroll-key`** (readable only by
+  your user, never committed). Nothing to copy: the box on this machine reads it itself. For a
+  new key, delete the file and run `npm run db:setup` again (boxes already enrolled keep working).
 
-## 2. Venue and courts
+`SUPERADMIN_*` aren't used: no back office.
+
+> **Demo data:** `npm run db:data` empties the database and loads demo companies, then applies the
+> key file to the demo's main company (Smash Point Group, sign in with its demo Owner). That
+> company has two venues, so a box there needs `VENUE_ID` (see step 3).
+> `npm run db:standalone` re-applies the key file on its own.
+
+## 2. Courts
 
 1. Sign in to Admin (`http://localhost:4020/admin`) as the Owner.
-2. Add the **venue** and its **courts**.
-3. Copy the venue's ID: Venues → the venue → **Venue ID → Copy**.
+2. **Venues** opens your venue straight away. Add its **courts** there (**Add court**), then set
+   up each court's camera, QR sign and Google Drive.
 
 ## 3. edge/.env (the recorder box)
 
 | Key | Value | Why |
 | --- | --- | --- |
 | `API_URL` | `http://192.168.1.50:4021` (or `http://127.0.0.1:4021`) | The local API. Plain `http://` is accepted only because it's this same machine. |
-| `ENROLL_KEY` | the same value as `BOX_ENROLL_KEY` in `back/.env` | Enrols the box once; it then keeps its own token in `DATA_DIR/device.json`. |
-| `VENUE_ID` | the venue's ID from step 2 | |
+| `ENROLL_KEY` | **empty** | The box reads `../back/.box-enroll-key` itself. |
+| `VENUE_ID` | **empty** | The API puts the box in the company's only venue. (Set it only if the company has several venues, e.g. with demo data: Venues → the venue → Venue ID → Copy.) |
 | `BOX_NAME` | e.g. `Front desk PC` | How the box is listed (`npm run boxes` in `back/`). |
-| `LIVE_HOST` | `192.168.1.50` | The live view link players' phones open on the venue Wi-Fi. |
-| `CERT_PATH` | empty | The web client is plain `http://` here, so the live view can be too. The box logs a `security:` warning about it at start-up; that's expected. |
+| `LIVE_HOST` | empty | The box finds its LAN address; players' phones open the live view there. |
+| `CERT_PATH` | empty | The web client is plain `http://` here, so the live view is too. The box logs a `security:` warning about it at start-up; that's expected. |
 
-Don't set `NODE_TLS_REJECT_UNAUTHORIZED=0`. The box refuses to start with it.
+Run the box as the **same user** that ran `npm run db:setup`, so it can read the key file. Don't
+set `NODE_TLS_REJECT_UNAUTHORIZED=0`. The box refuses to start with it.
 
-If the box ever logs *This box was revoked* or *already refused*, fix `.env` and delete
+If the box ever logs *This box was revoked* or *already refused*, fix the cause and delete
 `edge/data/revoked.json` and `edge/data/enroll-refused.json` before starting it again.
 
 ## 4. Start everything
@@ -88,7 +95,7 @@ current. For a long-running install, run `back/` and `edge/` under pm2 (`back/ec
 
 ## 5. Check it
 
-- [ ] `edge` log: enrolled, then heartbeats with no `API_URL must start with https://` error.
+- [ ] `edge` log: `enrolling this box … for its company's venue (key from …/back/.box-enroll-key)`, then heartbeats.
 - [ ] Admin → Dashboard: the box is **online** and cameras are rolling.
 - [ ] Admin → Venues → a court: the camera's live check works. Connect its **Google Drive** from a
       browser on this machine.

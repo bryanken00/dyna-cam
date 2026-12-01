@@ -35,7 +35,7 @@ export const revokedMessage = (dataDir) =>
 
 /** Hash of the values that were refused (never the key itself on disk). */
 export const enrollHash = (enrollKey, venueId) =>
-  crypto.createHash("sha256").update(`${venueId}\n${enrollKey}`).digest("hex");
+  crypto.createHash("sha256").update(`${venueId ?? ""}\n${enrollKey}`).digest("hex");
 
 export async function loadStoredDevice(dataDir) {
   const data = await readJson(path.join(dataDir, DEVICE_FILE), null);
@@ -66,15 +66,16 @@ export async function markRefused(dataDir, enrollKey, venueId) {
 
 // PLAN-008 phase F (BUG-037): the key is the venue's company's, from the back office
 const REFUSED_HINT =
-  "Check that ENROLL_KEY is exactly the venue's company's Box enroll key (back office → Companies → " +
-  "the company → Box enroll key; Regenerate if it's lost — on a standalone install, BOX_ENROLL_KEY " +
-  "in the API's back/.env, applied by npm run db:setup) and VENUE_ID is one of that company's " +
-  "venues (Admin → Venues → the venue → Venue ID → Copy), then restart.";
+  "Standalone: leave ENROLL_KEY and VENUE_ID empty — the box reads back/.box-enroll-key; run " +
+  "npm run db:setup in back/ again, and keep the company to one venue. Otherwise ENROLL_KEY must " +
+  "be exactly the venue's company's Box enroll key (back office → Companies → the company → Box " +
+  "enroll key) and VENUE_ID one of that company's venues (Admin → Venues → the venue → Venue ID " +
+  "→ Copy). Then delete data/enroll-refused.json and restart.";
 
 /**
  * POST /pair/enroll until it answers. 400/422 (wrong key or venue) is final;
- * 403 (enrolment off on the API) and 404 (an API without enrolment) retry
- * every 5 min; 429 waits Retry-After (else 60 s); network/5xx back off
+ * 403 (enrolment off on the API), 404 (an API without enrolment) and 409 (CR-053: no
+ * venue named and the company has none yet) retry every 5 min; 429 waits Retry-After (else 60 s); network/5xx back off
  * 2 s → 5 min. → { token, device, venue }
  */
 export async function enroll({ settings, api, agentVersion, log, sleep = defaultSleep }) {
@@ -97,6 +98,11 @@ export async function enroll({ settings, api, agentVersion, log, sleep = default
         log.error(
           "Enrolment is turned off on the API (an older API without per-company enroll keys) — trying again in 5 min"
         );
+      } else if (err.status === 409) {
+        delay = ENROLL_RETRY_MAX_MS;
+        log.error(
+          "The company has no venue yet — add it in Admin (Venues); trying again in 5 min"
+        );
       } else if (err.status === 404) {
         delay = ENROLL_RETRY_MAX_MS;
         log.error("The API has no enrolment (404) — update the API; trying again in 5 min");
@@ -115,7 +121,11 @@ export async function enroll({ settings, api, agentVersion, log, sleep = default
 /** Enrol with .env, save the token. → { token, source: "enrolled", device } */
 async function enrollAndSave({ settings, api, agentVersion, log, sleep, now }) {
   log.info(
-    `enrolling this box as "${settings.boxName || "recorder box"}" for venue ${settings.venueId}`
+    `enrolling this box as "${settings.boxName || "recorder box"}" ` +
+      (settings.venueId ? `for venue ${settings.venueId}` : "for its company's venue") +
+      (settings.enrollKeySource && settings.enrollKeySource !== "ENROLL_KEY"
+        ? ` (key from ${settings.enrollKeySource})`
+        : "")
   );
   const data = await enroll({ settings, api, agentVersion, log, sleep });
   const stored = {
@@ -149,9 +159,10 @@ export async function resolveCredentials({
   }
   const stored = await loadStoredDevice(settings.dataDir);
   if (stored) return { token: stored.token, source: "stored", device: stored };
-  if (!settings.enrollKey || !settings.venueId) {
+  if (!settings.enrollKey) {
     throw new CredentialsError(
-      "This box isn't enrolled: set ENROLL_KEY and VENUE_ID in .env, then restart."
+      "This box isn't enrolled and has no enroll key: run npm run db:setup in back/ (standalone), " +
+        "or set ENROLL_KEY in .env, then restart."
     );
   }
   if (await isRefused(settings.dataDir, settings.enrollKey, settings.venueId)) {

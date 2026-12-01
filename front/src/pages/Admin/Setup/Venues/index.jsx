@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CircleAlert, Filter, MapPin, Plus, Server, Video } from "lucide-react";
+import { CircleAlert, Filter, MapPin, Server, Video } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import PaginationFooter from "../../../../components/PaginationFooter";
 import StatCard from "../../../../components/StatCard";
 import RefreshButton from "../../../../components/RefreshButton";
 import SearchInput from "../../../../components/SearchInput";
+import Spinner from "../../../../components/Spinner";
 import DataTable from "../../../../components/DataTable";
 import FilterField from "../../../../components/FilterField";
 
@@ -29,7 +30,6 @@ const VenuesPage = () => {
     isFetching,
     error,
     refetch,
-    canWrite,
     canList,
     columns,
     handleTableChange,
@@ -38,7 +38,7 @@ const VenuesPage = () => {
     handleClearFilters,
     drawerOpen,
     selectedVenue,
-    handleCreate,
+    isOpeningOnlyVenue,
     handleDrawerClose,
   } = useVenueHooks();
 
@@ -55,21 +55,21 @@ const VenuesPage = () => {
 
   // Courts access without Venues access: just pick a venue to open
   if (!canList) return <VenuePicker />;
+  // CR-053 (standalone): the one venue opens directly (hooks.jsx navigates)
+  if (isOpeningOnlyVenue) {
+    return (
+      <div className="p-8">
+        <Spinner className="py-24" tip="Opening your venue…" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 space-y-5">
       {/* 1. HEADER */}
       <PageHeader
         title="Venues"
-        subtitle="Pickleball venues — open one to set up its courts and cameras."
-        actions={
-          canWrite && (
-            <Button onClick={handleCreate}>
-              <Plus />
-              New venue
-            </Button>
-          )
-        }
+        subtitle="Your venue — open it to set up its courts and cameras."
       />
 
       {/* 2. STAT CARDS */}
@@ -177,14 +177,10 @@ const VenuesPage = () => {
         ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
             <p style={{ fontSize: 13.5, color: "var(--color-text-muted)" }}>
-              No venues found
+              {hasActiveFilters
+                ? "No venues found"
+                : "No venue yet — it's made by the server's setup (npm run db:setup)."}
             </p>
-            {canWrite && (
-              <Button onClick={handleCreate}>
-                <Plus />
-                New venue
-              </Button>
-            )}
           </div>
         ) : (
           <>

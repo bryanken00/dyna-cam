@@ -205,7 +205,7 @@ async function main() {
   setLogLevel(settings.logLevel);
   const log = createLogger("main");
   log.info(`${USER_AGENT} starting — API ${settings.apiUrl}, data in ${settings.dataDir}`);
-  // ENROLL_KEY has no recognisable shape: mask it in every log line from here on
+  // The enroll key (ENROLL_KEY or CR-053's key file) has no recognisable shape: mask it in every log line from here on
   registerSecret(settings.enrollKey);
   for (const line of leftoverWarnings(settings)) log.warn(line);
 

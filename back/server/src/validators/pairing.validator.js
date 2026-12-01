@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { optionalString } from "./_helpers.js";
+import { emptyToUndefined, optionalString } from "./_helpers.js";
 
 /** The 6-digit key as typed: spaces and dashes are ignored. */
 const pairingCode = z
@@ -22,7 +22,10 @@ export const pairAppSchema = z.object({
 // POST /pair/enroll — a recorder box set up from its .env (PLAN-002 Phase I)
 export const enrollDeviceSchema = z.object({
   enrollKey: z.string().trim().min(1).max(500),
-  venueId: z.string().trim().regex(/^[A-Za-z0-9-]{1,50}$/, "Invalid venue ID"),
+  // CR-053 (standalone): optional — without it, the key's company's only Active venue
+  venueId: emptyToUndefined(
+    z.string().trim().regex(/^[A-Za-z0-9-]{1,50}$/, "Invalid venue ID").optional()
+  ),
   name: optionalString(100),
   agentVersion: optionalString(50),
 });

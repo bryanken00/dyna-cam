@@ -371,7 +371,8 @@ export function createApi({
       request("POST", "/enroll", {
         root: `${apiUrl}/api/v1/pair`,
         auth: false,
-        json: { enrollKey, venueId, ...(name ? { name } : {}), agentVersion },
+        // CR-053: no venue → the API picks the key's company's only venue
+        json: { enrollKey, ...(venueId ? { venueId } : {}), ...(name ? { name } : {}), agentVersion },
       }),
 
     getConfig: (signal) => request("GET", "/config", { signal }),

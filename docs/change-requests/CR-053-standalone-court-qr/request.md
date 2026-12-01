@@ -20,6 +20,15 @@
   when no company exists yet; and the box enroll key (`BOX_ENROLL_KEY`, at least 32 characters)
   stamped on that company on every run — the same value goes in `edge/.env` as `ENROLL_KEY`. No
   super admin is created.
+- 2026-12-01 — bryanken00: *"we should remove the ENROLL_KEY and VENUE_ID on standalone. Also no
+  creation of venue direct to create court if standalone."* (1) **One venue:** setup also makes the
+  company's venue (`VENUE_NAME`, default the company name); Admin → Venues opens it directly (its
+  courts and **Add court**), with no Add venue or Delete venue. (2) **No `ENROLL_KEY` / `VENUE_ID`
+  in `edge/.env`:** setup writes the box enroll key to a private file, `back/.box-enroll-key`
+  (0600, git-ignored; `BOX_ENROLL_KEY` is gone), and the box on the same machine reads it; a box
+  that sends no venue is enrolled into its company's only venue. A key is still required — "same
+  machine" alone can't be trusted, because the web client's dev server forwards `/api` from the
+  same machine.
 
 > **Branch:** `standalone` only. This edition is **not** merged into `main`; `main` keeps booking,
 > payments and the player app.
@@ -79,7 +88,9 @@ setup small: no player app, no Google sign-in, no Xendit.
 - **Home page:** describes scan → start → play, watch, save → Google Drive. No Book a court.
 
 - **No back office** (revision): `/backoffice` and `/api/v1/backoffice/*` are gone; `npm run
-  db:setup` makes the company, its Owner and the box enroll key from `back/.env`.
+  db:setup` makes the company, its Owner, its one venue and the box enroll key (a private file the
+  box on the same machine reads — no `ENROLL_KEY` / `VENUE_ID` in `edge/.env`).
+- **One venue** (revision): Admin → Venues opens it directly; no Add venue or Delete venue.
 
 **Out**
 

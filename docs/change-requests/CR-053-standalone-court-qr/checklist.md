@@ -26,6 +26,11 @@
 - [x] Front (revision): `/backoffice` route removed
 - [x] Docs (revision): standalone-local-setup.md, CLAUDE.md note
 
+- [x] Back (revision 4): setup makes the one venue; key file `back/.box-enroll-key` instead of `BOX_ENROLL_KEY`; `/pair/enroll` without `venueId` → the company's only venue (several → refused, none → 409)
+- [x] Edge (revision 4): `ENROLL_KEY` / `VENUE_ID` optional — key read from `../back/.box-enroll-key`, no venue sent
+- [x] Front (revision 4): Venues opens the only venue; no Add venue / Delete venue
+- [x] Tests + docs (revision 4)
+
 ## Acceptance
 
 - [ ] Sidebar shows only the three modules
@@ -37,7 +42,8 @@
 - [ ] New game in Sessions records at once, Free; busy court refused
 - [ ] Venue page has no booking sections; Dashboard no cash cards
 - [ ] `/book`, `/me/games`, `/booking/...` go home
-- [ ] `/backoffice` goes home; fresh `db:setup` → Owner signs in, box enrols with `BOX_ENROLL_KEY`
+- [ ] `/backoffice` goes home; fresh `db:setup` → Owner signs in, box enrols with no `ENROLL_KEY` / `VENUE_ID`
+- [ ] Admin → Venues opens the venue's courts directly; no Add venue
 
 ## Wrap-up
 

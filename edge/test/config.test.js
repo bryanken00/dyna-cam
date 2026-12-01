@@ -62,18 +62,64 @@ describe("loadConfig", () => {
     assert.equal(parseEnrollment({ ...base, BOX_NAME: "x".repeat(150) }, dir).boxName.length, 100);
   });
 
-  it("needs ENROLL_KEY + VENUE_ID until the box has device.json", () => {
+  it("needs an enroll key until the box has device.json; VENUE_ID is optional (CR-053)", () => {
     const fresh = dataDir(false);
     const done = dataDir(true);
-    const env = { API_URL: "https://x.test" };
-    assert.throws(() => loadConfig({ ...env, DATA_DIR: fresh }), /Missing ENROLL_KEY/);
+    const noFile = path.join(fresh, "no-such.key");
+    const env = { API_URL: "https://x.test", ENROLL_KEY_FILE: noFile };
+    assert.throws(
+      () => loadConfig({ ...env, DATA_DIR: fresh }),
+      (err) => {
+        assert.ok(err instanceof ConfigError);
+        assert.match(err.message, /isn't enrolled and has no enroll key/);
+        assert.match(err.message, /npm run db:setup/);
+        assert.ok(err.message.includes(noFile), "names the key file it looked for");
+        return true;
+      }
+    );
     const enrolled = loadConfig({ ...env, DATA_DIR: done });
     assert.equal(enrolled.enrollKey, null);
     assert.equal(enrolled.venueId, null);
-    assert.throws(
-      () => loadConfig({ ...env, DATA_DIR: fresh, ENROLL_KEY: KEY }),
-      /Missing VENUE_ID/
+    // A key without VENUE_ID: the API picks the company's only venue
+    const noVenue = loadConfig({ ...env, DATA_DIR: fresh, ENROLL_KEY: KEY });
+    assert.equal(noVenue.enrollKey, KEY);
+    assert.equal(noVenue.enrollKeySource, "ENROLL_KEY");
+    assert.equal(noVenue.venueId, null);
+  });
+
+  it("reads the key from the API's key file on this machine when ENROLL_KEY is empty (CR-053)", () => {
+    const fresh = dataDir(false);
+    const file = path.join(fresh, "box-enroll.key");
+    fs.writeFileSync(file, `${KEY}\n`, { mode: 0o600 });
+    const cfg = loadConfig({ API_URL: "https://x.test", DATA_DIR: fresh, ENROLL_KEY_FILE: file });
+    assert.equal(cfg.enrollKey, KEY);
+    assert.equal(cfg.enrollKeySource, file);
+    assert.equal(cfg.venueId, null);
+    // ENROLL_KEY wins over the file
+    const other = "o".repeat(40);
+    const own = loadConfig({ API_URL: "https://x.test", DATA_DIR: fresh, ENROLL_KEY_FILE: file, ENROLL_KEY: other });
+    assert.equal(own.enrollKey, other);
+    // Already enrolled: the file isn't needed (or read)
+    assert.equal(
+      loadConfig({ API_URL: "https://x.test", DATA_DIR: dataDir(true), ENROLL_KEY_FILE: file }).enrollKey,
+      null
     );
+    // A file with a short key: say so, without echoing it
+    fs.writeFileSync(file, "short-key\n");
+    assert.throws(
+      () => loadConfig({ API_URL: "https://x.test", DATA_DIR: fresh, ENROLL_KEY_FILE: file }),
+      (err) => {
+        assert.match(err.message, /doesn't hold a usable enroll key/);
+        assert.ok(!err.message.includes("short-key"));
+        return true;
+      }
+    );
+    // The default is back/.box-enroll-key next to edge/
+    assert.equal(
+      parseEnrollment({ ENROLL_KEY: KEY }, fresh).enrollKeySource,
+      "ENROLL_KEY"
+    );
+    assert.ok(ROOT_DIR && path.resolve(ROOT_DIR, "../back/.box-enroll-key").endsWith(path.join("back", ".box-enroll-key")));
   });
 
   it("rejects a short ENROLL_KEY and a malformed VENUE_ID, without echoing the key", () => {

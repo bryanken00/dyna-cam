@@ -1,11 +1,15 @@
 // CR-053 (standalone edition) — no back office. `npm run db:setup` makes the company, its
-// Owner and the box enroll key from back/.env (scripts/_seed-standalone.js); `db:data`
-// re-applies them after the demo load (scripts/seed-standalone.js). /api/v1/backoffice/*
-// is not mounted. A box enrols with ENROLL_KEY = BOX_ENROLL_KEY, only into that
-// company's venues.
+// Owner, its one venue and the box enroll key (scripts/_seed-standalone.js); `db:data`
+// re-applies them after the demo load (scripts/seed-standalone.js). The key lives in a
+// private file (back/.box-enroll-key; BOX_ENROLL_KEY_FILE here) that the recorder box on
+// the same machine reads, and a box that names no venue enrols into its company's only
+// one. /api/v1/backoffice/* is not mounted.
 
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import argon2 from "argon2";
 
@@ -21,14 +25,25 @@ import {
 const sha256 = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const KEY_A = "standalone-box-key-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const KEY_B = "standalone-box-key-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "standalone-key-"));
+let fileNo = 0;
+/** A key file path of its own (written when `key` is given). */
+const keyFile = (key) => {
+  fileNo += 1;
+  const file = path.join(TMP, `box-${fileNo}.key`);
+  if (key !== undefined) fs.writeFileSync(file, `${key}\n`, { mode: 0o600 });
+  return file;
+};
 const OWNER_SETUP = {
   COMPANY_NAME: "Court Kings",
   OWNER_EMAIL: "owner@courtkings.test",
   OWNER_PASSWORD: "Court-Kings-Passw0rd",
   OWNER_FIRST_NAME: "",
   OWNER_LAST_NAME: "",
-  BOX_ENROLL_KEY: KEY_A,
+  VENUE_NAME: "",
 };
+
+after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 
 describe("standalone setup (CR-053)", () => {
   describe("setup script", () => {
@@ -50,22 +65,28 @@ describe("standalone setup (CR-053)", () => {
         `SELECT
            (SELECT COUNT(*) FROM \`${name}\`.companies) AS companies,
            (SELECT COUNT(*) FROM \`${name}\`.users) AS users,
+           (SELECT COUNT(*) FROM \`${name}\`.venues) AS venues,
            (SELECT COUNT(*) FROM \`${name}\`.platform_admins) AS superAdmins`
       );
-      return { companies: Number(row.companies), users: Number(row.users), superAdmins: Number(row.superAdmins) };
+      return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)]));
     };
 
-    it("refuses an unusable OWNER_PASSWORD or BOX_ENROLL_KEY before creating anything", async () => {
+    it("refuses an unusable OWNER_PASSWORD or key file before creating anything", async () => {
       const name = newTestDatabaseName();
       extra.push(name);
       const cases = [
         [{ OWNER_PASSWORD: "short" }, /at least 8/],
         [{ OWNER_PASSWORD: "password123" }, /too common/],
-        [{ BOX_ENROLL_KEY: "too-short" }, /BOX_ENROLL_KEY must be 32/],
-        [{ BOX_ENROLL_KEY: `${"k".repeat(20)} ${"k".repeat(20)}` }, /can't contain spaces/],
+        [{ BOX_ENROLL_KEY_FILE: keyFile("too-short") }, /doesn't hold a usable box enroll key/],
+        [{ BOX_ENROLL_KEY_FILE: keyFile(`${"k".repeat(20)} ${"k".repeat(20)}`) }, /usable box enroll key/],
       ];
       for (const [env, message] of cases) {
-        const run = runScript("setup-database.js", { DB_DATABASE: name, ...OWNER_SETUP, ...env });
+        const run = runScript("setup-database.js", {
+          DB_DATABASE: name,
+          ...OWNER_SETUP,
+          BOX_ENROLL_KEY_FILE: keyFile(),
+          ...env,
+        });
         assert.equal(run.ok, false, JSON.stringify(env));
         assert.match(run.output, message);
       }
@@ -75,28 +96,37 @@ describe("standalone setup (CR-053)", () => {
     it("without OWNER_EMAIL / OWNER_PASSWORD makes nothing and says what to set — no super admin either", async () => {
       const name = newTestDatabaseName();
       extra.push(name);
+      const file = keyFile();
       const run = runScript("setup-database.js", {
         DB_DATABASE: name,
         OWNER_EMAIL: "",
         OWNER_PASSWORD: "",
-        BOX_ENROLL_KEY: "",
+        BOX_ENROLL_KEY_FILE: file,
         SUPERADMIN_EMAIL: "",
         SUPERADMIN_PASSWORD: "",
       });
       assert.equal(run.ok, true, run.output);
       assert.match(run.output, /Set OWNER_EMAIL and OWNER_PASSWORD/);
-      assert.deepEqual(await counts(name), { companies: 0, users: 0, superAdmins: 0 });
+      assert.deepEqual(await counts(name), { companies: 0, users: 0, venues: 0, superAdmins: 0 });
+      assert.equal(fs.existsSync(file), false, "no key file without a company");
     });
 
-    it("makes the company, its Owner (no forced change, every permission) and the box enroll key", async () => {
+    it("makes the company, its Owner (no forced change, every permission), its venue and the key file", async () => {
       const name = newTestDatabaseName();
       extra.push(name);
-      const run = runScript("setup-database.js", { DB_DATABASE: name, ...OWNER_SETUP });
+      const file = keyFile();
+      const run = runScript("setup-database.js", { DB_DATABASE: name, ...OWNER_SETUP, BOX_ENROLL_KEY_FILE: file });
       assert.equal(run.ok, true, run.output);
       assert.match(run.output, /Password: the value of OWNER_PASSWORD/);
       assert.ok(!run.output.includes(OWNER_SETUP.OWNER_PASSWORD), "the password is never printed");
-      assert.ok(!run.output.includes(KEY_A), "the key is never printed");
-      assert.deepEqual(await counts(name), { companies: 1, users: 1, superAdmins: 0 });
+      assert.deepEqual(await counts(name), { companies: 1, users: 1, venues: 1, superAdmins: 0 });
+
+      // The key file: made once, private, 32 random bytes; only its hash in the database
+      assert.ok(fs.existsSync(file));
+      if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+      const key = fs.readFileSync(file, "utf8").trim();
+      assert.equal(key.length, 43);
+      assert.ok(!run.output.includes(key), "the key is never printed");
 
       const [[company]] = await server.query(
         `SELECT name, slug, status, enrollKeyHash FROM \`${name}\`.companies`
@@ -104,7 +134,10 @@ describe("standalone setup (CR-053)", () => {
       assert.equal(company.name, "Court Kings");
       assert.equal(company.slug, "default");
       assert.equal(company.status, "Active");
-      assert.equal(company.enrollKeyHash, sha256(KEY_A));
+      assert.equal(company.enrollKeyHash, sha256(key));
+
+      const [[venue]] = await server.query(`SELECT name, status FROM \`${name}\`.venues`);
+      assert.deepEqual({ ...venue }, { name: "Court Kings", status: "Active" });
 
       const [[owner]] = await server.query(
         `SELECT u.firstName, u.lastName, c.password, c.mustChangePassword, r.roleName
@@ -127,30 +160,33 @@ describe("standalone setup (CR-053)", () => {
       assert.ok(Number(perms.total) > 0);
       assert.equal(Number(perms.granted), Number(perms.total));
 
-      // Re-run: no second company; the Owner is kept as it is (a changed OWNER_PASSWORD
-      // doesn't reset it); a changed BOX_ENROLL_KEY replaces the key
+      // Re-run: nothing new; the Owner is kept (a changed OWNER_PASSWORD doesn't reset it),
+      // the venue isn't doubled, the same key file is used
       const again = runScript("setup-database.js", {
         DB_DATABASE: name,
         ...OWNER_SETUP,
         OWNER_PASSWORD: "Another-Passw0rd-123",
-        BOX_ENROLL_KEY: KEY_B,
+        VENUE_NAME: "Another Venue",
+        BOX_ENROLL_KEY_FILE: file,
       });
       assert.equal(again.ok, true, again.output);
       assert.match(again.output, /already exists — kept as it is \(Owner: owner@courtkings\.test\)/);
-      assert.match(again.output, /Box enroll key set from BOX_ENROLL_KEY/);
-      assert.deepEqual(await counts(name), { companies: 1, users: 1, superAdmins: 0 });
+      assert.match(again.output, /Box enroll key already set/);
+      assert.deepEqual(await counts(name), { companies: 1, users: 1, venues: 1, superAdmins: 0 });
+      assert.equal(fs.readFileSync(file, "utf8").trim(), key);
       const [[kept]] = await server.query(
         `SELECT c.password FROM \`${name}\`.credentials c WHERE c.email = ?`,
         [OWNER_SETUP.OWNER_EMAIL]
       );
       assert.ok(await argon2.verify(kept.password, OWNER_SETUP.OWNER_PASSWORD));
+
+      // Another key file (or a deleted one, re-made) replaces the key — db:data's last step
+      const other = keyFile(KEY_B);
+      const rekey = runScript("seed-standalone.js", { DB_DATABASE: name, ...OWNER_SETUP, BOX_ENROLL_KEY_FILE: other });
+      assert.equal(rekey.ok, true, rekey.output);
+      assert.match(rekey.output, /Box enroll key set from/);
       const [[rekeyed]] = await server.query(`SELECT enrollKeyHash FROM \`${name}\`.companies`);
       assert.equal(rekeyed.enrollKeyHash, sha256(KEY_B));
-
-      // Same key again: nothing to change
-      const same = runScript("seed-standalone.js", { DB_DATABASE: name, ...OWNER_SETUP, BOX_ENROLL_KEY: KEY_B });
-      assert.equal(same.ok, true, same.output);
-      assert.match(same.output, /already matches BOX_ENROLL_KEY/);
     });
   });
 
@@ -164,7 +200,7 @@ describe("standalone setup (CR-053)", () => {
     const enrol = (enrollKey, venueId, name = "Box") => {
       ipNo += 1;
       return ctx.api("POST", "/pair/enroll", {
-        body: { enrollKey, venueId, name, agentVersion: "test" },
+        body: { enrollKey, ...(venueId === undefined ? {} : { venueId }), name, agentVersion: "test" },
         headers: { "X-Forwarded-For": `198.18.1.${ipNo}` },
       });
     };
@@ -172,13 +208,13 @@ describe("standalone setup (CR-053)", () => {
       assert.equal(res.status, 400, JSON.stringify(res.body));
       assert.match(res.body.message, /isn't accepted/);
     };
-    /** db:data's last step, against this test's database. */
+    /** db:data's last step, against this test's database, with the key in its own file. */
     const applyKey = (key) => {
       const run = runScript("seed-standalone.js", {
         DB_DATABASE: ctx.database,
         OWNER_EMAIL: "",
         OWNER_PASSWORD: "",
-        BOX_ENROLL_KEY: key,
+        BOX_ENROLL_KEY_FILE: keyFile(key),
       });
       assert.equal(run.ok, true, run.output);
       return run;
@@ -186,10 +222,7 @@ describe("standalone setup (CR-053)", () => {
 
     before(async () => {
       ctx = await startTestApp({ env: { PAIR_MAX_FAILURES: "1000", RATE_LIMIT_PAIR_POINTS: "1000" } });
-      const owner = await ctx.owner();
-      home.venueId = (
-        await ctx.api("POST", "/admin/venues", { token: owner.token, body: { name: "Home Courts" } })
-      ).data.venueId;
+      home.owner = await ctx.owner();
       const company = await ctx.createCompany("Other Club");
       other.venueId = (
         await ctx.api("POST", "/admin/venues", { token: company.owner.token, body: { name: "Other Courts" } })
@@ -211,21 +244,56 @@ describe("standalone setup (CR-053)", () => {
       }
     });
 
-    it("a box enrols with BOX_ENROLL_KEY into the company's venue, and nowhere else", async () => {
-      refused(await enrol(KEY_A, home.venueId)); // no key yet
+    it("a box with no VENUE_ID waits (409 NO_VENUE) while the company has no venue", async () => {
+      // The harness's default company starts with no venue; setup would make one
       applyKey(KEY_A);
-      const box = await enrol(KEY_A, home.venueId, "Court Box");
-      assert.equal(box.status, 201, JSON.stringify(box.body));
-      refused(await enrol(KEY_A, other.venueId)); // another company's venue
+      const [[{ n }]] = await ctx.sql.query(
+        `SELECT COUNT(*) AS n FROM venues v INNER JOIN companies c ON c.companyId = v.companyId
+         WHERE c.slug = 'default' AND v.status != 'Deleted'`
+      );
+      assert.equal(Number(n), 1, "seed-standalone made the one venue");
+      await ctx.sql.query(
+        `UPDATE venues v INNER JOIN companies c ON c.companyId = v.companyId
+         SET v.status = 'Deleted' WHERE c.slug = 'default'`
+      );
+      const waiting = await enrol(KEY_A);
+      assert.equal(waiting.status, 409, JSON.stringify(waiting.body));
+      assert.equal(waiting.body.code, "NO_VENUE");
+      refused(await enrol(KEY_B)); // a wrong key is still just refused
     });
 
-    it("a changed BOX_ENROLL_KEY stops the old one; enrolled boxes keep working", async () => {
-      applyKey(KEY_A);
-      const box = await enrol(KEY_A, home.venueId, "Before");
-      assert.equal(box.status, 201);
+    it("a box with no VENUE_ID enrols into the company's only venue", async () => {
+      home.venueId = (
+        await ctx.api("POST", "/admin/venues", { token: home.owner.token, body: { name: "Home Courts" } })
+      ).data.venueId;
+      const box = await enrol(KEY_A, undefined, "Court Box");
+      assert.equal(box.status, 201, JSON.stringify(box.body));
+      assert.equal(box.data.venue.venueId, home.venueId);
+      const [[device]] = await ctx.sql.query(`SELECT venueId FROM devices WHERE deviceId = ?`, [
+        box.data.device.deviceId,
+      ]);
+      assert.equal(device.venueId, home.venueId);
+      // Naming a venue still works, only the company's own
+      assert.equal((await enrol(KEY_A, home.venueId)).status, 201);
+      refused(await enrol(KEY_A, other.venueId));
+    });
+
+    it("refuses a box with no VENUE_ID when the company has several venues", async () => {
+      const second = await ctx.api("POST", "/admin/venues", {
+        token: home.owner.token,
+        body: { name: "Second Courts" },
+      });
+      refused(await enrol(KEY_A));
+      assert.equal((await enrol(KEY_A, second.data.venueId)).status, 201);
+      await ctx.sql.query(`UPDATE venues SET status = 'Deleted' WHERE venueId = ?`, [second.data.venueId]);
+    });
+
+    it("a new key file stops the old key; enrolled boxes keep working", async () => {
+      const box = await enrol(KEY_A, undefined, "Before");
+      assert.equal(box.status, 201, JSON.stringify(box.body));
       applyKey(KEY_B);
-      refused(await enrol(KEY_A, home.venueId));
-      assert.equal((await enrol(KEY_B, home.venueId, "After")).status, 201);
+      refused(await enrol(KEY_A));
+      assert.equal((await enrol(KEY_B, undefined, "After")).status, 201);
       const beat = await ctx.api("POST", "/device/heartbeat", {
         body: { cameras: [] },
         headers: { Authorization: `Device ${box.data.token}` },
@@ -234,14 +302,13 @@ describe("standalone setup (CR-053)", () => {
     });
 
     it("refuses the key while the company is suspended", async () => {
-      applyKey(KEY_A);
       await ctx.sql.query(`UPDATE companies SET status = 'Suspended' WHERE slug = 'default'`);
       try {
-        refused(await enrol(KEY_A, home.venueId));
+        refused(await enrol(KEY_B));
       } finally {
         await ctx.sql.query(`UPDATE companies SET status = 'Active' WHERE slug = 'default'`);
       }
-      assert.equal((await enrol(KEY_A, home.venueId)).status, 201);
+      assert.equal((await enrol(KEY_B)).status, 201);
     });
 
     it("ctx.pairBox still enrols with the venue's company key", async () => {

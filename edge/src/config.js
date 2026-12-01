@@ -67,29 +67,56 @@ export const ENROLL_KEY_MIN = 32;
 const VENUE_ID = /^[A-Za-z0-9-]{1,50}$/;
 
 /**
+ * CR-053 (standalone edition): the key file `npm run db:setup` writes next to the API on
+ * this machine (back/.box-enroll-key). ENROLL_KEY_FILE moves it (relative to edge/).
+ */
+export const DEFAULT_ENROLL_KEY_FILE = path.join("..", "back", ".box-enroll-key");
+
+/** The key in the file, or null when there's no file. Never echoes the key. */
+function readEnrollKeyFile(file) {
+  try {
+    return fs.readFileSync(file, "utf8").trim() || null;
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw new ConfigError(
+      `Can't read the box enroll key file ${file} (${err.code || err.message}) — run the box as the ` +
+        "same user as the API, or set ENROLL_KEY in .env"
+    );
+  }
+}
+
+/**
  * How the box gets its token (credentials.js): DATA_DIR/device.json from an
- * earlier enrolment, else ENROLL_KEY + VENUE_ID (+ BOX_NAME) to enrol once.
- * Without device.json both are required.
+ * earlier enrolment, else an enroll key (+ VENUE_ID, + BOX_NAME) to enrol once.
+ * CR-053 (standalone): the key is ENROLL_KEY, else the API's key file on this machine
+ * (back/.box-enroll-key, made by npm run db:setup); VENUE_ID is optional — without it the
+ * API picks the key's company's only venue.
  */
 export function parseEnrollment(env, dataDir, { hostname = os.hostname } = {}) {
-  const enrollKey = String(env.ENROLL_KEY ?? "").trim();
+  let enrollKey = String(env.ENROLL_KEY ?? "").trim();
   const venueId = String(env.VENUE_ID ?? "").trim();
   const enrolled = fs.existsSync(path.join(dataDir, "device.json"));
+  const keyFile = path.resolve(
+    ROOT_DIR,
+    String(env.ENROLL_KEY_FILE ?? "").trim() || DEFAULT_ENROLL_KEY_FILE
+  );
+  let enrollKeySource = enrollKey ? "ENROLL_KEY" : null;
+  if (!enrollKey && !enrolled) {
+    enrollKey = readEnrollKeyFile(keyFile) || "";
+    if (enrollKey) enrollKeySource = keyFile;
+  }
   if (!enrollKey && !enrolled) {
     throw new ConfigError(
-      "Missing ENROLL_KEY. Set ENROLL_KEY (the venue's company's Box enroll key from the back office; " +
-        "standalone: BOX_ENROLL_KEY from the API's back/.env) " +
-        "and VENUE_ID (Admin → Venues → the venue → Venue ID → Copy) in .env — see .env.example."
+      `This box isn't enrolled and has no enroll key. Standalone: run npm run db:setup in back/ — it ` +
+        `writes ${keyFile}, which the box reads by itself. Otherwise set ENROLL_KEY (the venue's ` +
+        "company's Box enroll key) in .env — see .env.example."
     );
   }
   if (enrollKey && enrollKey.length < ENROLL_KEY_MIN) {
     throw new ConfigError(
-      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the company's Box enroll key from the back office (standalone: BOX_ENROLL_KEY in back/.env)`
-    );
-  }
-  if (enrollKey && !venueId) {
-    throw new ConfigError(
-      "Missing VENUE_ID: the ID of this box's venue (Admin → Venues → the venue → Venue ID → Copy)"
+      enrollKeySource === "ENROLL_KEY"
+        ? `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the company's Box enroll key from the back office`
+        : `${keyFile} doesn't hold a usable enroll key (at least ${ENROLL_KEY_MIN} characters) — delete it and run npm run db:setup in back/ again`
     );
   }
   if (venueId && !VENUE_ID.test(venueId)) {
@@ -101,12 +128,17 @@ export function parseEnrollment(env, dataDir, { hostname = os.hostname } = {}) {
     0,
     100
   );
-  return { enrollKey: enrollKey || null, venueId: venueId || null, boxName: boxName || null };
+  return {
+    enrollKey: enrollKey || null,
+    enrollKeySource,
+    venueId: venueId || null,
+    boxName: boxName || null,
+  };
 }
 
 /** Settings from older setups that are no longer read — warned about, never used. */
 export function leftoverWarnings(settings) {
-  const hint = "a box enrols with ENROLL_KEY and VENUE_ID (see .env.example)";
+  const hint = "a box enrols with its enroll key (see .env.example)";
   return [
     settings.ignoredDeviceToken &&
       `DEVICE_TOKEN in .env is no longer used — ${hint}. You can delete the DEVICE_TOKEN line.`,
@@ -200,7 +232,7 @@ export function loadConfig(env = process.env, { interfaces = os.networkInterface
   const certRaw = String(env.CERT_PATH ?? "").trim();
   const certPath = certRaw ? path.resolve(ROOT_DIR, certRaw) : null;
   const dataDir = path.resolve(ROOT_DIR, env.DATA_DIR || "./data");
-  const { enrollKey, venueId, boxName } = parseEnrollment(env, dataDir);
+  const { enrollKey, enrollKeySource, venueId, boxName } = parseEnrollment(env, dataDir);
 
   return Object.freeze({
     apiUrl,
@@ -208,6 +240,7 @@ export function loadConfig(env = process.env, { interfaces = os.networkInterface
     ignoredPairingCode,
     ignoredButtons,
     enrollKey,
+    enrollKeySource,
     venueId,
     boxName,
     dataDir,

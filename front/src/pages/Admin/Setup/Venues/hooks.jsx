@@ -1,6 +1,6 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
-import { ArrowRight, Pencil, Trash2 } from "lucide-react";
+import { ArrowRight, Pencil } from "lucide-react";
 import RowActions from "../../../../components/RowActions";
 import StatusDot from "../../../../components/StatusDot";
 import { useDebounce } from "../../../../hooks/useDebounce";
@@ -9,11 +9,7 @@ import { decodeHTML } from "../../../../utils/decode-html";
 import { formatPhoneDisplay } from "../../../../utils/phoneFormat";
 import { formatPeso, venuePath } from "../../../../utils/dynaCam";
 import { getImageUrl } from "../../../../utils/upload";
-import { confirm } from "../../../../store/confirmStore";
-import {
-  useGetVenues,
-  useDeleteVenue,
-} from "../../../../services/requests/admin/venues";
+import { useGetVenues } from "../../../../services/requests/admin/venues";
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -49,8 +45,6 @@ export const useVenueHooks = () => {
     { enabled: canList },
   );
 
-  const deleteMutation = useDeleteVenue();
-
   // ─── Handlers ──────────────────────────────────────────────────────
   const handleTableChange = useCallback((next) => {
     setPagination({ current: next.current, pageSize: next.pageSize });
@@ -71,11 +65,6 @@ export const useVenueHooks = () => {
     setPagination((prev) => ({ ...prev, current: 1 }));
   }, []);
 
-  const handleCreate = useCallback(() => {
-    setSelectedVenue(null);
-    setDrawerOpen(true);
-  }, []);
-
   const handleEdit = useCallback((record) => {
     setSelectedVenue(record);
     setDrawerOpen(true);
@@ -86,31 +75,8 @@ export const useVenueHooks = () => {
     setSelectedVenue(null);
   }, []);
 
-  // Deleting a venue takes its courts and recorder boxes with it — say so.
-  const handleDeleteRequest = useCallback(
-    async (record) => {
-      const courts = Number(record.courtCount) || 0;
-      const devices = Number(record.deviceCount) || 0;
-      const ok = await confirm({
-        title: "Delete venue",
-        description: `Delete "${decodeHTML(record.name)}"? Its ${plural(
-          courts,
-          "court",
-          "courts",
-        )} will be removed too, and its ${plural(
-          devices,
-          "recorder box is",
-          "recorder boxes are",
-        )} revoked. Clips already saved stay until they expire. This can't be undone.`,
-        confirmText: "Delete venue",
-        cancelText: "Cancel",
-        danger: true,
-      });
-      if (ok) deleteMutation.mutate(record.venueId);
-    },
-    [deleteMutation],
-  );
-
+  // CR-053 (standalone): one venue — no New venue and no Delete venue (setup makes it,
+  // and the recorder box enrols into it)
   // ⋮ menu: Edit, divider, Delete (danger)
   const handleOpen = useCallback(
     (record) => navigate(venuePath(record.venueId)),
@@ -136,17 +102,9 @@ export const useVenueHooks = () => {
           icon: <Pencil className="w-4 h-4" />,
           onClick: () => handleEdit(record),
         },
-        { type: "divider" },
-        {
-          key: "delete",
-          label: "Delete venue",
-          icon: <Trash2 className="w-4 h-4" />,
-          danger: true,
-          onClick: () => handleDeleteRequest(record),
-        },
       ];
     },
-    [canWrite, handleOpen, handleEdit, handleDeleteRequest],
+    [canWrite, handleOpen, handleEdit],
   );
 
   const { current, pageSize } = pagination;
@@ -328,11 +286,23 @@ export const useVenueHooks = () => {
   );
 
   const venues = apiData?.data?.venues || [];
+  const total = apiData?.data?.pagination?.total || 0;
+
+  // CR-053 (standalone): the company's one venue opens straight away — its courts and
+  // Add court. Only with no filter set, so a search still shows the list.
+  const onlyVenue =
+    !filters.search && !filters.status && total === 1 && venues[0]?.status !== "Deleted"
+      ? venues[0]
+      : null;
+  useEffect(() => {
+    if (onlyVenue) navigate(venuePath(onlyVenue.venueId), { replace: true });
+  }, [onlyVenue, navigate]);
 
   return {
     // apiData = { success, message, data: { venues, pagination } }
     data: venues,
-    pagination: { ...pagination, total: apiData?.data?.pagination?.total || 0 },
+    pagination: { ...pagination, total },
+    isOpeningOnlyVenue: Boolean(onlyVenue),
     filters,
     isLoading,
     isFetching,
@@ -347,7 +317,6 @@ export const useVenueHooks = () => {
     handleClearFilters,
     drawerOpen,
     selectedVenue,
-    handleCreate,
     handleDrawerClose,
   };
 };

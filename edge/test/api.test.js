@@ -112,6 +112,12 @@ describe("device API client", () => {
     assert.equal(seen.at(-1).headers.authorization, "Device dcb_new");
   });
 
+  it("sends no venueId when the box has none (CR-053: the API picks the company's only venue)", async () => {
+    const client = createApi({ apiUrl: baseUrl, userAgent: "DynaCamRecorder/1.0.0" });
+    await client.enroll({ enrollKey: "e".repeat(64), venueId: null, agentVersion: "1.0.0" });
+    assert.deepEqual(JSON.parse(seen.at(-1).body), { enrollKey: "e".repeat(64), agentVersion: "1.0.0" });
+  });
+
   it("calls onUnauthorized on a 401 from a device route", async () => {
     let calls = 0;
     const client = createApi({

@@ -163,7 +163,12 @@ export const loadTestEnv = (overrides = {}) => {
     COMPANY_NAME: "",
     OWNER_EMAIL: "",
     OWNER_PASSWORD: "",
-    BOX_ENROLL_KEY: "",
+    VENUE_NAME: "",
+    // never back/.box-enroll-key: a file of this run's own (setup makes none without a company)
+    BOX_ENROLL_KEY_FILE: path.join(
+      os.tmpdir(),
+      `tpl-box-key-${process.pid}-${crypto.randomBytes(4).toString("hex")}`
+    ),
     // The app runs from a temp directory, so key paths must be absolute
     jwtAuthPrivatePath: path.resolve(
       BACK,

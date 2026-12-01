@@ -38,7 +38,7 @@ async function main() {
   let connection;
 
   try {
-    // Fail on a bad OWNER_PASSWORD / BOX_ENROLL_KEY before anything is dropped
+    // Fail on a bad OWNER_PASSWORD / box enroll key file before anything is dropped
     checkStandaloneSeedEnv();
 
     console.log("⚠️  WARNING: This will DROP all tables and recreate them!");

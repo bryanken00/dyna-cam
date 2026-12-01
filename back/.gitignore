@@ -10,3 +10,6 @@ logs
 .env
 # CR-033: the payment sandbox's test checkouts
 /storage
+
+# CR-053 (standalone): the recorder box enroll key (made by npm run db:setup, 0600)
+/.box-enroll-key
