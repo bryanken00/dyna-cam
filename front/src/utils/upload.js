@@ -2,7 +2,9 @@
  * Upload utility helpers (no API calls — those live in services/api/upload.js)
  */
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4021";
+// PLAN-011: VITE_API_URL set to "" (the standalone Windows build, served by the API itself)
+// means this same site — links stay relative. Unset (no .env) → the local dev API.
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4021";
 
 /**
  * Get full image URL from a server path.

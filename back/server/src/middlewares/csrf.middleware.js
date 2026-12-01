@@ -57,6 +57,13 @@ if (
 const isProduction = process.env.NODE_ENV === "production";
 const allowCrossSite = process.env.ALLOW_CROSS_SITE_CSRF === "true";
 const forceSecure = process.env.COOKIE_SECURE === "true";
+// PLAN-011 (standalone Windows install): the venue PC serves Admin over plain HTTP on its
+// LAN. Browsers drop a Secure / __Host- cookie there, so staff couldn't sign in; an
+// explicit COOKIE_SECURE=false lets production run without HTTPS (sameSite stays strict).
+const plainHttp = isProduction && process.env.COOKIE_SECURE === "false";
+if (plainHttp) {
+  logger.warn("COOKIE_SECURE=false: the CSRF cookie is not Secure — only for a plain-HTTP LAN install");
+}
 
 /**
  * Determine cookie settings based on environment
@@ -83,11 +90,11 @@ const getCookieConfig = () => {
     };
   }
 
-  // Production same-origin (Scenario 3)
+  // Production same-origin (Scenario 3) — PLAN-011: not Secure on a plain-HTTP LAN install
   if (isProduction) {
     return {
       sameSite: "strict",
-      secure: true,
+      secure: !plainHttp,
     };
   }
 
@@ -100,7 +107,7 @@ const getCookieConfig = () => {
 
 const cookieConfig = getCookieConfig();
 // Use __Host- prefix only in production (requires HTTPS and path=/)
-const cookieName = isProduction ? "__Host-csrf" : "csrf-token";
+const cookieName = isProduction && !plainHttp ? "__Host-csrf" : "csrf-token";
 
 const {
   generateCsrfToken: generateToken, // Use this to create CSRF tokens

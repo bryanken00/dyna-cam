@@ -6,6 +6,15 @@ How to run the **standalone edition** at a venue: the API (`back/`), the web cli
 and the recorder box (`edge/`) all on **one machine**, with the box connected to the local API.
 Game videos still go from the box straight to each court's **Google Drive** (CR-040).
 
+## Windows: install with the .exe (PLAN-011)
+
+On a Windows 10/11 PC, use **`DGSports-Standalone-Setup-<version>.exe`** instead of the steps
+below: install MySQL 8 first, run the `.exe`, answer its questions (MySQL login, this PC's LAN IP,
+company, Owner). It installs everything (Node, ffmpeg, the API with the website on port **4021**,
+the recorder box) as two auto-start Windows services. Build and details:
+[installer/windows/README.md](../installer/windows/README.md). The rest of this page is the manual
+setup (macOS, Linux, or a developer machine).
+
 ## Why one machine
 
 The box sends its token, the camera passwords and stream keys to the API. CR-044 lets it use plain

@@ -1,0 +1,4 @@
+# PLAN-011 build output and downloads (build.sh)
+/stage/
+/cache/
+/out/

@@ -1,0 +1,18 @@
+DGSports Standalone
+===================
+
+Copyright (c) DGSports. All rights reserved. This software is licensed to the venue that
+installs it for running its own courts. It may not be copied, resold or redistributed.
+
+This installer also contains third-party software, each under its own licence:
+
+- Node.js (https://nodejs.org) — MIT licence (node\LICENSE).
+- FFmpeg (https://ffmpeg.org), Windows build by gyan.dev — GNU General Public License
+  version 3 (ffmpeg\LICENSE). Its source code is available from https://ffmpeg.org/download.html
+  and https://www.gyan.dev/ffmpeg/builds/.
+- WinSW (https://github.com/winsw/winsw) — MIT licence, runs the Windows services.
+- The open-source JavaScript packages in back\node_modules, each under the licence in its own
+  folder.
+
+DGSports stores its data in your MySQL server, keeps game videos on this PC and sends them to
+the Google Drive you connect. Videos are not sent to DGSports.

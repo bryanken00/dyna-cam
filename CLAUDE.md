@@ -16,6 +16,10 @@
 > over plain http (allowed because it's the same machine) — [docs/standalone-local-setup.md](docs/standalone-local-setup.md).
 > Everything below describes `main`; where it talks about booking, the player app or the
 > court QR being gone, this edition differs.
+> **Windows installer (PLAN-011):** `installer/windows/build.sh` (macOS, `brew install makensis`) builds
+> `DGSports-Standalone-Setup-<version>.exe`: node.exe + ffmpeg + `back/` (with the website in `back/web`,
+> served by the API when `WEB_DIST` is set) + `edge/`, as WinSW services; `COOKIE_SECURE=false` lets
+> production run over plain HTTP. MySQL is installed separately. See `installer/windows/README.md`.
 
 The product was called **Dyna Cam** until CR-036 (2026-11-24); the repository, folders and code
 names (`DynaCam/`, `dynaCam.js`, `dyna-cam-api`) keep the old name, and the recorder box is still

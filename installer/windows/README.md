@@ -1,0 +1,71 @@
+# DGSports Standalone — Windows installer
+
+PLAN-011 ([plan](../../docs/plans/PLAN-011-windows-installer/plan.md)) · branch `standalone`
+
+`DGSports-Standalone-Setup-<version>.exe` installs the standalone edition (CR-053) on a venue's
+Windows 10/11 x64 PC:
+
+| Folder (default `C:\DGSports`) | What |
+| --- | --- |
+| `node\` | Node.js 22 (`node.exe`) |
+| `ffmpeg\` | `ffmpeg.exe`, `ffprobe.exe` (gyan.dev 9.1 essentials, GPL) |
+| `back\` | The API **and the website** (`web\`, served on port 4021 — `WEB_DIST`), `.env`, `auth-keys\`, `.box-enroll-key`, uploads, logs |
+| `edge\` | The recorder box, `.env`, `data\` (recordings) |
+| `services\` | WinSW: **DGSports API** and **DGSports Recorder** (auto start, restart on failure), their logs |
+| `tools\configure.mjs` | Writes the `.env` files and runs the database setup |
+
+**MySQL is not included.** Install MySQL 8 first, with a user that can create a database.
+
+## Build (macOS)
+
+```bash
+brew install makensis            # once
+installer/windows/build.sh       # → installer/windows/out/DGSports-Standalone-Setup-<version>.exe
+installer/windows/build.sh --stage   # stop before makensis, to look at installer/windows/stage/
+```
+
+It builds `front/` (same-origin API, no source maps) into `back/web`, stages `back/` with
+production `node_modules` **for Windows x64** (`npm ci --os=win32 --cpu=x64`; it checks argon2's
+and sharp's Windows binaries are there), copies `edge/`, and downloads Node, ffmpeg and WinSW
+once into `cache/`, checked against [`SHA256SUMS`](SHA256SUMS). The version is `back/package.json`'s.
+
+To move to a newer Node / ffmpeg / WinSW: change the name in `build.sh`, put its SHA-256 in
+`SHA256SUMS` (Node's from `https://nodejs.org/dist/v<ver>/SHASUMS256.txt`, ffmpeg's from the
+`.sha256` next to the zip), delete the old file in `cache/`, build.
+
+Tests for `configure.mjs`: `node --test "installer/windows/test/*.test.mjs"`.
+
+## Install (on the venue PC)
+
+1. Install MySQL 8 and note a user/password that can create a database.
+2. Reserve the PC's LAN IP in the router (the court QR signs contain it).
+3. Run the `.exe` as administrator. Windows SmartScreen warns about an unknown publisher (the
+   installer isn't code-signed yet): **More info → Run anyway**.
+4. Answer: install folder, MySQL login, the PC's LAN IP (pre-filled), company / venue / Owner
+   email and password, optionally the Google Drive OAuth client.
+5. Finish → **Open DGSports Admin** (`http://localhost:4021/admin`; other PCs and phones on the
+   network: `http://<LAN IP>:4021/admin`). Sign in as the Owner, add the courts, their cameras
+   and QR signs; connect each court's Google Drive **from a browser on this PC** (Google only
+   accepts `localhost`).
+
+The installer writes `back\.env` and `edge\.env`, makes the sign-in keys, sets up the database
+(migrations, company, Owner, venue, box key), removes the Owner password from `.env`, limits the
+secret files to SYSTEM and Administrators, installs and starts both services, opens TCP 4021
+(website/API) and 8090 (live view) in Windows Firewall (all network profiles — venue Wi-Fi is
+often "Public"), and adds **DGSports Admin** shortcuts.
+
+**Update:** run a newer `.exe`. It skips the questions, stops the services, replaces the code,
+keeps `.env`, keys, uploads, recordings and logs, applies new migrations and starts again.
+
+**Uninstall:** Apps & features → DGSports Standalone. It removes the services, firewall rules and
+code, and asks before deleting settings and data. The MySQL database is never deleted.
+
+## Troubleshooting
+
+| | |
+| --- | --- |
+| Setup failed during install | The details list shows why — usually the MySQL login or MySQL not running. Fix it and run the installer again. |
+| Admin doesn't open | `services.msc` → **DGSports API** running? Its log: `C:\DGSports\services\logs\DGSports-API.out.log` / `.err.log`. |
+| Box not recording | **DGSports Recorder** log in the same folder; camera addresses in Admin → the court. |
+| Phones can't open the QR page | Phone on the venue Wi-Fi (not a guest network with client isolation)? Firewall rule "DGSports website and API (TCP 4021)" present? |
+| Change a setting | Edit `C:\DGSports\back\.env` (as administrator), then restart **DGSports API** in `services.msc`. |

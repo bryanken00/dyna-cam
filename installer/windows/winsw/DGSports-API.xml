@@ -1,0 +1,21 @@
+<!-- PLAN-011: the DGSports API + website as a Windows service (WinSW 2.12, LocalSystem).
+     %BASE% is this folder (<install dir>\services). -->
+<service>
+  <id>DGSports-API</id>
+  <name>DGSports API</name>
+  <description>DGSports standalone: the API, the Admin website and the players' pages on port 4021.</description>
+  <executable>%BASE%\..\node\node.exe</executable>
+  <arguments>server\bin\www.js</arguments>
+  <workingdirectory>%BASE%\..\back</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>false</delayedAutoStart>
+  <onfailure action="restart" delay="5 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+  <logpath>%BASE%\logs</logpath>
+</service>

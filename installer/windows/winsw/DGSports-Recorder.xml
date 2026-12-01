@@ -1,0 +1,22 @@
+<!-- PLAN-011: the DGSports recorder box (edge/) as a Windows service (WinSW 2.12, LocalSystem).
+     Starts after the API; reads ..\back\.box-enroll-key to enrol itself (CR-053). -->
+<service>
+  <id>DGSports-Recorder</id>
+  <name>DGSports Recorder</name>
+  <description>DGSports standalone: records the court cameras and sends each game to Google Drive.</description>
+  <executable>%BASE%\..\node\node.exe</executable>
+  <arguments>src\index.js</arguments>
+  <workingdirectory>%BASE%\..\edge</workingdirectory>
+  <depend>DGSports-API</depend>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>false</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>30 sec</stoptimeout>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+  <logpath>%BASE%\logs</logpath>
+</service>

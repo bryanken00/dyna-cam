@@ -1,5 +1,8 @@
 import "dotenv/config";
 
+import fs from "node:fs";
+import path from "node:path";
+
 import cookieParser from "cookie-parser";
 import express, { json, urlencoded } from "express";
 import morgan from "morgan";
@@ -210,6 +213,29 @@ app.get("/health", async (req, res) => {
     checks: { database: dbHealthy ? "up" : "down" },
   });
 });
+
+// PLAN-011 (standalone Windows install): the built website (front/dist) from this same
+// server and port when WEB_DIST is set — hashed assets cached long, index.html never; any
+// other GET outside /api and /public that isn't a file is the React app's own route
+// (/admin/..., /court/:qrToken, /session/:shareToken). Unset (development, tests): no website.
+const webDist = process.env.WEB_DIST ? path.resolve(process.env.WEB_DIST) : null;
+const webIndex = webDist ? path.join(webDist, "index.html") : null;
+if (webIndex && fs.existsSync(webIndex)) {
+  app.use(
+    express.static(webDist, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        const hashed = filePath.includes(`${path.sep}assets${path.sep}`);
+        res.setHeader("Cache-Control", hashed ? "public, max-age=31536000, immutable" : "no-cache");
+      },
+    })
+  );
+  app.get(/^\/(?!api(\/|$)|public(\/|$))[^.]*$/, (req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(webIndex);
+  });
+  logger.info(`Serving the website from ${webDist}`);
+}
 
 app.use(api);
 
