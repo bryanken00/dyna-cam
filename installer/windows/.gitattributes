@@ -1,0 +1,2 @@
+# PLAN-011: build.sh also runs in Git Bash on Windows — keep LF line endings
+*.sh text eol=lf

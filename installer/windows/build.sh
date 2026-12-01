@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# PLAN-011 — build DGSports-Standalone-Setup-<version>.exe on macOS (or Linux).
+# PLAN-011 — build DGSports-Standalone-Setup-<version>.exe on macOS, Linux or Windows (Git Bash).
 #
 #   installer/windows/build.sh            # build everything → installer/windows/out/
 #   installer/windows/build.sh --stage    # stop before makensis (inspect stage/)
 #
-# Needs: node + npm (front/ and back/ dependencies installed or installable), unzip,
-# shasum, curl, and NSIS's makensis (macOS: brew install makensis).
+# Needs: node + npm (front/ and back/ dependencies installed or installable), curl, and NSIS's
+# makensis — macOS: brew install makensis; Windows: install NSIS 3 (https://nsis.sourceforge.io,
+# or winget install NSIS.NSIS); it's found in Program Files when it isn't on the PATH.
+# On Windows, Git Bash is enough: unzip falls back to PowerShell, shasum to sha256sum.
 #
 # 1. front: vite build with the standalone settings (same-origin API) → stage/app/back/web
 # 2. back ("dist-server"): server, scripts, database + production node_modules for Windows x64
@@ -36,14 +38,68 @@ STAGE_ONLY=0
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die() { printf '\033[31m!! %s\033[0m\n' "$*" >&2; exit 1; }
 
-for tool in node npm unzip shasum curl rsync; do
+# A path the native tools understand: Git Bash's /c/dyna-cam → C:/dyna-cam (node.exe and
+# makensis.exe don't read MSYS paths); unchanged on macOS / Linux
+native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+
+for tool in node npm curl; do
   command -v "$tool" >/dev/null || die "$tool is missing"
 done
-if [[ $STAGE_ONLY -eq 0 ]]; then
-  command -v makensis >/dev/null || die "makensis is missing (macOS: brew install makensis)"
+
+# SHA-256 of a file: shasum (macOS) or sha256sum (Linux, Git Bash)
+if command -v shasum >/dev/null; then
+  sha256() { shasum -a 256 "$1" | awk '{ print $1 }'; }
+elif command -v sha256sum >/dev/null; then
+  sha256() { sha256sum "$1" | awk '{ print $1 }'; }
+else
+  die "shasum or sha256sum is missing"
 fi
 
-VERSION="$(node -p "require('$ROOT/back/package.json').version")"
+# Pull some files out of a zip, flattened, into a folder: unzip, else PowerShell (Windows)
+unzip_files() { # <zip> <dest> <member>...
+  local zip="$1" dest="$2"
+  shift 2
+  mkdir -p "$dest"
+  if command -v unzip >/dev/null; then
+    unzip -q -j -o "$zip" "$@" -d "$dest"
+    return
+  fi
+  command -v powershell.exe >/dev/null || die "unzip is missing"
+  local tmp
+  tmp="$(mktemp -d)"
+  powershell.exe -NoProfile -NonInteractive -Command \
+    "Expand-Archive -LiteralPath '$(native "$zip")' -DestinationPath '$(native "$tmp")' -Force" ||
+    die "couldn't unzip $zip"
+  local member
+  for member in "$@"; do
+    cp "$tmp/$member" "$dest/" || die "$member isn't in $zip"
+  done
+  rm -rf "$tmp"
+}
+
+# Copy folders without macOS Finder clutter (no rsync on Git Bash)
+copy_dirs() { # <dest> <src>...
+  local dest="$1"
+  shift
+  mkdir -p "$dest"
+  cp -R "$@" "$dest/"
+  find "$dest" -name .DS_Store -delete
+}
+
+MAKENSIS=""
+if [[ $STAGE_ONLY -eq 0 ]]; then
+  if command -v makensis >/dev/null; then
+    MAKENSIS="makensis"
+  else
+    for candidate in "/c/Program Files (x86)/NSIS/makensis.exe" "/c/Program Files/NSIS/makensis.exe"; do
+      [[ -x "$candidate" ]] && MAKENSIS="$candidate" && break
+    done
+  fi
+  [[ -n "$MAKENSIS" ]] ||
+    die "makensis is missing (macOS: brew install makensis; Windows: install NSIS 3 — winget install NSIS.NSIS)"
+fi
+
+VERSION="$(node -p "require('$(native "$ROOT")/back/package.json').version")"
 say "DGSports Standalone $VERSION"
 
 # ── downloads (pinned, checked) ─────────────────────────────────────────────
@@ -58,7 +114,7 @@ fetch() { # <file> <url>
   local want got
   want="$(awk -v f="$file" '$2 == f { print $1 }' "$HERE/SHA256SUMS")"
   [[ -n "$want" ]] || die "no checksum for $file in SHA256SUMS"
-  got="$(shasum -a 256 "$CACHE/$file" | awk '{ print $1 }')"
+  got="$(sha256 "$CACHE/$file")"
   if [[ "$got" != "$want" ]]; then
     rm -f "$CACHE/$file"
     die "$file checksum mismatch (got $got) — deleted; run again"
@@ -81,7 +137,7 @@ say "Website (front/)"
   # Vite: variables already in the environment beat front/.env (a developer's local settings)
   VITE_API_URL="" VITE_SOCKET_URL="" VITE_PLAYER_APP_URL="" VITE_APP_NAME="DGSports" \
     VITE_STORE_KEY="dgsports" VITE_APP_ENV="production" VITE_SENTRY_DSN="" \
-    npx vite build --outDir "$APP/back/web" --emptyOutDir
+    npx vite build --outDir "$(native "$APP/back/web")" --emptyOutDir
 )
 [[ -f "$APP/back/web/index.html" ]] || die "the website build has no index.html"
 # Source maps would publish the website's source to anyone on the venue network
@@ -89,7 +145,7 @@ find "$APP/back/web" -name "*.map" -delete
 
 # ── back ("dist-server") ────────────────────────────────────────────────────
 say "API (back/) for Windows x64"
-rsync -a --exclude '.DS_Store' "$ROOT/back/server" "$ROOT/back/scripts" "$ROOT/back/database" "$APP/back/"
+copy_dirs "$APP/back" "$ROOT/back/server" "$ROOT/back/scripts" "$ROOT/back/database"
 cp "$ROOT/back/package.json" "$ROOT/back/package-lock.json" "$ROOT/back/.env.example" "$APP/back/"
 (
   cd "$APP/back"
@@ -98,7 +154,7 @@ cp "$ROOT/back/package.json" "$ROOT/back/package-lock.json" "$ROOT/back/.env.exa
 )
 [[ -d "$APP/back/node_modules/argon2/prebuilds/win32-x64" ]] || die "argon2 has no win32-x64 prebuild"
 [[ -d "$APP/back/node_modules/@img/sharp-win32-x64" ]] || die "@img/sharp-win32-x64 is missing"
-NEED="$(node -p "require('$ROOT/back/package.json').engines.node")"
+NEED="$(node -p "require('$(native "$ROOT")/back/package.json').engines.node")"
 node -e "
   const [want, have] = [process.argv[1].replace(/[^0-9.]/g, ''), process.argv[2]].map((v) => v.split('.').map(Number));
   const ok = have[0] > want[0] || (have[0] === want[0] && (have[1] > want[1] || (have[1] === want[1] && (have[2] || 0) >= (want[2] || 0))));
@@ -107,14 +163,14 @@ node -e "
 
 # ── edge ────────────────────────────────────────────────────────────────────
 say "Recorder box (edge/)"
-rsync -a --exclude '.DS_Store' "$ROOT/edge/src" "$APP/edge/"
+copy_dirs "$APP/edge" "$ROOT/edge/src"
 cp "$ROOT/edge/package.json" "$ROOT/edge/.env.example" "$APP/edge/"
 
 # ── runtimes, tools, services ───────────────────────────────────────────────
 say "node.exe, ffmpeg, services"
-unzip -q -j -o "$CACHE/$NODE_ZIP" "node-v${NODE_VERSION}-win-x64/node.exe" "node-v${NODE_VERSION}-win-x64/LICENSE" -d "$APP/node"
+unzip_files "$CACHE/$NODE_ZIP" "$APP/node" "node-v${NODE_VERSION}-win-x64/node.exe" "node-v${NODE_VERSION}-win-x64/LICENSE"
 FF_DIR="${FFMPEG_ZIP%.zip}"
-unzip -q -j -o "$CACHE/$FFMPEG_ZIP" "$FF_DIR/bin/ffmpeg.exe" "$FF_DIR/bin/ffprobe.exe" "$FF_DIR/LICENSE" -d "$APP/ffmpeg"
+unzip_files "$CACHE/$FFMPEG_ZIP" "$APP/ffmpeg" "$FF_DIR/bin/ffmpeg.exe" "$FF_DIR/bin/ffprobe.exe" "$FF_DIR/LICENSE"
 cp "$HERE/configure.mjs" "$APP/tools/"
 for svc in DGSports-API DGSports-Recorder; do
   cp "$CACHE/$WINSW_EXE" "$APP/services/$svc.exe"
@@ -133,7 +189,9 @@ fi
 say "Installer"
 mkdir -p "$OUT"
 EXE="$OUT/DGSports-Standalone-Setup-$VERSION.exe"
-makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUTFILE="$EXE" "$HERE/installer.nsi"
+# MSYS must not rewrite the /D... style arguments: they're given as native paths already
+MSYS2_ARG_CONV_EXCL="*" "$MAKENSIS" -V2 -DVERSION="$VERSION" -DSTAGE="$(native "$STAGE")" \
+  -DOUTFILE="$(native "$EXE")" "$(native "$HERE/installer.nsi")"
 ls -lh "$EXE"
-shasum -a 256 "$EXE"
+echo "sha256 $(sha256 "$EXE")"
 say "Done: $EXE"

@@ -16,7 +16,13 @@ Windows 10/11 x64 PC:
 
 **MySQL is not included.** Install MySQL 8 first, with a user that can create a database.
 
-## Build (macOS)
+## Build (macOS or Windows)
+
+**Windows (Git Bash):** install Node 22+, Git for Windows and NSIS 3 (`winget install NSIS.NSIS`
+— `makensis.exe` is found in Program Files), then in Git Bash from the repo:
+`bash installer/windows/build.sh`. No rsync/unzip needed (it uses `cp` and PowerShell).
+
+**macOS:**
 
 ```bash
 brew install makensis            # once
