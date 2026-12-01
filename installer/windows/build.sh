@@ -133,7 +133,10 @@ mkdir -p "$APP"/{node,ffmpeg,back,edge,tools,services}
 say "Website (front/)"
 (
   cd "$ROOT/front"
-  [[ -d node_modules ]] || npm ci
+  # Install when missing or stale (a pull changed package-lock.json since the last install)
+  if [[ ! -f node_modules/.package-lock.json || package-lock.json -nt node_modules/.package-lock.json ]]; then
+    npm ci
+  fi
   # Vite: variables already in the environment beat front/.env (a developer's local settings)
   VITE_API_URL="" VITE_SOCKET_URL="" VITE_PLAYER_APP_URL="" VITE_APP_NAME="DGSports" \
     VITE_STORE_KEY="dgsports" VITE_APP_ENV="production" VITE_SENTRY_DSN="" \
