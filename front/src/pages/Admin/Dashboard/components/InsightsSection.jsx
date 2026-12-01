@@ -61,7 +61,7 @@ const LinkedCard = ({ to, ...card }) => (
 
 /**
  * CR-023: how the courts were used over the last 7 or 30 days — five cards
- * (games played, average game length, recorded per day, not paid yet, cash)
+ * (games played, average game length, recorded per day — CR-053: no cash cards)
  * and three charts (games per day, peak hours, busiest days). Presentational:
  * everything comes from the Dashboard's `useInsights` (hooks.jsx).
  */
@@ -97,7 +97,7 @@ const InsightsSection = ({ insights }) => {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {cards.map((card) =>
               card.to ? (
                 <LinkedCard key={card.title} {...card} />

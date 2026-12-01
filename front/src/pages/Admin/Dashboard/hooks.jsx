@@ -2,9 +2,7 @@ import { useMemo, useState } from "react";
 
 import dayjs from "dayjs";
 import {
-  Banknote,
   Camera,
-  CircleDollarSign,
   Film,
   Hourglass,
   Timer,
@@ -18,7 +16,7 @@ import {
   useGetDashboardInsights,
   useGetDashboardVenues,
 } from "../../../services/requests/admin/dashboard";
-import { formatMinutes, formatPeso } from "../../../utils/dynaCam";
+import { formatMinutes } from "../../../utils/dynaCam";
 
 const ICON = { className: "w-4.25 h-4.25", strokeWidth: 1.8 };
 
@@ -64,8 +62,6 @@ const useInsights = () => {
 
   const cards = useMemo(() => {
     if (!insights) return [];
-    const cash = insights.cash;
-    const unpaid = insights.unpaidGames;
     return [
       {
         title: "Games played",
@@ -84,25 +80,6 @@ const useInsights = () => {
         value: minutesText(insights.recordedPerDaySeconds),
         change: `${minutesText(insights.totalRecordedSeconds)} total`,
         icon: <Hourglass {...ICON} />,
-      },
-      {
-        title: "Not paid yet",
-        value: unpaid.count,
-        change:
-          unpaid.count === 0
-            ? "every game is paid"
-            : `${unpaid.count === 1 ? "game" : "games"} · oldest ${dayjs(unpaid.oldestEndAt).format("MMM D")}`,
-        icon: <CircleDollarSign {...ICON} />,
-        // Opens Sessions filtered to Unpaid (all dates)
-        to: "/admin/dyna-cam/sessions?payment=Unpaid",
-      },
-      {
-        title: "Cash collected",
-        value: formatPeso(cash.total),
-        change: cash.gamePayments
-          ? `${cash.payments} paid · ${formatPeso(cash.averagePerGame)} per game`
-          : `${cash.payments} paid`,
-        icon: <Banknote {...ICON} />,
       },
     ];
   }, [insights]);
@@ -313,12 +290,6 @@ export const useDashboardHooks = () => {
         value: venues?.clipsToday ?? 0,
         change: `today · ${venues?.clipsReadyToday ?? 0} ready`,
         icon: <Film {...ICON} />,
-      },
-      {
-        title: "Cash today",
-        value: formatPeso(venues?.cashToday ?? 0),
-        change: `${venues?.paymentsToday ?? 0} paid`,
-        icon: <Banknote {...ICON} />,
       },
       {
         title: "Cameras rolling",

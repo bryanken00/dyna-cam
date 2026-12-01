@@ -1,0 +1,40 @@
+# CR-053 · Standalone edition — Checklist
+
+> Request: [request.md](request.md) · Branch: `standalone`
+
+## Before starting
+
+- [x] Approved (see request.md → Approval)
+- [x] Branch `standalone` created from `main` (b4fb040)
+
+## Build
+
+- [x] API: `POST /public/courts/:qrToken/games` back (startGameSchema, start limiter, free game, 5 saves, `startedByPlayer`)
+- [x] API: `GET /public/courts/:qrToken` without booking fields; `busy` / `busyUntil` / `cameraReady`
+- [x] API tests: start a game from the QR (free, 5 saves, Player (QR)), busy court 409, camera offline 503, bad code 404
+- [x] Front: sidebar = Dashboard, Venues, DGSports › Sessions
+- [x] Front: court QR sign section, court list Print QR sign / Copy player link, printable court sign route
+- [x] Front: Start a game page at `/court/:qrToken`
+- [x] Front: Venue page without booking sections (and no Clip price field in the venue form)
+- [x] Front: Dashboard without cash / unpaid cards
+- [x] Front: Sessions without payment column / filter / Bookings button / payment row
+- [x] Front: booking & player routes removed; home page describes the QR flow
+
+## Acceptance
+
+- [ ] Sidebar shows only the three modules
+- [ ] QR sign prints and scans to Start a game
+- [ ] Start game records, opens the game page; Free, 5 saves, ends on time
+- [ ] Busy court says until when and starts nothing
+- [ ] Issue new code retires the old sign
+- [ ] Sessions shows Player (QR), no payment column / filter
+- [ ] Venue page has no booking sections; Dashboard no cash cards
+- [ ] `/book`, `/me/games`, `/booking/...` go home
+
+## Wrap-up
+
+- [x] `cd back && npm run lint && npm test` passes (679/679, 0 lint errors)
+- [x] `cd front && npm run lint && npm run build` passes (0 lint errors)
+- [x] Changelog entry added on this branch (`ref: CR-053`)
+- [ ] Requester shown the result and signed off
+- [ ] `request.md` status set to `Done`

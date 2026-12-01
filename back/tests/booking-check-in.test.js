@@ -142,7 +142,7 @@ describe("booking check-in (PLAN-003 Phase D)", () => {
     assert.equal(session.data.session.startedBy, `Booking ${b.bookingCode}`);
   });
 
-  it("CR-045: nothing starts from the court QR any more; its page still opens for old signs", async () => {
+  it("CR-045: no booking-code check-in at the court QR; its page still opens", async () => {
     const { courtId, qrToken } = await newCourt();
     const b = await book(courtId, 0);
 
@@ -231,11 +231,11 @@ describe("booking check-in (PLAN-003 Phase D)", () => {
     assert.equal((await bookingRow(b.bookingId)).status, "Deleted");
   });
 
-  it("the court QR shows a booking only from its check-in time (CR-034: no free-until)", async () => {
+  it("the court QR shows no booking (CR-053: it's the Start a game page; no free-until)", async () => {
     const { courtId, qrToken } = await newCourt();
     await book(courtId, 2);
     const court = await pub("GET", `/public/courts/${qrToken}`);
-    assert.equal(court.data.court.booking, null);
+    assert.equal(court.data.court.booking, undefined);
     assert.equal(court.data.court.freeUntil, undefined);
   });
 });

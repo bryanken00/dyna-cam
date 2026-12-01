@@ -28,7 +28,6 @@ import SessionEmailFormModal from "./SessionEmailFormModal";
 import SessionDevices from "./SessionDevices";
 import SessionStreamLine from "./SessionStreamLine";
 import DescriptionList from "../../../../../components/DescriptionList";
-import PaymentStatusChip from "../../../../../components/PaymentStatusChip";
 import Spinner from "../../../../../components/Spinner";
 import StatusDot from "../../../../../components/StatusDot";
 import { confirm } from "../../../../../store/confirmStore";
@@ -45,7 +44,6 @@ import {
   formatDate,
   formatDateTime,
   formatMinutes,
-  formatPayCode,
   formatTimeRange,
 } from "../../../../../utils/dynaCam";
 import {
@@ -400,43 +398,7 @@ const SessionDetailSheet = ({
                         </div>
                       ),
                     },
-                    {
-                      label: "Payment",
-                      value: (
-                        <div>
-                          <PaymentStatusChip
-                            paymentStatus={session.paymentStatus}
-                            price={session.paidAmount}
-                          />
-                          <div
-                            style={{
-                              fontSize: 12,
-                              color: "var(--color-text-muted)",
-                            }}
-                          >
-                            {session.paymentStatus === "Unpaid" ? (
-                              <>
-                                Code{" "}
-                                <span
-                                  className="font-mono"
-                                  style={{
-                                    letterSpacing: "0.06em",
-                                    color: "var(--color-text-dark)",
-                                  }}
-                                >
-                                  {formatPayCode(session.payCode)}
-                                </span>{" "}
-                                — the videos open once it&apos;s paid
-                              </>
-                            ) : session.paymentStatus === "Free" ? (
-                              "Free game — open to the player"
-                            ) : (
-                              "The player can watch and download"
-                            )}
-                          </div>
-                        </div>
-                      ),
-                    },
+                    // CR-053 (standalone): no payment row — every game is free
                     {
                       label: "Length",
                       value:

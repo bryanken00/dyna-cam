@@ -7,10 +7,16 @@
 // once with the same Idempotency-Key.
 import axiosInstance from "../axios";
 
-// An old court QR sign's page (CR-045: nothing starts from it — recording starts from
-// the player's booking) → { court: { name, venueName, venueLogoUrl, bookingToken, … } }
+// CR-053 (standalone; CR-027 restored): the court's Start a game page →
+// { court: { name, venueName, venueLogoUrl, cameraReady, liveWatchUrl, busy, busyUntil, maxSaves } }
 export const getPublicCourtApi = async (qrToken) => {
   const response = await axiosInstance.get(`/api/v1/public/courts/${qrToken}`);
   return response.data;
 };
 
+// CR-027: start a game. body: { durationMinutes, playerName?, phone?, email? }
+// 201 { shareToken, shareUrl } — the game records now; open its page
+export const startPublicGameApi = async ({ qrToken, body }) => {
+  const response = await axiosInstance.post(`/api/v1/public/courts/${qrToken}/games`, body);
+  return response.data;
+};

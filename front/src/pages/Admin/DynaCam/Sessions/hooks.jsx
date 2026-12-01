@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import dayjs from "dayjs";
 import {
@@ -14,7 +14,6 @@ import {
   TimerReset,
   UploadCloud,
 } from "lucide-react";
-import PaymentStatusChip from "../../../../components/PaymentStatusChip";
 import RowActions from "../../../../components/RowActions";
 import StatusDot from "../../../../components/StatusDot";
 import VideosProgress from "./components/VideosProgress";
@@ -29,13 +28,11 @@ import {
   SESSION_STATUS_TONE,
   formatDate,
   formatMinutes,
-  formatPayCode,
   formatTimeRange,
   DRIVE_EMAIL_SENDABLE,
   driveEmailActionLabel,
   driveEmailText,
   driveUploadText,
-  bookingPath,
 } from "../../../../utils/dynaCam";
 import { confirm } from "../../../../store/confirmStore";
 import { useGetClipOptions } from "../../../../services/requests/admin/clips";
@@ -63,7 +60,6 @@ export const useSessionHooks = () => {
   const { hasPermission } = usePermissions();
   // Sessions deliver their footage as clips — same permission
   const canWrite = hasPermission("clips", null, "write");
-  const canReadBookings = hasPermission("bookings", null, "read");
 
   const [pagination, setPagination] = useState({ current: 1, pageSize: 20 });
   // CR-023: the Dashboard's "Not paid yet" opens this page with ?payment=Unpaid
@@ -496,19 +492,8 @@ export const useSessionHooks = () => {
                 className="truncate"
                 style={{ fontSize: 12, color: "var(--color-text-muted)" }}
               >
-                Started by{" "}
-                {/* PLAN-003: a booked game links to its booking */}
-                {record.bookingId && canReadBookings ? (
-                  <Link
-                    to={bookingPath(record.bookingId)}
-                    className="hover:underline"
-                    style={{ color: "var(--color-link)" }}
-                  >
-                    {decodeHTML(record.startedBy)}
-                  </Link>
-                ) : (
-                  decodeHTML(record.startedBy)
-                )}
+                {/* CR-053 (standalone): no Bookings page to link to */}
+                Started by {decodeHTML(record.startedBy)}
               </div>
             )}
           </div>
@@ -537,32 +522,6 @@ export const useSessionHooks = () => {
               count={Number(record.devicesCount) || 0}
               live={PAIRABLE_STATUSES.includes(status)}
             />
-          </div>
-        ),
-      },
-      {
-        // CR-015: Unpaid (with the code the device shows) until paid at the desk
-        title: "Payment",
-        key: "payment",
-        width: 140,
-        render: (_, record) => (
-          <div className="min-w-0">
-            <PaymentStatusChip
-              paymentStatus={record.paymentStatus}
-              price={record.paidAmount}
-            />
-            {record.paymentStatus === "Unpaid" && record.payCode && (
-              <div
-                className="font-mono mt-0.5"
-                style={{
-                  fontSize: 12,
-                  letterSpacing: "0.06em",
-                  color: "var(--color-text-muted)",
-                }}
-              >
-                {formatPayCode(record.payCode)}
-              </div>
-            )}
           </div>
         ),
       },
@@ -606,7 +565,7 @@ export const useSessionHooks = () => {
         render: (_, record) => <RowActions items={getActionItems(record)} />,
       },
     ],
-    [getActionItems, current, pageSize, canReadBookings],
+    [getActionItems, current, pageSize],
   );
 
   const sessions = apiData?.data?.sessions || [];

@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import dayjs from "dayjs";
 import {
   CalendarClock,
-  CalendarDays,
   CircleAlert,
   Clapperboard,
   Filter,
@@ -18,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { PAYMENT_FILTERS, useSessionHooks } from "./hooks";
+import { useSessionHooks } from "./hooks";
 import SessionDetailSheet from "./components/SessionDetailSheet";
 import PairDeviceFormModal from "./components/PairDeviceFormModal";
 import AddTimeFormModal from "./components/AddTimeFormModal";
@@ -32,7 +30,7 @@ import SearchInput from "../../../../components/SearchInput";
 import SearchableSelect from "../../../../components/SearchableSelect";
 import DataTable from "../../../../components/DataTable";
 import FilterField from "../../../../components/FilterField";
-import { BOOKINGS_PATH, manilaNow } from "../../../../utils/dynaCam";
+import { manilaNow } from "../../../../utils/dynaCam";
 
 const ALL = "all";
 /** CR-016: a recording game this close to its end counts as "Ending soon". */
@@ -107,16 +105,7 @@ const SessionsPage = () => {
       {/* 1. HEADER */}
       <PageHeader
         title="Sessions"
-        subtitle="Every game recorded on your courts. A game starts when its booking checks in — at the court's QR, or from the booking in Bookings. Pair the phone or tablet there for the player, add time while it records; the player gets the whole game on one link."
-        actions={
-          // CR-039: no New game — games start from bookings (walk-ins: a desk booking, then Check in)
-          <Button asChild variant="outline">
-            <Link to={BOOKINGS_PATH}>
-              <CalendarDays />
-              Bookings
-            </Link>
-          </Button>
-        }
+        subtitle="Every game recorded on your courts. A player starts a game by scanning the court's QR sign. Pair the phone or tablet there for the player, add time while it records; the player gets the whole game on one link."
       />
 
       {/* 2. STAT CARDS */}
@@ -218,27 +207,6 @@ const SessionsPage = () => {
                 </SelectContent>
               </Select>
             </FilterField>
-            {/* CR-023: Unpaid / Paid / Free (CR-015) */}
-            <FilterField label="Payment">
-              <Select
-                value={filters.payment || ALL}
-                onValueChange={(v) =>
-                  handleFilterChange("payment", v === ALL ? "" : v)
-                }
-              >
-                <SelectTrigger className="h-10 w-36">
-                  <SelectValue placeholder="All payments" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>All payments</SelectItem>
-                  {PAYMENT_FILTERS.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {p}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FilterField>
             {hasActiveFilters && (
               <button
                 onClick={handleClearFilters}
@@ -273,7 +241,7 @@ const SessionsPage = () => {
             </p>
             {!hasActiveFilters && (
               <p className="m-0 -mt-2" style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-                A game appears here when a booking checks in.
+                A game appears here when a player scans a court's QR sign and starts it.
               </p>
             )}
           </div>

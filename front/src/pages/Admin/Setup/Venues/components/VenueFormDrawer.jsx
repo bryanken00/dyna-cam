@@ -5,7 +5,6 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { toast } from "sonner";
 import {
-  Banknote,
   CalendarClock,
   ImageUp,
   Loader2,
@@ -785,36 +784,7 @@ const VenueFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                   )}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="clipPrice"
-                  render={({ field }) => (
-                    <FormItem className="mt-5">
-                      <FormLabel>Clip price (₱) {req}</FormLabel>
-                      <div className="relative max-w-60">
-                        <Banknote
-                          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
-                          style={{ color: "var(--color-text-muted)" }}
-                        />
-                        <FormControl>
-                          <Input
-                            type="number"
-                            inputMode="decimal"
-                            min={0}
-                            step="0.01"
-                            className="h-10 pl-9"
-                            {...field}
-                          />
-                        </FormControl>
-                      </div>
-                      <FormDescription>
-                        Players pay this at the front desk to unlock a clip. 0
-                        makes clips free. Applies to new clips.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {/* CR-053 (standalone): no payment — no Clip price field */}
               </div>
 
               {/* Status — edit only; a new venue starts Active */}

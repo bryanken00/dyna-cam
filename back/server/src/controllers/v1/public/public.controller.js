@@ -1,6 +1,7 @@
 import express from "express";
 import { catchAsync, validateBody, validateParams } from "../../../utils/catchAsync.js";
-import { getCurrentTimestampLocal } from "../../../utils/dateUtils.js";
+import { getCurrentTimestampLocal, moment } from "../../../utils/dateUtils.js";
+import { ERROR_CODES } from "../../../utils/APIError.js";
 import { dynamicLimiter } from "../../../middlewares/rateLimiter.js";
 import { sessionShareUrl } from "../../../utils/clips.js";
 import { COURT_RECORDING_COLUMNS, onlineSince } from "../../../utils/clipRequests.js";
@@ -10,7 +11,8 @@ import {
   settleSessions,
   uploadPercent,
 } from "../../../utils/sessions.js";
-import { BOOKED_GAME_MAX_CAPTURES, resumeOffer } from "../../../utils/bookingCheckIn.js";
+import { resumeOffer } from "../../../utils/bookingCheckIn.js";
+import { bookCourt } from "../../../utils/gameStart.js";
 import { loadSessionVideos, toLockedVideo, toPublicVideo } from "../../../utils/sessionVideos.js";
 import { gameUnlocked } from "../../../utils/payments.js";
 import {
@@ -35,6 +37,7 @@ import {
   courtTokenParamsSchema,
   gameCodeParamsSchema,
   sessionTokenParamsSchema,
+  startGameSchema,
 } from "../../../validators/public.validator.js";
 
 /**
@@ -43,9 +46,8 @@ import {
  * reveal only what the player's page shows (no IDs, no camera details) and the
  * writes are rate-limited.
  *
- *   GET  /courts/:qrToken          the court's page — CR-045: an old court QR sign; nothing starts
- *                                  from it any more (a booking's own page starts its game)
- *   (CR-034 removed CR-027's POST /courts/:qrToken/games: no game without a booking)
+ *   GET  /courts/:qrToken          CR-053 (standalone): the court's Start a game page
+ *   POST /courts/:qrToken/games    CR-053 (standalone, CR-027 restored): a player starts a game
  *   GET  /clips/:shareToken        a clip saved before CR-027 (polls until Ready)
  *   GET  /sessions/:shareToken     a recorded session's page (its parts; CR-025: live view)
  *   POST /sessions/:shareToken/captures   CR-025: Save the last … from the game's page
@@ -53,6 +55,21 @@ import {
  *   GET  /games/:payCode           CR-015: Find a game on the courtside device
  */
 const router = express.Router();
+
+const TIMEZONE = process.env.TIMEZONE || "Asia/Manila";
+const FORMAT = "YYYY-MM-DD HH:mm:ss";
+
+/** CR-027 / CR-053: saves a game started from the court's QR may hold. */
+export const PLAYER_MAX_CAPTURES = 5;
+
+// CR-027, per IP: starting a game is a once-a-visit thing. A few tries a
+// minute covers a mistyped form; the court's one-game rule stops the rest.
+const startGameLimiter = dynamicLimiter({
+  points: parseInt(process.env.RATE_LIMIT_PUBLIC_START_POINTS || "5", 10),
+  duration: 60,
+  keyGenerator: (req) => `public-start:${req.ip}`,
+  message: "Too many tries — wait a minute and try again.",
+});
 
 // CR-015: Find a game by its code — a code is 6 characters from 31, so a few
 // tries a minute per IP is plenty for staff and useless for guessing
@@ -115,7 +132,7 @@ const findCourt = async (db, qrToken) => {
 
 /**
  * GET /courts/:qrToken
- * The court's QR page — the court, and whether a game is on
+ * CR-053: the court's Start a game page — the court, and whether a game is on
  * it now (and until when).
  */
 router.get(
@@ -139,23 +156,6 @@ router.get(
       [court.courtId, now, now]
     );
 
-    // PLAN-003 Phase D: a booking that holds the court now (or opens for check-in
-    // soon). CR-034: the page always asks for a booking code; this only says when
-    const [booked] = await req.db.query(
-      `SELECT b.startAt, b.endAt FROM bookings b
-       JOIN venues v ON v.venueId = b.venueId
-       WHERE b.courtId = ? AND b.status IN ('Confirmed', 'Pending')
-         AND (b.status = 'Confirmed' OR b.holdExpiresAt > ?)
-         AND b.startAt <= DATE_ADD(?, INTERVAL v.checkInEarlyMinutes MINUTE) AND b.endAt > ?
-       ORDER BY b.startAt ASC
-       LIMIT 1`,
-      [court.courtId, now, now, now]
-    );
-    const [venue] = await req.db.query(
-      `SELECT bookingToken FROM venues WHERE venueId = ? LIMIT 1`,
-      [court.venueId]
-    );
-
     return res.sendSuccess("Court", {
       court: {
         name: court.name,
@@ -168,14 +168,99 @@ router.get(
         // A game is on the court now; busyUntil is when it ends (null: open-ended)
         busy: Boolean(current),
         busyUntil: current && Number(current.openEnded) !== 1 ? current.endAt : null,
-        // A booked game's saves (CR-034: the only game the QR starts)
-        maxSaves: BOOKED_GAME_MAX_CAPTURES,
-        // PLAN-003: booked now → check in with the booking code (no names, no code)
-        booking: !current && booked ? { from: booked.startAt, until: booked.endAt } : null,
-        // CR-030: "Book this court ahead" — the venue's booking link (null: booking off)
-        bookingToken: venue?.bookingToken || null,
+        maxSaves: PLAYER_MAX_CAPTURES,
       },
     });
+  })
+);
+
+const clockTime = (local) => moment.tz(local, FORMAT, TIMEZONE).format("h:mm A");
+
+/**
+ * POST /courts/:qrToken/games
+ * CR-053 (standalone edition — CR-027 restored): a player starts their own game.
+ * Body: { durationMinutes, playerName?, phone?, email? }. Nothing is paid in the
+ * system, so the game is free (no pay code) and allows PLAYER_MAX_CAPTURES
+ * saves. It records at once and stops by itself at the end of the game time.
+ * One game per court; the reply has only the game's link.
+ */
+router.post(
+  "/courts/:qrToken/games",
+  startGameLimiter,
+  validateParams(courtTokenParamsSchema),
+  validateBody(startGameSchema),
+  catchAsync(async (req, res) => {
+    const court = await findCourt(req.db, req.params.qrToken);
+    if (!court) {
+      return res.sendError("This court code is not valid", 404);
+    }
+    // Nothing would be recorded — say so instead of starting an empty game
+    if (!court.hasCamera || !court.recorderOnline) {
+      return res.sendError(
+        "This court's camera is offline right now, so a game can't start. Please tell the front desk.",
+        null,
+        503,
+        ERROR_CODES.CAMERA_OFFLINE
+      );
+    }
+    await advanceSessions(req.db, { venueId: court.venueId });
+
+    const { durationMinutes, playerName, phone, email } = req.body;
+    const start = moment().tz(TIMEZONE);
+    const startLocal = start.format(FORMAT);
+    const endLocal = start.clone().add(durationMinutes, "minutes").format(FORMAT);
+
+    let conn;
+    let booked;
+    try {
+      conn = await req.db.beginTransaction();
+      booked = await bookCourt(conn, {
+        courtId: court.courtId,
+        startLocal,
+        endLocal,
+        status: "Recording",
+        now: getCurrentTimestampLocal(),
+        playerName,
+        phone,
+        email,
+        maxCaptures: PLAYER_MAX_CAPTURES,
+        free: true,
+        startedByPlayer: true,
+      });
+      if (booked.ok) await req.db.commit(conn);
+      else await req.db.rollback(conn);
+    } catch (err) {
+      await req.db.rollback(conn);
+      throw err;
+    }
+
+    if (!booked.ok) {
+      if (booked.reason === "BUSY") {
+        // A game on now, or something later inside the chosen game time
+        const later = booked.busyFrom && booked.busyFrom > startLocal;
+        return res.sendError(
+          later
+            ? `This court is taken from ${clockTime(booked.busyFrom)} — pick a shorter game time`
+            : "This court already has a game going",
+          409
+        );
+      }
+      if (booked.reason === "NO_CAMERA") {
+        return res.sendError(
+          "This court's camera is offline right now, so a game can't start. Please tell the front desk.",
+          null,
+          503,
+          ERROR_CODES.CAMERA_OFFLINE
+        );
+      }
+      return res.sendError("This court code is not valid", 404);
+    }
+
+    return res.sendSuccess(
+      "Game started — the camera is recording",
+      { shareToken: booked.shareToken, shareUrl: sessionShareUrl(booked.shareToken) },
+      201
+    );
   })
 );
 

@@ -1,5 +1,13 @@
 # DGSports
 
+> **Branch `standalone` — the standalone edition (CR-053).** Deploy only `back/` and `front/`.
+> Admin shows only Dashboard, Venues and DGSports › Sessions; there is no booking and no payment.
+> Each court has a printable QR sign again (`/court/:qrToken` → Start a game, CR-027 behaviour:
+> free, 5 saves, `POST /public/courts/:qrToken/games`). Booking, payment, Open Play, tournament,
+> club and player APIs stay in the code but nothing in `front/` reaches them, so `main` can still be
+> merged in. Everything below describes `main`; where it talks about booking, the player app or the
+> court QR being gone, this edition differs.
+
 The product was called **Dyna Cam** until CR-036 (2026-11-24); the repository, folders and code
 names (`DynaCam/`, `dynaCam.js`, `dyna-cam-api`) keep the old name, and the recorder box is still
 branded Dyna Cam until its own rebuild. PLAN-009 made the mobile app the **DGSports app** — a

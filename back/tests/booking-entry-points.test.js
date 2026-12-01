@@ -178,15 +178,17 @@ describe("player booking entry points (CR-030)", () => {
       return row.qrToken;
     };
 
-    it("gives the venue's booking link when it takes online bookings, null when not", async () => {
+    // CR-053 (standalone): the court page is Start a game — no booking link on it
+    it("hands out no booking link, whether or not the venue takes online bookings", async () => {
       const on = await pub("GET", `/public/courts/${await qrTokenOf(home.courtIds[0])}`);
       assert.equal(on.status, 200, JSON.stringify(on.body));
-      assert.equal(on.data.court.bookingToken, home.token);
+      assert.equal(on.data.court.bookingToken, undefined);
+      assert.ok(!JSON.stringify(on.body).includes(home.token));
 
       const offVenue = await setupVenue("Walk-in Only Courts", { link: false });
       const off = await pub("GET", `/public/courts/${await qrTokenOf(offVenue.courtIds[0])}`);
       assert.equal(off.status, 200, JSON.stringify(off.body));
-      assert.equal(off.data.court.bookingToken, null);
+      assert.equal(off.data.court.bookingToken, undefined);
     });
   });
 });

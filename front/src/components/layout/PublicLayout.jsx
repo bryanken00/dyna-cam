@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 
 import ThemeToggle from "../ThemeToggle";
-import PlayerAccountMenu from "../player/PlayerAccountMenu";
 import DGMark from "../brand/DGMark";
 import Wordmark from "../brand/Wordmark";
 
@@ -12,9 +11,10 @@ import Wordmark from "../brand/Wordmark";
  * goes home. CR-032: `wide` widens the column for pages with a desktop
  * two-column layout (the venue booking page); phones see no difference.
  * PLAN-006: a signed-in player's account menu sits beside the theme picker on
- * every player page; `signIn` also offers "Sign in" to a signed-out visitor.
+ * every player page. CR-053 (standalone): no player sign-in in this edition, so
+ * no account menu (a `signIn` prop is ignored).
  */
-const PublicLayout = ({ children, footer, wide = false, signIn = false }) => {
+const PublicLayout = ({ children, footer, wide = false }) => {
   const width = wide ? "max-w-6xl" : "max-w-md";
 
   return (
@@ -33,7 +33,6 @@ const PublicLayout = ({ children, footer, wide = false, signIn = false }) => {
             <Wordmark size={15.5} />
           </Link>
           <div className="flex items-center gap-2">
-            <PlayerAccountMenu showSignIn={signIn} />
             <ThemeToggle />
           </div>
         </div>

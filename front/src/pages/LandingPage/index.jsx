@@ -1,18 +1,16 @@
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import {
   ArrowRight,
   Bell,
-  CalendarCheck,
   Camera,
   CloudUpload,
-  HandCoins,
   MonitorPlay,
   Play,
   Radio,
   RadioTower,
   ShieldCheck,
   Smartphone,
-  Tv,
+  ScanLine,
   Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,25 +21,24 @@ import { APP_NAME } from "@/components/brand/appName";
 import HeroCourt, { ReplayBar } from "@/components/brand/HeroCourt";
 
 /**
- * A player's game, in the order it happens: book, start recording from the booking's page
- * (CR-045: no court QR, no booking code), play (CR-041: Resume after ending early), then the
- * Drive link (CR-040).
+ * A player's game, in the order it happens (CR-053, standalone edition): scan the court's QR
+ * sign, start the game, play, then the Drive link (CR-040).
  */
 const STEPS = [
   {
-    icon: CalendarCheck,
-    title: "Book your court",
-    body: "Pick a venue, a court and a time, and sign in with Google to book. Pay online with GCash, Maya or a card to reserve it. Your booking is in My games and your email.",
+    icon: ScanLine,
+    title: "Scan the court's QR sign",
+    body: "Point your phone camera at the QR sign by your court. It opens your court's page — no app, no account.",
   },
   {
     icon: Play,
-    title: "Start recording at the court",
-    body: "When you arrive, open your booking and tap “I'm at the court — start recording”. The cameras roll for your booked time. Nothing to install.",
+    title: "Start your game",
+    body: "Pick how long you'll play and tap Start game. Add your email to get the video link. The cameras roll until your time is up.",
   },
   {
     icon: Smartphone,
     title: "Play, watch, save",
-    body: "Your game's page shows the court live and saves your best rallies as you play. Ended too soon? Resume for the rest of your time.",
+    body: "Your game's page shows the court live and saves your best rallies as you play.",
   },
   {
     icon: Video,
@@ -72,14 +69,9 @@ const DURING_GAME = [
 /** What a venue gets — only what the product does today. */
 const VENUE_FEATURES = [
   {
-    icon: CalendarCheck,
-    title: "Online booking and payment",
-    body: "Players book from your booking link and pay first with GCash, Maya or a card — no payment at the counter. They can cancel or move before your cut-off.",
-  },
-  {
-    icon: Play,
-    title: "Check-in from the booking",
-    body: "Players start recording from their booking on their phone — no QR sign, no code, no front-desk work.",
+    icon: ScanLine,
+    title: "A QR sign on every court",
+    body: "Print each court's sign from the web. Players scan it and start their own game — no front-desk work.",
   },
   {
     icon: Camera,
@@ -90,16 +82,6 @@ const VENUE_FEATURES = [
     icon: CloudUpload,
     title: "Videos straight to your Google Drive",
     body: "Your recorder box sends each game to the court's Google Drive. Players get a Drive link; videos never pass through our servers.",
-  },
-  {
-    icon: Tv,
-    title: "Court board on your TV",
-    body: "Show today's courts on a TV at your venue: what's playing, what's booked and what's free. No names or codes on screen.",
-  },
-  {
-    icon: HandCoins,
-    title: "Payments in one place",
-    body: "See every booking and payment, record desk payments, and refund cancelled online bookings from the web.",
   },
   {
     icon: RadioTower,
@@ -232,11 +214,10 @@ const NavLink = ({ href, children }) => (
 
 /**
  * Public home page (CR-011, after the "Improve UI and UX" design): a navy hero
- * with the brand court on a tilted card, how a game is recorded (book → start
- * recording from the booking → play, watch, save → Google Drive), what
+ * with the brand court on a tilted card, how a game is recorded (CR-053: scan the
+ * court's QR → Start game → play, watch, save → Google Drive), what
  * players can do during it, a navy call-out for venues, what venues get, and the
- * privacy note. CR-030: Book a court in the top bar and the hero opens /book.
- * CR-042: the words follow today's flow (CR-034 check-in, CR-040 Drive only).
+ * privacy note. CR-053 (standalone edition): no booking — no Book a court button.
  */
 const LandingPage = () => {
   const navigate = useNavigate();
@@ -259,10 +240,6 @@ const LandingPage = () => {
               <NavLink href="#how-it-works">How it works</NavLink>
               <NavLink href="#during-your-game">During your game</NavLink>
               <NavLink href="#venues">For venues</NavLink>
-              {/* CR-030: the way in for players — on phones too */}
-              <Button size="sm" className="btn-on-navy ml-1.5" asChild>
-                <Link to="/book">Book a court</Link>
-              </Button>
               <span className="ml-1.5">
                 <ThemeToggle />
               </span>
@@ -292,18 +269,12 @@ const LandingPage = () => {
                 className="m-0 mt-6 max-w-md"
                 style={{ ...bodyStyle, fontSize: 16.5, color: "rgb(255 255 255 / 0.74)" }}
               >
-                Book a court, then start recording from your booking on your phone — the whole game records.
+                Scan the QR sign on your court and tap Start game — the whole game records.
                 Watch it live, save your best rallies, and get every minute from Google Drive on
                 your phone. Nothing to install.
               </p>
               <div className="flex items-center gap-2.5 mt-9 flex-wrap">
                 <Button size="lg" className="btn-on-navy" asChild>
-                  <Link to="/book">
-                    <CalendarCheck />
-                    Book a court
-                  </Link>
-                </Button>
-                <Button size="lg" variant="outline" className="btn-on-court" asChild>
                   <a href="#how-it-works">See how it works</a>
                 </Button>
               </div>
@@ -326,7 +297,7 @@ const LandingPage = () => {
             <SectionHead
               eyebrow="Four steps. That's it."
               title="Your whole game, without stopping play."
-              body="Book online, check in at the court, and play. DGSports records in the background so you can stay focused on the game, not the camera."
+              body="Scan, start, and play. DGSports records in the background so you can stay focused on the game, not the camera."
             />
             <ItemRow items={STEPS} numbered />
           </div>
@@ -342,7 +313,7 @@ const LandingPage = () => {
             <SectionHead
               eyebrow="During your game"
               title="Great shot? Keep it on the spot."
-              body="The cameras roll from the moment you check in, so the best moments are never missed. Everything is on your game's page."
+              body="The cameras roll from the moment you tap Start game, so the best moments are never missed. Everything is on your game's page."
             />
             <ItemRow items={DURING_GAME} />
           </div>
@@ -373,7 +344,7 @@ const LandingPage = () => {
             <SectionHead
               eyebrow="For venues"
               title="Everything your front desk needs."
-              body="A small recorder box at your venue runs the cameras and sends every game to your Google Drive. Your staff manage bookings, courts, games and payments from the web."
+              body="A small recorder box at your venue runs the cameras and sends every game to your Google Drive. Your staff manage venues, courts and games from the web."
             />
             <ul className="m-0 mt-12 p-0 list-none grid sm:grid-cols-2 lg:grid-cols-3 gap-x-10">
               {VENUE_FEATURES.map((feature) => (
@@ -409,13 +380,12 @@ const LandingPage = () => {
               style={{ color: "var(--color-link)" }}
             />
             <p className="m-0 max-w-3xl" style={{ ...bodyStyle, fontSize: 14 }}>
-              Courts are recorded all the time, but only booked games and the parts players save
+              Courts are recorded all the time, but only started games and the parts players save
               are kept. Everything else is recorded over within minutes. Videos never pass through
               our servers: the venue&apos;s recorder box sends them straight to the court&apos;s
               Google Drive, and they are deleted 7 days after the game (unless the venue chooses
-              otherwise). Booking online uses your Google sign-in: we keep your name, email and
-              photo from Google, and the phone you add, to hold your bookings and your game list.
-              Ask the venue to remove them.
+              otherwise). The name, phone and email you add when starting a game are kept with that
+              game so the venue and you can find it. Ask the venue to remove them.
             </p>
           </div>
         </section>
