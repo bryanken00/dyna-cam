@@ -29,7 +29,15 @@ npm run dev -- back front   # only some parts
 The API reads `back/.env.standalone` (`DOTENV_CONFIG_PATH`), Vite `front/.env` +
 `front/.env.standalone`, and the box `edge/.env.standalone` (`DOTENV_CONFIG_PATH`). The box starts
 once the API answers `/health`. Output is prefixed `back │`, `front │`, `edge │`; Ctrl+C stops all.
-To make a missing `.env.standalone`, copy that part's `.env.example` (or `.env`) and fill it in.
+To make a missing `.env.standalone`, copy that part's committed template and fill it in:
+
+```bash
+cp back/.env.example.standalone  back/.env.standalone    # DB login, OWNER_*, secrets
+cp front/.env.example.standalone front/.env.standalone
+cp edge/.env.example.standalone  edge/.env.standalone
+cd back && DOTENV_CONFIG_PATH=.env.standalone npm run db:setup   # company, Owner, venue, box key
+```
+
 Turn `ALERTS_ENABLED=false` in `back/.env.standalone` if you don't want "box offline" emails
 while the box isn't running.
 

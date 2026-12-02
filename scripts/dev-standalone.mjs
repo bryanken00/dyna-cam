@@ -55,7 +55,7 @@ const problems = [];
 for (const name of names) {
   const dir = path.join(ROOT, name);
   if (!fs.existsSync(path.join(dir, ENV_FILE))) {
-    problems.push(`${name}/${ENV_FILE} is missing — copy ${name}/.env.example (or ${name}/.env) to it and fill it in`);
+    problems.push(`${name}/${ENV_FILE} is missing — cp ${name}/.env.example.standalone ${name}/${ENV_FILE} and fill it in`);
   }
   if (PARTS[name].deps && !fs.existsSync(path.join(dir, "node_modules"))) {
     problems.push(`${name}/node_modules is missing — run: cd ${name} && npm install`);
