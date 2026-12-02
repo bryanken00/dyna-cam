@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 #
-# run-mac.sh — run the API and the web apps from one terminal, on macOS.
+# run-mac.sh — run the standalone edition from one terminal, on macOS.
 #
-#   ./run-mac.sh                 # back + front + web-app (the player app, PLAN-009)
-#   ./run-mac.sh back            # just the API (or: front, web-app)
-#   ./run-mac.sh back app        # the API + the Expo dev server for the mobile app (opt-in)
-#   ./run-mac.sh back front edge # + the recorder box (opt-in; needs ffmpeg and a paired box in edge/.env)
+#   ./run-mac.sh                 # back + front + edge (the recorder box)
+#   ./run-mac.sh back            # just the API (or: front, edge)
+#   ./run-mac.sh back front      # without the recorder box
 #   ./run-mac.sh stop            # free the dev ports if anything was left behind
 #
+# 📌 Branch `standalone` (CR-053): every part runs on its own git-ignored
+#    .env.standalone, never .env — back/ and edge/ through DOTENV_CONFIG_PATH,
+#    front/ through `vite --mode standalone` (Vite loads .env, then
+#    .env.standalone over it). Same as `npm run dev` at the repo root, plus the
+#    LAN IP update below. There is no player app (web-app/) or mobile app here.
+#    Missing a file? cp <part>/.env.example.standalone <part>/.env.standalone
+#
 # Output is prefixed per app. Ctrl+C stops all of them. Before starting, the
-# LAN IP in the .env files' URLs is updated to this machine's current one
-# (NO_IP_UPDATE=1 skips that).
+# LAN IP in the .env.standalone files' URLs is updated to this machine's current
+# one (NO_IP_UPDATE=1 skips that). The edge starts once the API answers.
 #
 # 📌 The macOS sibling of ./run.sh (Git Bash on Windows) — same flags, same
 #    ports, same colours. What differs is how ports and processes are found:
@@ -38,33 +44,31 @@ case "$(uname -s)" in
     ;;
 esac
 
-# The API listens on PORT from back/.env (4021 if unset); Vite on 4020 (front)
-# and 4022 (web-app, strictPort in its vite.config.js).
-BACK_PORT="$(sed -n 's/^PORT=\([0-9][0-9]*\).*/\1/p' back/.env 2>/dev/null | tail -n 1)"
+# The API listens on PORT from back/.env.standalone (4021 if unset); Vite on 4020 (front).
+# CR-053: the standalone edition's env file in every part
+ENV_NAME=".env.standalone"
+
+BACK_PORT="$(sed -n 's/^PORT=\([0-9][0-9]*\).*/\1/p' "back/$ENV_NAME" 2>/dev/null | tail -n 1)"
 BACK_PORT="${BACK_PORT:-4021}"
 
 # The recorder box (edge/) has no web page; its one port is the live view on
-# LIVE_PORT from edge/.env (8090 if unset) — the one checked and freed below.
+# LIVE_PORT from edge/.env.standalone (8090 if unset) — the one checked and freed below.
 # With the live view turned off (LIVE_PORT empty or 0) it listens on nothing,
 # and 8090 is still the port named here (CR-044 removed the court-button port).
-EDGE_PORT="$(sed -n 's/^LIVE_PORT=\([0-9]*\).*/\1/p' edge/.env 2>/dev/null | tail -n 1)"
+EDGE_PORT="$(sed -n 's/^LIVE_PORT=\([0-9]*\).*/\1/p' "edge/$ENV_NAME" 2>/dev/null | tail -n 1)"
 [ "$EDGE_PORT" = "0" ] && EDGE_PORT=""
 EDGE_PORT="${EDGE_PORT:-8090}"
 
 # name : port : ANSI colour
-# `app` is the Expo dev server (Metro, 8081). It is opt-in — never started by
-# the no-argument default — because Expo is happiest in its own terminal, where
-# its QR code and key shortcuts work. Through this script you get the URL only.
-# `edge` is the recorder box agent (`node --watch`). Also opt-in: it records the
-# cameras in edge/.env with ffmpeg, which a front-end-only session doesn't want.
+# `edge` is the recorder box agent (`node --watch`): it records the cameras in
+# edge/.env.standalone with ffmpeg. Leave it out (./run-mac.sh back front) for a
+# website-only session.
 ALL=(
   "back:$BACK_PORT:36"
   "front:4020:34"
-  "web-app:4022:32"
-  "app:8081:35"
   "edge:$EDGE_PORT:33"
 )
-DEFAULT=(back front web-app)
+DEFAULT=(back front edge)
 
 PIDFILE=".run.pid"
 
@@ -86,10 +90,11 @@ lan_ip() {
   ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }'
 }
 
-# Points the .env files' URLs at this machine's current LAN IP: every
-# http(s)://<private IPv4> and http(s)://localhost (or 127.0.0.1) in a value
-# becomes http(s)://<ip>. Kept as they are:
-#   • GOOGLE_REDIRECT_URI, GOOGLE_LOGIN_REDIRECT_URI — Google accepts localhost there, never a private IP
+# Points the .env.standalone files' URLs at this machine's current LAN IP: every
+# http(s)://<private IPv4> in a value becomes http(s)://<ip>. Like the Windows
+# installer's update-ip.mjs, localhost and 127.0.0.1 always stay — the recorder
+# box's API_URL (http://127.0.0.1:4021) and Google's redirect URIs must. Kept as they are:
+#   • every localhost / 127.0.0.1 URL
 #   • ALLOWED_ORIGINS' localhost entries — the IP ones are added beside them, so
 #     the web app works opened either way
 #   • plain host names (DB_HOST=localhost, RATE_LIMIT_REDIS_HOST) — MySQL and
@@ -110,9 +115,7 @@ const fs = require("fs");
 const [ip, ...files] = process.argv.slice(2);
 const PRIVATE = /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
 const URL_IP = /(https?:\/\/)(\d{1,3}(?:\.\d{1,3}){3})(?=[:/,"'\s]|$)/g;
-const URL_LOCAL = /(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/,"'\s]|$)/g;
 const IS_LOCAL = /^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/;
-const KEEP_LOCAL = new Set(["GOOGLE_REDIRECT_URI", "GOOGLE_LOGIN_REDIRECT_URI"]);
 for (const file of files) {
   if (!fs.existsSync(file)) continue;
   const text = fs.readFileSync(file, "utf8");
@@ -144,12 +147,6 @@ for (const file of files) {
         changed.add(key);
         olds.add("localhost");
       }
-    } else if (!KEEP_LOCAL.has(key)) {
-      value = value.replace(URL_LOCAL, (all, scheme, host) => {
-        changed.add(key);
-        olds.add(host);
-        return scheme + ip;
-      });
     }
     return value === m[2] ? raw : line.slice(0, line.length - m[2].length) + value + cr;
   });
@@ -161,9 +158,9 @@ for (const file of files) {
 NODE
 }
 
-# The .env files whose URLs point at this machine on the LAN (phones, the
+# The .env.standalone files whose URLs point at this machine on the LAN (phones, the
 # recorder box and the web app reach the API by IP, not localhost).
-ENV_FILES=(back/.env front/.env web-app/.env app/.env edge/.env)
+ENV_FILES=("back/$ENV_NAME" "front/$ENV_NAME" "edge/$ENV_NAME")
 
 # ── process helpers ──────────────────────────────────────────────────────────
 
@@ -300,7 +297,7 @@ if [ $# -gt 0 ]; then
     done
     if [ -z "$hit" ]; then
       echo "Unknown app: $want" >&2
-      echo "Choose from: back front web-app app edge  (or: stop)" >&2
+      echo "Choose from: back front edge  (or: stop)" >&2
       exit 1
     fi
     selected+=("$hit")
@@ -308,17 +305,17 @@ if [ $# -gt 0 ]; then
 fi
 
 # ── pre-flight ───────────────────────────────────────────────────────────────
-# No node_modules or no .env means the app cannot start (or, for the frontend,
-# starts with no API URL and every call fails) — catch it here, not in devtools.
+# No node_modules or no .env.standalone means the app cannot start (or, for the
+# frontend, starts with no API URL and every call fails) — catch it here, not in devtools.
 fail=0
 for entry in "${selected[@]}"; do
   name="${entry%%:*}"
   [ -d "$name/node_modules" ] || {
-    echo "!! $name has no node_modules — run ./setup.sh" >&2
+    echo "!! $name has no node_modules — run: cd $name && npm install" >&2
     fail=1
   }
-  [ -f "$name/.env" ] || {
-    echo "!! $name has no .env — run ./setup.sh" >&2
+  [ -f "$name/$ENV_NAME" ] || {
+    echo "!! $name has no $ENV_NAME — cp $name/.env.example.standalone $name/$ENV_NAME and fill it in" >&2
     fail=1
   }
 done
@@ -410,18 +407,45 @@ prefix() {
   done
 }
 
+# Is the API listening yet? The recorder box enrols with it on start.
+wait_for_api() {
+  local i=0
+  while [ "$i" -lt 90 ]; do
+    [ -n "$(listeners_on "$BACK_PORT")" ] && return 0
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# How each part reads .env.standalone (CR-053)
+dev_command() {
+  case "$1" in
+    front) echo "npm run dev -- --mode standalone" ;;
+    *) echo "npm run dev" ;;
+  esac
+}
+
 printf '\n'
+started_back=0
 for entry in "${selected[@]}"; do
   name="${entry%%:*}"
   rest="${entry#*:}"
   port="${rest%%:*}"
   colour="${rest##*:}"
 
+  [ "$name" = "back" ] && started_back=1
+  if [ "$name" = "edge" ] && [ "$started_back" -eq 1 ]; then
+    printf '\033[1;%sm%-7s\033[0m waiting for the API on port %s…\n' "$colour" "$name" "$BACK_PORT"
+    wait_for_api || printf '\033[1;%sm%-7s\033[0m the API is not up after 90 s — starting anyway\n' "$colour" "$name"
+  fi
+
   # ⚠️ Process substitution, not a pipeline. In a pipeline `$!` is the LAST
   #    command, so we would record the pid of the prefixer and leave npm
   #    unkillable. This way $! is the app itself, and `set -m` has made it a
   #    group leader.
-  ( cd "$name" && exec npm run dev ) > >(prefix "$colour" "$name") 2>&1 &
+  # shellcheck disable=SC2046 — the command is split into words on purpose
+  ( cd "$name" && DOTENV_CONFIG_PATH="$ENV_NAME" exec $(dev_command "$name") ) > >(prefix "$colour" "$name") 2>&1 &
   CHILDREN="$CHILDREN $!"
 
   printf '\033[1;%sm%-7s\033[0m http://localhost:%s\n' "$colour" "$name" "$port"
