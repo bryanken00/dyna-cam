@@ -14,6 +14,8 @@
 > company's only venue (several → refused, none → 409 `NO_VENUE`). Admin → Venues opens that venue; no
 > Add / Delete venue. Install: `back/` + `front/` + `edge/` on one venue machine, the box on the local API
 > over plain http (allowed because it's the same machine) — [docs/standalone-local-setup.md](docs/standalone-local-setup.md).
+> **Dev:** `npm run dev` at the repo root (`scripts/dev-standalone.mjs`) runs back + front + edge on each part's
+> git-ignored `.env.standalone` (back/edge via `DOTENV_CONFIG_PATH`, front via `vite --mode standalone`).
 > Everything below describes `main`; where it talks about booking, the player app or the
 > court QR being gone, this edition differs.
 > **Windows installer (PLAN-011):** `installer/windows/build.sh` (macOS, `brew install makensis`) builds

@@ -6,8 +6,14 @@ import { isLoopbackHost } from "./util.js";
 
 /** edge/ — .env and the default DATA_DIR resolve from here, not from the cwd. */
 export const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-/** The box's settings file (holds ENROLL_KEY until the box has enrolled). */
-export const ENV_FILE = path.join(ROOT_DIR, ".env");
+/**
+ * The box's settings file (holds ENROLL_KEY until the box has enrolled): edge/.env, or
+ * the file DOTENV_CONFIG_PATH names (relative to edge/) — CR-053: `npm run dev` at the
+ * repo root runs the standalone edition on edge/.env.standalone, like back/'s dotenv.
+ */
+export const envFilePath = (env = process.env) =>
+  path.resolve(ROOT_DIR, String(env.DOTENV_CONFIG_PATH ?? "").trim() || ".env");
+export const ENV_FILE = envFilePath();
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "package.json"), "utf8"));
 export const AGENT_VERSION = pkg.version;

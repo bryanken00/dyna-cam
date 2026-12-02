@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import {
   ConfigError,
+  envFilePath,
   isThisMachine,
   leftoverWarnings,
   loadConfig,
@@ -227,5 +228,15 @@ describe("loadConfig", () => {
   it("uses a User-Agent the API's bot filter lets through", () => {
     assert.match(USER_AGENT, /^DynaCamRecorder\/\d+\.\d+\.\d+$/);
     assert.doesNotMatch(USER_AGENT.toLowerCase(), /bot|crawler|spider|scraper/);
+  });
+});
+
+describe("the settings file (CR-053)", () => {
+  it("is edge/.env, or the file DOTENV_CONFIG_PATH names (relative to edge/)", () => {
+    assert.equal(envFilePath({}), path.join(ROOT_DIR, ".env"));
+    assert.equal(envFilePath({ DOTENV_CONFIG_PATH: " " }), path.join(ROOT_DIR, ".env"));
+    assert.equal(envFilePath({ DOTENV_CONFIG_PATH: ".env.standalone" }), path.join(ROOT_DIR, ".env.standalone"));
+    const abs = path.join(os.tmpdir(), "box.env");
+    assert.equal(envFilePath({ DOTENV_CONFIG_PATH: abs }), abs);
   });
 });

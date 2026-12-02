@@ -29,6 +29,11 @@
   that sends no venue is enrolled into its company's only venue. A key is still required — "same
   machine" alone can't be trusted, because the web client's dev server forwards `/api` from the
   same machine.
+- 2026-12-02 — bryanken00: *"create separate .env for this standalone and git ignore it … npm run dev
+  → this will run the .env.standalone for frontend, backend and edge."* Each part gets its own
+  git-ignored `.env.standalone`; a root `npm run dev` starts the API (`DOTENV_CONFIG_PATH`), the web
+  client (`vite --mode standalone`) and the recorder box (`DOTENV_CONFIG_PATH`, now honoured by
+  `edge/`) together, so `main`'s `.env` files stay untouched.
 
 > **Branch:** `standalone` only. This edition is **not** merged into `main`; `main` keeps booking,
 > payments and the player app.

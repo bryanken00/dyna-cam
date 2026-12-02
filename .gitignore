@@ -20,3 +20,7 @@ node_modules/
 
 # package-lock.json is committed on purpose (front/ and back/): it pins the
 # exact dependency versions, and CI installs with `npm ci`, which needs it.
+
+# CR-053: the standalone edition's own settings per part (back/, front/, edge/) —
+# `npm run dev` at the repo root runs on them; secrets, never committed
+.env.standalone

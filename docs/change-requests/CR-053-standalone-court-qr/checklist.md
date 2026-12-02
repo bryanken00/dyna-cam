@@ -31,6 +31,8 @@
 - [x] Front (revision 4): Venues opens the only venue; no Add venue / Delete venue
 - [x] Tests + docs (revision 4)
 
+- [x] Dev (revision 5): `.env.standalone` per part (git-ignored); `edge/` honours `DOTENV_CONFIG_PATH`; root `npm run dev` starts back + front + edge on them
+
 ## Acceptance
 
 - [ ] Sidebar shows only the three modules

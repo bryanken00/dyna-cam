@@ -15,6 +15,24 @@ the recorder box) as two auto-start Windows services. Build and details:
 [installer/windows/README.md](../installer/windows/README.md). The rest of this page is the manual
 setup (macOS, Linux, or a developer machine).
 
+## Development: `npm run dev` (CR-053)
+
+On a developer machine the standalone edition runs on its own settings, so `main`'s `.env` files
+stay as they are: each part has a git-ignored **`.env.standalone`** (`back/`, `front/`, `edge/`).
+From the repo root:
+
+```bash
+npm run dev                 # API (nodemon) + website (vite --mode standalone) + recorder box
+npm run dev -- back front   # only some parts
+```
+
+The API reads `back/.env.standalone` (`DOTENV_CONFIG_PATH`), Vite `front/.env` +
+`front/.env.standalone`, and the box `edge/.env.standalone` (`DOTENV_CONFIG_PATH`). The box starts
+once the API answers `/health`. Output is prefixed `back │`, `front │`, `edge │`; Ctrl+C stops all.
+To make a missing `.env.standalone`, copy that part's `.env.example` (or `.env`) and fill it in.
+Turn `ALERTS_ENABLED=false` in `back/.env.standalone` if you don't want "box offline" emails
+while the box isn't running.
+
 ## Why one machine
 
 The box sends its token, the camera passwords and stream keys to the API. CR-044 lets it use plain

@@ -24,4 +24,5 @@ opens your venue's courts directly.
 - edge/: `ENROLL_KEY` and `VENUE_ID` optional — without `ENROLL_KEY` the box reads `../back/.box-enroll-key` (`ENROLL_KEY_FILE` moves it) and sends no venue; 409 `NO_VENUE` retries every 5 min. Run the box as the user that ran `db:setup`.
 - front/: Venues opens the only venue (no New venue / Delete venue; no back link on the venue page).
 - front/: `/backoffice` not routed (goes to `/`).
+- dev: each part's git-ignored `.env.standalone`; root `npm run dev` (`scripts/dev-standalone.mjs`) runs back + front + edge on them. edge/ now reads the file named by `DOTENV_CONFIG_PATH` (default `.env`).
 - No migration. Print and put up a QR sign for every court after deploying.
