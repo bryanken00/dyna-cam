@@ -20,3 +20,17 @@ node_modules/
 
 # package-lock.json is committed on purpose (front/ and back/): it pins the
 # exact dependency versions, and CI installs with `npm ci`, which needs it.
+
+# Files the `standalone` branch (CR-053, PLAN-011) leaves in a working copy — ignored here too so
+# switching to main never shows them as new files (or lets `git add .` / `git clean` touch them).
+# Secrets: never commit them.
+.env.standalone
+back/.box-enroll-key
+installer/windows/sign.env
+installer/windows/certs/
+installer/windows/*.pfx
+installer/windows/*.p12
+# The Windows installer's build output and downloads
+installer/windows/stage/
+installer/windows/cache/
+installer/windows/out/
