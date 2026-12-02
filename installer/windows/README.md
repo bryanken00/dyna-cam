@@ -41,6 +41,42 @@ To move to a newer Node / ffmpeg / WinSW: change the name in `build.sh`, put its
 
 Tests for `configure.mjs`: `node --test "installer/windows/test/*.test.mjs"`.
 
+### Code signing
+
+Unsigned, Windows SmartScreen says **"Unknown publisher"** (Windows 11's Smart App Control
+blocks it outright). With a code-signing certificate, `build.sh` signs `DGSports.exe`, the
+uninstaller and the setup `.exe` with [jsign](https://ebourg.github.io/jsign/), timestamped (the
+signature stays valid after the certificate expires), and Windows names the publisher.
+
+```bash
+brew install jsign                                               # once (uses Java 11+)
+cp installer/windows/sign.env.example installer/windows/sign.env  # git-ignored — fill in ONE block
+installer/windows/build.sh                                       # → "signed …" lines, "Done (signed)"
+```
+
+`sign.env` takes a `.pfx` file, a USB token (YubiKey / PKCS#11) or a cloud signing service (SSL.com
+eSigner, Azure Trusted Signing, DigiCert, …) — public certificates since June 2023 come only on a
+token or in the cloud. The same settings work as `SIGN_*` environment variables. A signing setup
+that can't run (no jsign, no `.pfx`) stops the build before it starts; `SIGN=off` builds unsigned.
+Without `sign.env` the build is unsigned and says so. `installer/windows/sign.sh <file.exe>`
+signs one file by hand. A new certificate earns SmartScreen's trust over its first downloads, so
+the warning can still show for a while after the first signed release.
+
+**Self-signed certificate (until one is bought):** `sign.env` can point at the DGSports
+self-signed certificate in `installer/windows/certs/` (git-ignored: `dgsports-codesign.pfx` +
+its password in `sign.env`; `dgsports-codesign.cer` is the public part). Windows trusts it only
+on a PC where that `.cer` is installed — once per venue PC, in an **administrator** PowerShell:
+
+```powershell
+Import-Certificate -FilePath .\dgsports-codesign.cer -CertStoreLocation Cert:\LocalMachine\Root
+Import-Certificate -FilePath .\dgsports-codesign.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher
+```
+
+Then the installer and DGSports.exe show **DGSports** as the publisher there. Other PCs still see
+"Unknown publisher", and SmartScreen / Smart App Control don't trust it — only a purchased
+certificate fixes that. Keep the `.pfx` and its password private: anyone with both can sign
+programs as "DGSports" on the PCs that trust it.
+
 ## Install (on the venue PC)
 
 1. Install MySQL 8 and note a user/password that can create a database.

@@ -36,6 +36,12 @@ ${StrStr}
 
 Name "${APP}"
 OutFile "${OUTFILE}"
+; Code signing (build.sh with sign.env): sign Uninstall.exe before it's packed in, so it shows
+; the publisher too; build.sh signs the setup .exe itself afterwards. A failed signing stops
+; the build (= 0). Needs NSIS 3.08+.
+!ifdef SIGN_SH
+  !uninstfinalize 'bash "${SIGN_SH}" "%1"' = 0
+!endif
 InstallDir "C:\DGSports"
 InstallDirRegKey HKLM "${REGKEY}" "InstallLocation"
 RequestExecutionLevel admin

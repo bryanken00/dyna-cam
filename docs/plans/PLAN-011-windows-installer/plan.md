@@ -192,3 +192,8 @@ is never touched.
   committed `.env.example.standalone` templates and runs the back scripts with
   `DOTENV_CONFIG_PATH=.env.standalone`; both services (and `update-ip.mjs`) run with it; an
   existing install's `.env` is renamed to `.env.standalone` on update, settings kept.
+- 2026-12-02: bryanken00: *"the exe is blocked by windows, unknown publisher"* → **code signing**:
+  optional `sign.sh` (jsign) signs `DGSports.exe`, the uninstaller (`!uninstfinalize`) and the setup
+  `.exe`, from a git-ignored `installer/windows/sign.env` (`.pfx`, USB token or a cloud signing
+  service; `sign.env.example`) or `SIGN_*` variables; timestamped (DigiCert TSA). Without it the
+  build stays unsigned with a warning. Buying the certificate is the open step.

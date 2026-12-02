@@ -20,6 +20,8 @@
 - [x] `installer/windows/SHA256SUMS`, `.gitignore` (`stage/`, `cache/`, `out/`), `README.md` (how to build, what it installs)
 
 - [x] `.env.standalone`: configure.mjs (templates, migration from `.env`, `DOTENV_CONFIG_PATH` for scripts), update-ip.mjs, WinSW `<env>`, installer.nsi (upgrade detection, ACLs, wording), build.sh (templates), tests — installer tests 26/26, `.exe` rebuilt
+- [x] Code signing: `sign.sh` (jsign), `sign.env.example`, build.sh signs DGSports.exe + setup `.exe`, installer.nsi `!uninstfinalize` signs Uninstall.exe; `sign.env` / certs git-ignored — tried with a self-signed test certificate: all three signed, DigiCert timestamp, password never printed
+- [ ] Buy a code-signing certificate (token or cloud), fill `sign.env`, build a signed release
 
 ## Docs
 

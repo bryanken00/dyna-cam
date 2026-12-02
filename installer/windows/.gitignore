@@ -2,3 +2,8 @@
 /stage/
 /cache/
 /out/
+# Code signing settings and certificates (sign.sh) — secrets, never committed
+/sign.env
+/certs/
+*.pfx
+*.p12

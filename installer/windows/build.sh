@@ -15,6 +15,11 @@
 # 3. edge: src + package.json (no dependencies)
 # 4. node.exe, ffmpeg.exe/ffprobe.exe, WinSW — pinned, downloaded once to cache/, SHA-256 checked
 # 5. makensis installer.nsi → out/DGSports-Standalone-Setup-<version>.exe
+#
+# Code signing (optional): with installer/windows/sign.env (copy sign.env.example) or SIGN_*
+# variables, sign.sh signs DGSports.exe, the uninstaller and the setup .exe with jsign, so Windows
+# names the publisher instead of "Unknown publisher". Without them the build is unsigned (a
+# warning says so); SIGN=off forces that.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -97,6 +102,34 @@ if [[ $STAGE_ONLY -eq 0 ]]; then
   fi
   [[ -n "$MAKENSIS" ]] ||
     die "makensis is missing (macOS: brew install makensis; Windows: install NSIS 3 — winget install NSIS.NSIS)"
+fi
+
+# ── code signing (sign.sh) ──────────────────────────────────────────────────
+# On when SIGN_STORETYPE is set (environment or sign.env), unless SIGN=off (either place).
+sign_setting() { # <key>: the environment's value, else sign.env's
+  local key="$1"
+  if [[ -n "${!key:-}" ]]; then printf '%s' "${!key}"; return; fi
+  [[ -f "$HERE/sign.env" ]] || return 0
+  local line value=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*${key}=(.*)$ ]] || continue
+    value="${BASH_REMATCH[1]}"
+    # "quoted" / 'quoted' values are taken whole; otherwise a trailing " # comment" goes
+    if [[ "$value" =~ ^\"([^\"]*)\"([[:space:]]+#.*)?[[:space:]]*$ || "$value" =~ ^\'([^\']*)\'([[:space:]]+#.*)?[[:space:]]*$ ]]; then
+      value="${BASH_REMATCH[1]}"
+    elif [[ "$value" =~ ^[[:space:]]*#.*$ ]]; then
+      value=""
+    elif [[ "$value" =~ ^(.*[^[:space:]])[[:space:]]+#.*$ ]]; then
+      value="${BASH_REMATCH[1]}"
+    fi
+  done < "$HERE/sign.env"
+  printf '%s' "$value"
+}
+SIGNING=0
+if [[ $STAGE_ONLY -eq 0 && "$(sign_setting SIGN)" != "off" && -n "$(sign_setting SIGN_STORETYPE)" ]]; then
+  SIGNING=1
+  "$HERE/sign.sh" --check || die "code signing is set up but can't run — fix sign.env, or build unsigned with SIGN=off"
 fi
 
 VERSION="$(node -p "require('$(native "$ROOT")/back/package.json').version")"
@@ -194,14 +227,24 @@ fi
 say "Launcher"
 MSYS2_ARG_CONV_EXCL="*" "$MAKENSIS" -V2 -DVERSION="$VERSION" -DOUTFILE="$(native "$APP/DGSports.exe")" \
   "$(native "$HERE/launcher.nsi")"
+[[ $SIGNING -eq 1 ]] && "$HERE/sign.sh" "$APP/DGSports.exe"
 
 # ── installer ───────────────────────────────────────────────────────────────
 say "Installer"
 mkdir -p "$OUT"
 EXE="$OUT/DGSports-Standalone-Setup-$VERSION.exe"
+# Signing: makensis runs sign.sh on the uninstaller before packing it (!uninstfinalize)
+SIGN_DEFINE=()
+[[ $SIGNING -eq 1 ]] && SIGN_DEFINE=(-DSIGN_SH="$(native "$HERE/sign.sh")")
 # MSYS must not rewrite the /D... style arguments: they're given as native paths already
 MSYS2_ARG_CONV_EXCL="*" "$MAKENSIS" -V2 -DVERSION="$VERSION" -DSTAGE="$(native "$STAGE")" \
-  -DOUTFILE="$(native "$EXE")" "$(native "$HERE/installer.nsi")"
+  -DOUTFILE="$(native "$EXE")" "${SIGN_DEFINE[@]+"${SIGN_DEFINE[@]}"}" "$(native "$HERE/installer.nsi")"
+[[ $SIGNING -eq 1 ]] && "$HERE/sign.sh" "$EXE"
 ls -lh "$EXE"
 echo "sha256 $(sha256 "$EXE")"
-say "Done: $EXE"
+if [[ $SIGNING -eq 1 ]]; then
+  say "Done (signed): $EXE"
+else
+  say "Done: $EXE"
+  printf '\033[33m!! UNSIGNED — Windows will say "Unknown publisher". To sign: cp installer/windows/sign.env.example installer/windows/sign.env and fill it in (README → Code signing).\033[0m\n'
+fi
