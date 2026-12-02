@@ -187,3 +187,8 @@ is never touched.
   means same-origin. The installer passes its answers to `configure.mjs` in `DGS_*` environment
   variables (no answers file, no JSON escaping), and opens the firewall on all profiles. Pinned:
   Node 22.23.5, ffmpeg 9.1 (gyan.dev essentials), WinSW 2.12.0.
+- 2026-12-02: The installed edition uses **`.env.standalone`** (CR-053's per-part settings file)
+  instead of `.env`: `configure.mjs` writes `back\.env.standalone` / `edge\.env.standalone` from the
+  committed `.env.example.standalone` templates and runs the back scripts with
+  `DOTENV_CONFIG_PATH=.env.standalone`; both services (and `update-ip.mjs`) run with it; an
+  existing install's `.env` is renamed to `.env.standalone` on update, settings kept.

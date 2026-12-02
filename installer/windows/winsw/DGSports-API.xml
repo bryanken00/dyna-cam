@@ -5,10 +5,12 @@
   <name>DGSports API</name>
   <description>DGSports standalone: the API, the Admin website and the players' pages on port 4021.</description>
   <executable>%BASE%\..\node\node.exe</executable>
-  <!-- update-ip.mjs points back\.env at this PC's current LAN IP, then runs server\bin\www.js
+  <!-- update-ip.mjs points back\.env.standalone at this PC's current LAN IP, then runs server\bin\www.js
        in the same process (WinSW 2.12 has no pre-start hook) -->
   <arguments>..\tools\update-ip.mjs --start</arguments>
   <workingdirectory>%BASE%\..\back</workingdirectory>
+  <!-- CR-053: settings are in .env.standalone (dotenv / edge/src/config.js read DOTENV_CONFIG_PATH) -->
+  <env name="DOTENV_CONFIG_PATH" value=".env.standalone"/>
   <startmode>Automatic</startmode>
   <delayedAutoStart>false</delayedAutoStart>
   <onfailure action="restart" delay="5 sec"/>

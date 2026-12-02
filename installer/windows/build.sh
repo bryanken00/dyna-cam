@@ -149,7 +149,9 @@ find "$APP/back/web" -name "*.map" -delete
 # ── back ("dist-server") ────────────────────────────────────────────────────
 say "API (back/) for Windows x64"
 copy_dirs "$APP/back" "$ROOT/back/server" "$ROOT/back/scripts" "$ROOT/back/database"
-cp "$ROOT/back/package.json" "$ROOT/back/package-lock.json" "$ROOT/back/.env.example" "$APP/back/"
+# CR-053: .env.example.standalone is the template configure.mjs writes .env.standalone from
+cp "$ROOT/back/package.json" "$ROOT/back/package-lock.json" "$ROOT/back/.env.example" \
+  "$ROOT/back/.env.example.standalone" "$APP/back/"
 (
   cd "$APP/back"
   # Windows binaries for argon2 / sharp; their install scripts are for the build machine — skip
@@ -167,7 +169,7 @@ node -e "
 # ── edge ────────────────────────────────────────────────────────────────────
 say "Recorder box (edge/)"
 copy_dirs "$APP/edge" "$ROOT/edge/src"
-cp "$ROOT/edge/package.json" "$ROOT/edge/.env.example" "$APP/edge/"
+cp "$ROOT/edge/package.json" "$ROOT/edge/.env.example" "$ROOT/edge/.env.example.standalone" "$APP/edge/"
 
 # ── runtimes, tools, services ───────────────────────────────────────────────
 say "node.exe, ffmpeg, services"

@@ -9,10 +9,10 @@ Windows 10/11 x64 PC:
 | --- | --- |
 | `node\` | Node.js 22 (`node.exe`) |
 | `ffmpeg\` | `ffmpeg.exe`, `ffprobe.exe` (gyan.dev 9.1 essentials, GPL) |
-| `back\` | The API **and the website** (`web\`, served on port 4021 — `WEB_DIST`), `.env`, `auth-keys\`, `.box-enroll-key`, uploads, logs |
-| `edge\` | The recorder box, `.env`, `data\` (recordings) |
+| `back\` | The API **and the website** (`web\`, served on port 4021 — `WEB_DIST`), `.env.standalone`, `auth-keys\`, `.box-enroll-key`, uploads, logs |
+| `edge\` | The recorder box, `.env.standalone`, `data\` (recordings) |
 | `services\` | WinSW: **DGSports API** and **DGSports Recorder** (auto start, restart on failure), their logs |
-| `tools\configure.mjs` | Writes the `.env` files and runs the database setup |
+| `tools\configure.mjs` | Writes the `.env.standalone` files and runs the database setup |
 
 **MySQL is not included.** Install MySQL 8 first, with a user that can create a database.
 
@@ -58,8 +58,8 @@ Tests for `configure.mjs`: `node --test "installer/windows/test/*.test.mjs"`.
    PC**: Google only accepts a `localhost` redirect, so its sign-in passes through
    `http://localhost:4021/api/v1/oauth/google/callback` on the way back to the IP link.
 
-The installer writes `back\.env` and `edge\.env`, makes the sign-in keys, sets up the database
-(migrations, company, Owner, venue, box key), removes the Owner password from `.env`, limits the
+The installer writes `back\.env.standalone` and `edge\.env.standalone` (from the committed `.env.example.standalone` templates; both services run with `DOTENV_CONFIG_PATH=.env.standalone`), makes the sign-in keys, sets up the database
+(migrations, company, Owner, venue, box key), removes the Owner password from `.env.standalone`, limits the
 secret files to SYSTEM and Administrators, installs and starts both services, opens TCP 4021
 (website/API) and 8090 (live view) in Windows Firewall (all network profiles — venue Wi-Fi is
 often "Public"), and adds the **DGSports** shortcuts (desktop and Start menu).
@@ -72,16 +72,16 @@ anyway, so most days it's just the browser.
 
 **When the PC's IP changes** (the router hands out a new one), the website follows by itself:
 `tools\update-ip.mjs` — the installed twin of the repo's `update-ip.sh` — points `APP_URL`,
-`FRONTEND_URL` and `ALLOWED_ORIGINS` in `back\.env` at the current LAN IP each time **DGSports API**
+`FRONTEND_URL` and `ALLOWED_ORIGINS` in `back\.env.standalone` at the current LAN IP each time **DGSports API**
 starts, and the **DGSports IP check** scheduled task (every 5 minutes, as SYSTEM) restarts the API
 when the IP has changed. `localhost` addresses are never touched (the recorder reaches the API on
-`127.0.0.1`). Turn it off with `AUTO_UPDATE_IP=false` in `back\.env`; run it by hand (as
+`127.0.0.1`). Turn it off with `AUTO_UPDATE_IP=false` in `back\.env.standalone`; run it by hand (as
 administrator) with `C:\DGSports\node\node.exe C:\DGSports\tools\update-ip.mjs [IP]`.
 ⚠️ Court QR signs printed before an IP change point at the old address — give this PC a **DHCP
 reservation** in the venue router so its IP (and the QRs) never change.
 
 **Update:** run a newer `.exe`. It skips the questions, stops the services, replaces the code,
-keeps `.env`, keys, uploads, recordings and logs, applies new migrations and starts again.
+keeps `.env.standalone` (an older install's `.env` is renamed to it), keys, uploads, recordings and logs, applies new migrations and starts again.
 
 **Uninstall:** Apps & features → DGSports Standalone. It removes the services, firewall rules and
 code, and asks before deleting settings and data. The MySQL database is never deleted.
@@ -95,4 +95,5 @@ code, and asks before deleting settings and data. The MySQL database is never de
 | Admin doesn't open | `services.msc` → **DGSports API** running? Its log: `C:\DGSports\services\logs\DGSports-API.out.log` / `.err.log`. |
 | Box not recording | **DGSports Recorder** log in the same folder; camera addresses in Admin → the court. |
 | Phones can't open the QR page | Phone on the venue Wi-Fi (not a guest network with client isolation)? Firewall rule "DGSports website and API (TCP 4021)" present? |
-| Change a setting | Edit `C:\DGSports\back\.env` (as administrator), then restart **DGSports API** in `services.msc`. |
+| Change a setting | Edit `C:\DGSports\back\.env.standalone` (as administrator), then restart **DGSports API** in `services.msc`. |
+| Run a back script by hand | In `C:\DGSports\back`, as administrator: `set DOTENV_CONFIG_PATH=.env.standalone` then `..\node\node.exe scripts\boxes.js` (or `setup-database.js`, …) — without it the script finds no settings. |

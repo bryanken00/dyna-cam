@@ -5,7 +5,7 @@
  *   node tools\launch.mjs --wait [secs]  wait for it (default 90 s): exit 0 once it answers
  *   node tools\launch.mjs --url          print the Admin link to open: http://<LAN IP>:4021/admin
  *
- * Runs as the signed-in user (no administrator), so it can't read back\.env: the port is the
+ * Runs as the signed-in user (no administrator), so it can't read back\.env.standalone: the port is the
  * installer's fixed 4021 (configure.mjs API_PORT). The browser always gets the LAN IP — the
  * address phones and other PCs use, and the one APP_URL / the QR signs carry — never localhost;
  * 127.0.0.1 is only this script's own "is it up?" probe.

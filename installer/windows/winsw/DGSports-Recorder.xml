@@ -8,6 +8,8 @@
   <arguments>src\index.js</arguments>
   <workingdirectory>%BASE%\..\edge</workingdirectory>
   <depend>DGSports-API</depend>
+  <!-- CR-053: settings are in .env.standalone (dotenv / edge/src/config.js read DOTENV_CONFIG_PATH) -->
+  <env name="DOTENV_CONFIG_PATH" value=".env.standalone"/>
   <startmode>Automatic</startmode>
   <delayedAutoStart>false</delayedAutoStart>
   <onfailure action="restart" delay="10 sec"/>

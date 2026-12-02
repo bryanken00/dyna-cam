@@ -146,6 +146,10 @@ FunctionEnd
   ${EndIf}
 !macroend
 !macro LockSecrets
+  ; CR-053: the settings are in .env.standalone; an older install's .env (before configure.mjs
+  ; renames it) is locked too
+  !insertmacro LockFile "$INSTDIR\back\.env.standalone"
+  !insertmacro LockFile "$INSTDIR\edge\.env.standalone"
   !insertmacro LockFile "$INSTDIR\back\.env"
   !insertmacro LockFile "$INSTDIR\edge\.env"
   !insertmacro LockFile "$INSTDIR\back\.box-enroll-key"
@@ -163,7 +167,9 @@ Function .onInit
     StrCpy $INSTDIR $0
   ${EndIf}
   StrCpy $Upgrade 0
-  ${If} ${FileExists} "$INSTDIR\back\.env"
+  ; An update: settings already there (.env.standalone, or an older install's .env)
+  ${If} ${FileExists} "$INSTDIR\back\.env.standalone"
+  ${OrIf} ${FileExists} "$INSTDIR\back\.env"
     StrCpy $Upgrade 1
   ${EndIf}
 
@@ -334,7 +340,7 @@ Function GooglePage
   !insertmacro MUI_HEADER_TEXT "Google Drive (optional)" "Games go to each court's Google Drive."
   nsDialogs::Create 1018
   Pop $Dialog
-  ${NSD_CreateLabel} 0 0 100% 36u "Your Google Cloud OAuth client (type Web application) with the redirect URI http://localhost:4021/api/v1/oauth/google/callback. You can leave this empty and add GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET to back\.env later. Connect each court's Drive from a browser on THIS PC."
+  ${NSD_CreateLabel} 0 0 100% 36u "Your Google Cloud OAuth client (type Web application) with the redirect URI http://localhost:4021/api/v1/oauth/google/callback. You can leave this empty and add GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET to back\.env.standalone later. Connect each court's Drive from a browser on THIS PC."
   Pop $0
   ${NSD_CreateLabel} 0 44u 30% 12u "Client ID"
   Pop $0
@@ -361,7 +367,7 @@ Function MailPage
   !insertmacro MUI_HEADER_TEXT "Email (optional)" "Players' Google Drive links, password resets and venue alerts."
   nsDialogs::Create 1018
   Pop $Dialog
-  ${NSD_CreateLabel} 0 0 100% 36u "The SendGrid API key from DGSports (starts with SG.). Emails are sent as DGSports <no-reply@dynamicglobalsoft.ph>. Leave it empty to send no email for now — add SENDGRID_API_KEY to back\.env later. Needs internet."
+  ${NSD_CreateLabel} 0 0 100% 36u "The SendGrid API key from DGSports (starts with SG.). Emails are sent as DGSports <no-reply@dynamicglobalsoft.ph>. Leave it empty to send no email for now — add SENDGRID_API_KEY to back\.env.standalone later. Needs internet."
   Pop $0
   ${NSD_CreateLabel} 0 44u 30% 12u "SendGrid API key"
   Pop $0
@@ -392,7 +398,7 @@ Section "DGSports" SecMain
   !insertmacro RemoveService "DGSports-Recorder"
   !insertmacro RemoveService "DGSports-API"
 
-  ; Code is replaced; .env, keys, uploads, recordings and logs are kept
+  ; Code is replaced; .env.standalone, keys, uploads, recordings and logs are kept
   DetailPrint "Copying DGSports ${VERSION}…"
   RMDir /r "$INSTDIR\node"
   RMDir /r "$INSTDIR\ffmpeg"
@@ -408,10 +414,10 @@ Section "DGSports" SecMain
   File "${STAGE}\LICENSE.txt"
 
   ; Mend the secrets' permissions first: an earlier installer left them unreadable even to
-  ; administrators, and configure.mjs (below) must read the existing .env files
+  ; administrators, and configure.mjs (below) must read the existing settings files
   !insertmacro LockSecrets
 
-  ; .env files, keys, database (migrations, company, Owner, venue, box key)
+  ; .env.standalone files, keys, database (migrations, company, Owner, venue, box key)
   DetailPrint "Configuring…"
   ${If} $Upgrade == 1
     nsExec::ExecToLog '"$INSTDIR\node\node.exe" "$INSTDIR\tools\configure.mjs"'
@@ -468,7 +474,7 @@ Section "DGSports" SecMain
   Pop $0
 
   ; The PC's LAN IP can change (the router hands out a new one): the API service updates
-  ; back\.env each time it starts, and this task checks every 5 minutes while it runs
+  ; back\.env.standalone each time it starts, and this task checks every 5 minutes while it runs
   ; (tools\update-ip.mjs --restart restarts DGSports API only when the IP changed)
   DetailPrint "Adding the LAN IP check…"
   nsExec::ExecToLog 'schtasks /Create /F /TN "${IP_TASK}" /SC MINUTE /MO 5 /RU SYSTEM /RL HIGHEST /TR "\"$INSTDIR\node\node.exe\" \"$INSTDIR\tools\update-ip.mjs\" --restart"'
@@ -530,7 +536,7 @@ Section "Uninstall"
   Delete "$INSTDIR\DGSports.exe"
   Delete "$INSTDIR\Uninstall.exe"
 
-  MessageBox MB_YESNO|MB_ICONQUESTION "Also delete DGSports' settings and data in $INSTDIR (the .env files, sign-in keys, uploaded logos, recordings and logs)?$\r$\n$\r$\nChoose No to keep them for a reinstall. The MySQL database is never deleted." IDNO keep
+  MessageBox MB_YESNO|MB_ICONQUESTION "Also delete DGSports' settings and data in $INSTDIR (the .env.standalone settings, sign-in keys, uploaded logos, recordings and logs)?$\r$\n$\r$\nChoose No to keep them for a reinstall. The MySQL database is never deleted." IDNO keep
     RMDir /r "$INSTDIR"
   keep:
 

@@ -8,13 +8,16 @@
  *   node tools\configure.mjs                an upgrade: keep the settings, re-run setup
  *   node tools\configure.mjs --detect-ip    print this PC's first private IPv4 (the IP page)
  *
- * 1. back\.env and edge\.env: a new install writes them from each part's .env.example with
- *    the installer's answers and the standalone values; an existing file (upgrade) is kept —
- *    only settings it doesn't have yet are added. Placeholder or empty secrets are generated.
+ * 1. back\.env.standalone and edge\.env.standalone (CR-053's standalone settings file; the
+ *    services run with DOTENV_CONFIG_PATH=.env.standalone): a new install writes them from each
+ *    part's .env.example.standalone with the installer's answers; an existing file (upgrade) is
+ *    kept — only settings it doesn't have yet are added. An install from before .env.standalone
+ *    has its .env renamed to .env.standalone, settings and all. Placeholder or empty secrets are
+ *    generated.
  * 2. The API's JWT keys (back\scripts\generate-keys.js) when missing.
  * 3. back\scripts\setup-database.js — migrations, the company, its Owner, its venue and the
  *    box enroll key file (CR-053). A failure stops the install with its message.
- * 4. OWNER_PASSWORD is removed from back\.env afterwards (it's only used to make the Owner).
+ * 4. OWNER_PASSWORD is removed from back\.env.standalone afterwards (only used to make the Owner).
  *
  * Never prints a password, secret or key. Exit codes: 0 ok, 1 bad input, 2 setup failed.
  */
@@ -27,6 +30,10 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 export const API_PORT = 4021;
+/** The settings file of each part (CR-053): back/ and edge/ read it via DOTENV_CONFIG_PATH. */
+export const ENV_NAME = ".env.standalone";
+/** Its committed template; the plain .env.example when an older package lacks it. */
+const TEMPLATES = [".env.example.standalone", ".env.example"];
 const SECRET_KEYS = ["CSRF_SECRET", "LOG_SALT", "UPLOAD_URL_SECRET", "DEVICE_SECRET_KEY"];
 
 /** "KEY=value" lines → Map (comments and blank lines ignored; the last one wins). */
@@ -96,7 +103,7 @@ export function mailValues(answers) {
   return { SENDGRID_API_KEY: key, MAIL_FROM };
 }
 
-/** back\.env values for a NEW install, from the installer's answers. */
+/** back\.env.standalone values for a NEW install, from the installer's answers. */
 export function backValues(answers) {
   const ip = checkIp(answers.lanIp);
   const site = `http://${ip}:${API_PORT}`;
@@ -142,6 +149,8 @@ export function backValues(answers) {
     GOOGLE_REDIRECT_URI: `http://localhost:${API_PORT}/api/v1/oauth/google/callback`,
     GOOGLE_LOGIN_REDIRECT_URI: "",
     RATE_LIMIT_STORE: "memory",
+    // The .env.example.standalone template turns alerts off for development; a venue wants them
+    ALERTS_ENABLED: "true",
     ENABLE_EMAIL_WORKER: "false",
     PAYMENT_SANDBOX: "false",
   };
@@ -150,10 +159,10 @@ export function backValues(answers) {
 /** Settings an upgraded install gets only when its .env doesn't have them yet. */
 const BACK_UPGRADE_DEFAULTS = { WEB_DIST: "./web", COOKIE_SECURE: "false" };
 
-/** edge\.env settings a reinstall fills in when they are missing or empty. */
+/** edge\.env.standalone settings a reinstall fills in when they are missing or empty. */
 const EDGE_REQUIRED = ["API_URL", "DATA_DIR", "FFMPEG_PATH", "FFPROBE_PATH"];
 
-/** edge\.env values for a NEW install. */
+/** edge\.env.standalone values for a NEW install. */
 export function edgeValues(root) {
   return {
     API_URL: `http://127.0.0.1:${API_PORT}`,
@@ -252,12 +261,12 @@ export function detectLanIp(interfaces = os.networkInterfaces()) {
 
 /** Run a back\scripts\ script with this node.exe; its own output goes to the installer log. */
 function runBackScript(backDir, script, args = []) {
-  // The answers (passwords) aren't passed on: the script reads back\.env
+  // The answers (passwords) aren't passed on: the script reads back\.env.standalone
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("DGS_")));
   const run = spawnSync(process.execPath, [path.join("scripts", script), ...args], {
     cwd: backDir,
     encoding: "utf8",
-    env: { ...env, NODE_ENV: "production" },
+    env: { ...env, NODE_ENV: "production", DOTENV_CONFIG_PATH: ENV_NAME },
   });
   return { ok: run.status === 0, output: `${run.stdout || ""}${run.stderr || ""}` };
 }
@@ -291,16 +300,41 @@ export function safeOutput(output, secretsToHide = []) {
     .join("\n");
 }
 
+/** A part's settings template text (.env.example.standalone, else .env.example). */
+function templateText(dir) {
+  const file = TEMPLATES.map((name) => path.join(dir, name)).find((f) => fs.existsSync(f));
+  if (!file) throw new Error(`${dir} has no .env.example.standalone`);
+  return fs.readFileSync(file, "utf8");
+}
+
+/**
+ * An install from before .env.standalone keeps its settings: <dir>\.env becomes
+ * <dir>\.env.standalone (only when there isn't one yet). → true when it moved one.
+ */
+export function migrateEnv(dir) {
+  const oldFile = path.join(dir, ".env");
+  const newFile = path.join(dir, ENV_NAME);
+  if (fs.existsSync(newFile) || !fs.existsSync(oldFile)) return false;
+  fs.renameSync(oldFile, newFile);
+  return true;
+}
+
 export function configure({ root, answers, log = console.log }) {
   const backDir = path.join(root, "back");
   const edgeDir = path.join(root, "edge");
-  const backEnvFile = path.join(backDir, ".env");
-  const edgeEnvFile = path.join(edgeDir, ".env");
+  const backEnvFile = path.join(backDir, ENV_NAME);
+  const edgeEnvFile = path.join(edgeDir, ENV_NAME);
+  for (const [dir, label] of [
+    [backDir, "back"],
+    [edgeDir, "edge"],
+  ]) {
+    if (migrateEnv(dir)) log(`Moved ${label}\\.env to ${label}\\${ENV_NAME} (settings kept)`);
+  }
   const upgrade = fs.existsSync(backEnvFile);
 
   if (!upgrade && !answers) throw new InputError("A new install needs the installer's answers");
   const backText = buildEnv({
-    exampleText: fs.readFileSync(path.join(backDir, ".env.example"), "utf8"),
+    exampleText: templateText(backDir),
     existingText: readIf(backEnvFile),
     values: upgrade ? {} : backValues(answers),
     upgradeDefaults: BACK_UPGRADE_DEFAULTS,
@@ -310,11 +344,11 @@ export function configure({ root, answers, log = console.log }) {
   const fixedText =
     parseEnv(backText).get("MAIL_FROM") === MAIL_FROM ? backText : setEnv(backText, { MAIL_FROM });
   writePrivate(backEnvFile, fixedText);
-  log(upgrade ? "Kept back\\.env (added any new settings)" : "Wrote back\\.env");
+  log(upgrade ? `Kept back\\${ENV_NAME} (added any new settings)` : `Wrote back\\${ENV_NAME}`);
 
   const edgeExisted = fs.existsSync(edgeEnvFile);
   const edgeText = buildEnv({
-    exampleText: fs.readFileSync(path.join(edgeDir, ".env.example"), "utf8"),
+    exampleText: templateText(edgeDir),
     existingText: readIf(edgeEnvFile),
     values: edgeValues(root),
     upgradeDefaults: {},
@@ -322,7 +356,7 @@ export function configure({ root, answers, log = console.log }) {
     fillEmpty: EDGE_REQUIRED,
   });
   writePrivate(edgeEnvFile, edgeText);
-  log(edgeExisted ? "Kept edge\\.env (added any new settings)" : "Wrote edge\\.env");
+  log(edgeExisted ? `Kept edge\\${ENV_NAME} (added any new settings)` : `Wrote edge\\${ENV_NAME}`);
 
   if (!fs.existsSync(path.join(backDir, "auth-keys", "private.pem"))) {
     const keys = runBackScript(backDir, "generate-keys.js");
@@ -354,7 +388,7 @@ export function configure({ root, answers, log = console.log }) {
   // The Owner exists now; the password isn't needed in a file any more
   if (env.get("OWNER_PASSWORD")) {
     writePrivate(backEnvFile, setEnv(fs.readFileSync(backEnvFile, "utf8"), { OWNER_PASSWORD: "" }));
-    log("Removed OWNER_PASSWORD from back\\.env (the Owner is made)");
+    log(`Removed OWNER_PASSWORD from back\\${ENV_NAME} (the Owner is made)`);
   }
   return { upgrade };
 }

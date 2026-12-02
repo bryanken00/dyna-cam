@@ -1,9 +1,9 @@
 /**
- * Keeps back\.env pointing at this PC's current LAN IP — the installed twin of the repo's
+ * Keeps back\.env.standalone pointing at this PC's current LAN IP — the installed twin of the repo's
  * update-ip.sh. The venue router can hand the PC a new address (a restart, a new router); the
  * Admin website and the players' pages then live at the new one.
  *
- *   node tools\update-ip.mjs                 check, update back\.env, print what changed
+ *   node tools\update-ip.mjs                 check, update back\.env.standalone, print what changed
  *   node tools\update-ip.mjs 192.168.1.50    use this IP instead of detecting it
  *   node tools\update-ip.mjs --start         update, then run the API in this process
  *                                            (how the DGSports-API service starts — WinSW 2
@@ -13,7 +13,7 @@
  *
  * Only APP_URL, FRONTEND_URL and ALLOWED_ORIGINS change, and in them only a private-IPv4 host:
  * localhost / 127.0.0.1 stay (the recorder's API_URL and Google's redirect URIs must), as do
- * public addresses and names. AUTO_UPDATE_IP=false in back\.env turns it off. It never stops
+ * public addresses and names. AUTO_UPDATE_IP=false in back\.env.standalone turns it off. It never stops
  * the API from starting: a problem is printed and the API starts as before. Values are never
  * printed — only which settings changed.
  *
@@ -25,7 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { detectLanIp } from "./configure.mjs";
+import { ENV_NAME, detectLanIp } from "./configure.mjs";
 
 /** The settings that carry the PC's LAN address. */
 export const IP_KEYS = ["APP_URL", "FRONTEND_URL", "ALLOWED_ORIGINS"];
@@ -88,11 +88,11 @@ export function currentLanIp() {
 }
 
 /**
- * Update back\.env for `ip` (detected when not given).
+ * Update back\.env.standalone for `ip` (detected when not given).
  * → { ok, ip, changed: [keys], skipped?: reason }
  */
 export function updateIp({ envFile, ip = currentLanIp() }) {
-  if (!fs.existsSync(envFile)) return { ok: false, ip, changed: [], skipped: "no back\\.env yet" };
+  if (!fs.existsSync(envFile)) return { ok: false, ip, changed: [], skipped: `no back\\${ENV_NAME} yet` };
   const text = fs.readFileSync(envFile, "utf8");
   if (autoUpdateOff(text)) return { ok: true, ip, changed: [], skipped: "AUTO_UPDATE_IP=false" };
   if (!isPrivateIp(ip)) return { ok: false, ip, changed: [], skipped: "no LAN IP found (offline?)" };
@@ -112,7 +112,7 @@ function report(result) {
 async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const backDir = path.join(root, "back");
-  const envFile = path.join(backDir, ".env");
+  const envFile = path.join(backDir, ENV_NAME);
   const args = process.argv.slice(2);
   const given = args.find((a) => !a.startsWith("--"));
   const start = args.includes("--start");
@@ -133,8 +133,9 @@ async function main() {
   }
 
   if (start) {
-    // The service's working directory is back\ (dotenv reads back\.env from there)
+    // The service's working directory is back\; dotenv reads back\.env.standalone (CR-053)
     process.chdir(backDir);
+    process.env.DOTENV_CONFIG_PATH = ENV_NAME;
     await import(pathToFileURL(path.join(backDir, "server", "bin", "www.js")).href);
     return;
   }

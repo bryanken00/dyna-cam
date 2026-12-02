@@ -19,6 +19,8 @@
 - [x] `installer/windows/build.sh`: front build, back stage + `npm ci --omit=dev --os=win32 --cpu=x64` with native-binary checks, edge stage, pinned + checksummed Node / ffmpeg / WinSW downloads, `makensis`
 - [x] `installer/windows/SHA256SUMS`, `.gitignore` (`stage/`, `cache/`, `out/`), `README.md` (how to build, what it installs)
 
+- [x] `.env.standalone`: configure.mjs (templates, migration from `.env`, `DOTENV_CONFIG_PATH` for scripts), update-ip.mjs, WinSW `<env>`, installer.nsi (upgrade detection, ACLs, wording), build.sh (templates), tests — installer tests 26/26, `.exe` rebuilt
+
 ## Docs
 
 - [x] `docs/standalone-local-setup.md`: "Install with the .exe" section

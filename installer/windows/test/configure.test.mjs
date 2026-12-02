@@ -23,8 +23,9 @@ import {
 } from "../configure.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const BACK_EXAMPLE = fs.readFileSync(path.join(REPO, "back", ".env.example"), "utf8");
-const EDGE_EXAMPLE = fs.readFileSync(path.join(REPO, "edge", ".env.example"), "utf8");
+// CR-053: the installed edition is written from the .env.example.standalone templates
+const BACK_EXAMPLE = fs.readFileSync(path.join(REPO, "back", ".env.example.standalone"), "utf8");
+const EDGE_EXAMPLE = fs.readFileSync(path.join(REPO, "edge", ".env.example.standalone"), "utf8");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "dgs-installer-"));
 after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 
@@ -44,8 +45,8 @@ function fakeInstall({ setupFails = false } = {}) {
   const root = fs.mkdtempSync(path.join(TMP, "root-"));
   fs.mkdirSync(path.join(root, "back", "scripts"), { recursive: true });
   fs.mkdirSync(path.join(root, "edge"), { recursive: true });
-  fs.writeFileSync(path.join(root, "back", ".env.example"), BACK_EXAMPLE);
-  fs.writeFileSync(path.join(root, "edge", ".env.example"), EDGE_EXAMPLE);
+  fs.writeFileSync(path.join(root, "back", ".env.example.standalone"), BACK_EXAMPLE);
+  fs.writeFileSync(path.join(root, "edge", ".env.example.standalone"), EDGE_EXAMPLE);
   fs.writeFileSync(
     path.join(root, "back", "scripts", "generate-keys.js"),
     `import fs from "node:fs"; fs.mkdirSync("auth-keys", { recursive: true });
@@ -55,7 +56,7 @@ function fakeInstall({ setupFails = false } = {}) {
   fs.writeFileSync(
     path.join(root, "back", "scripts", "setup-database.js"),
     `import fs from "node:fs";
-     const env = Object.fromEntries(fs.readFileSync(".env", "utf8").split("\\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+     const env = Object.fromEntries(fs.readFileSync(process.env.DOTENV_CONFIG_PATH || ".env", "utf8").split("\\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
      console.log("Applying migrations");
      console.log("db pass " + env.DB_PASS);
      console.log("owner " + env.OWNER_EMAIL + " / " + env.OWNER_PASSWORD);
@@ -180,14 +181,14 @@ describe("configure.mjs (PLAN-011)", () => {
     const result = configure({ root, answers: ANSWERS, log: (m) => logged.push(m) });
     assert.equal(result.upgrade, false);
 
-    const back = parseEnv(fs.readFileSync(path.join(root, "back", ".env"), "utf8"));
+    const back = parseEnv(fs.readFileSync(path.join(root, "back", ".env.standalone"), "utf8"));
     assert.equal(back.get("APP_URL"), "http://192.168.1.50:4021");
     assert.equal(back.get("DB_PASS"), "Db-Pa55-word!");
     assert.equal(back.get("OWNER_PASSWORD"), "", "removed once the Owner is made");
     assert.equal(back.get("OWNER_EMAIL"), "owner@courtkings.test");
     assert.ok(!needsSecret(back.get("DEVICE_SECRET_KEY")));
 
-    const edge = parseEnv(fs.readFileSync(path.join(root, "edge", ".env"), "utf8"));
+    const edge = parseEnv(fs.readFileSync(path.join(root, "edge", ".env.standalone"), "utf8"));
     assert.equal(edge.get("API_URL"), "http://127.0.0.1:4021");
     assert.equal(edge.get("ENROLL_KEY"), "");
     assert.equal(edge.get("VENUE_ID"), "");
@@ -196,7 +197,7 @@ describe("configure.mjs (PLAN-011)", () => {
     assert.ok(fs.existsSync(path.join(root, "back", "auth-keys", "private.pem")));
     assert.equal(fs.readFileSync(path.join(root, "back", "setup-ran"), "utf8"), "production");
     if (process.platform !== "win32") {
-      assert.equal(fs.statSync(path.join(root, "back", ".env")).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(path.join(root, "back", ".env.standalone")).mode & 0o777, 0o600);
     }
 
     const log = logged.join("\n");
@@ -209,7 +210,7 @@ describe("configure.mjs (PLAN-011)", () => {
   it("an upgrade puts the fixed email sender back", () => {
     const root = fakeInstall();
     configure({ root, answers: ANSWERS, log: () => {} });
-    const file = path.join(root, "back", ".env");
+    const file = path.join(root, "back", ".env.standalone");
     fs.writeFileSync(file, setEnv(fs.readFileSync(file, "utf8"), { MAIL_FROM: "Someone <x@y.ph>" }));
     configure({ root, answers: null, log: () => {} });
     assert.equal(parseEnv(fs.readFileSync(file, "utf8")).get("MAIL_FROM"), "DGSports <no-reply@dynamicglobalsoft.ph>");
@@ -218,10 +219,10 @@ describe("configure.mjs (PLAN-011)", () => {
   it("an upgrade keeps the settings and needs no answers", () => {
     const root = fakeInstall();
     configure({ root, answers: ANSWERS, log: () => {} });
-    const before = fs.readFileSync(path.join(root, "back", ".env"), "utf8");
+    const before = fs.readFileSync(path.join(root, "back", ".env.standalone"), "utf8");
     const again = configure({ root, answers: null, log: () => {} });
     assert.equal(again.upgrade, true);
-    assert.equal(fs.readFileSync(path.join(root, "back", ".env"), "utf8"), before);
+    assert.equal(fs.readFileSync(path.join(root, "back", ".env.standalone"), "utf8"), before);
   });
 
   it("a failed database setup stops the install with a plain message, and nothing secret", () => {
@@ -233,7 +234,7 @@ describe("configure.mjs (PLAN-011)", () => {
     );
     assert.ok(!logged.join("\n").includes(ANSWERS.db.password));
     // The Owner wasn't made, so its password is still there for the next try
-    const back = parseEnv(fs.readFileSync(path.join(root, "back", ".env"), "utf8"));
+    const back = parseEnv(fs.readFileSync(path.join(root, "back", ".env.standalone"), "utf8"));
     assert.equal(back.get("OWNER_PASSWORD"), ANSWERS.ownerPassword);
   });
 
@@ -271,5 +272,45 @@ describe("configure.mjs: installer hand-off (PLAN-011)", () => {
       "172.20.1.9"
     );
     assert.equal(detectLanIp({}), "");
+  });
+});
+
+describe("configure.mjs: .env.standalone (CR-053)", () => {
+  it("runs setup on .env.standalone and turns venue alerts on", () => {
+    const root = fakeInstall();
+    configure({ root, answers: ANSWERS, log: () => {} });
+    assert.equal(fs.existsSync(path.join(root, "back", ".env")), false, "no plain .env is written");
+    const back = parseEnv(fs.readFileSync(path.join(root, "back", ".env.standalone"), "utf8"));
+    assert.equal(back.get("ALERTS_ENABLED"), "true");
+    assert.equal(back.get("NODE_ENV"), "production");
+    assert.equal(back.get("WEB_DIST"), "./web");
+  });
+
+  it("an install from before .env.standalone keeps its settings: .env is renamed", () => {
+    const root = fakeInstall();
+    configure({ root, answers: ANSWERS, log: () => {} });
+    for (const part of ["back", "edge"]) {
+      fs.renameSync(path.join(root, part, ".env.standalone"), path.join(root, part, ".env"));
+    }
+    const old = fs.readFileSync(path.join(root, "back", ".env"), "utf8");
+    const logged = [];
+    const again = configure({ root, answers: null, log: (m) => logged.push(m) });
+    assert.equal(again.upgrade, true);
+    for (const part of ["back", "edge"]) {
+      assert.equal(fs.existsSync(path.join(root, part, ".env")), false, `${part}\\.env moved`);
+      assert.ok(fs.existsSync(path.join(root, part, ".env.standalone")));
+    }
+    assert.equal(fs.readFileSync(path.join(root, "back", ".env.standalone"), "utf8"), old);
+    assert.match(logged.join("\n"), /Moved back\\\.env to back\\\.env\.standalone/);
+  });
+
+  it("never replaces an existing .env.standalone with an old .env", async () => {
+    const { migrateEnv } = await import("../configure.mjs");
+    const dir = fs.mkdtempSync(path.join(TMP, "mig-"));
+    fs.writeFileSync(path.join(dir, ".env"), "OLD=1\n");
+    fs.writeFileSync(path.join(dir, ".env.standalone"), "NEW=1\n");
+    assert.equal(migrateEnv(dir), false);
+    assert.equal(fs.readFileSync(path.join(dir, ".env.standalone"), "utf8"), "NEW=1\n");
+    assert.equal(migrateEnv(fs.mkdtempSync(path.join(TMP, "none-"))), false);
   });
 });
