@@ -21,7 +21,7 @@ import { FORGET_STREAM_SQL } from "./sessionStreams.js";
  */
 
 export const SESSION_MIN_MINUTES = 5;
-export const SESSION_MAX_MINUTES = 3 * 60;
+export const SESSION_MAX_MINUTES = 12 * 60; // CR-053: 12 h (was 3 h)
 export const SESSION_MAX_DAYS_AHEAD = 14;
 /**
  * An ended session keeps at least this much footage. Short, so End frees the

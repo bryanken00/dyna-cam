@@ -124,7 +124,7 @@ describe("recording sessions", () => {
           await call("POST", "/admin/sessions", {
             courtId: home.courtId,
             startAt: await manila(30),
-            durationMinutes: 600,
+            durationMinutes: 721,
           })
         ).status,
         400

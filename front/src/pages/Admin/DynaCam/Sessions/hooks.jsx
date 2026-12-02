@@ -9,7 +9,6 @@ import {
   Eye,
   ExternalLink,
   Mail,
-  Smartphone,
   Square,
   TimerReset,
   UploadCloud,
@@ -17,7 +16,6 @@ import {
 import RowActions from "../../../../components/RowActions";
 import StatusDot from "../../../../components/StatusDot";
 import VideosProgress from "./components/VideosProgress";
-import DevicesCount from "./components/DevicesCount";
 import { useDebounce } from "../../../../hooks/useDebounce";
 import { usePermissions } from "../../../../hooks/usePermissions";
 import { decodeHTML } from "../../../../utils/decode-html";
@@ -50,9 +48,6 @@ const EMPTY_FILTERS = { search: "", venueId: "", courtId: "", status: "", paymen
 /** CR-023: the Payment filter (CR-015 statuses) — also read from `?payment=`. */
 export const PAYMENT_FILTERS = ["Unpaid", "Paid", "Free"];
 
-/** A device can be paired to a session until it ends (CR-005: a waiting game too — it starts it). */
-const PAIRABLE_STATUSES = ["Waiting", "Scheduled", "Recording"];
-
 /** Can it still be cancelled? Before it records: a waiting game, or a booking not yet started. */
 const CANCELLABLE_STATUSES = ["Waiting", "Scheduled"];
 
@@ -74,10 +69,6 @@ export const useSessionHooks = () => {
   // CR-053 (standalone): New game is back
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [detailSessionId, setDetailSessionId] = useState(null);
-  // The session a device is being named for: { sessionId, courtName, venueName, startAt, endAt }
-  const [pairTarget, setPairTarget] = useState(null);
-  // { code, name, courtName, expiresInSeconds, receivedAt } — a new key, or null
-  const [pairingKey, setPairingKey] = useState(null);
   // CR-016: the recording game time is being added to, or null
   const [addTimeTarget, setAddTimeTarget] = useState(null);
   // CR-001 (2026-11-20): the game whose Google Drive QR + link is shown, or null
@@ -159,28 +150,8 @@ export const useSessionHooks = () => {
   const handleCreate = useCallback(() => setDrawerOpen(true), []);
   const handleDrawerClose = useCallback(() => setDrawerOpen(false), []);
 
-  // The drawer hands back the game — go straight on to pairing a device
-  const handleDrawerSuccess = useCallback((booked) => {
-    setDrawerOpen(false);
-    if (booked?.sessionId) setPairTarget(booked);
-  }, []);
-
-  // ─── Pair a device: name it → its 6-digit key ──────────────────────
-  const handlePairDevice = useCallback((session) => {
-    setPairTarget({
-      sessionId: session.sessionId,
-      courtName: session.courtName,
-      venueName: session.venueName,
-      startAt: session.startAt,
-      endAt: session.endAt,
-    });
-  }, []);
-  const handlePairFormClose = useCallback(() => setPairTarget(null), []);
-  const handlePairFormSuccess = useCallback((key) => {
-    setPairTarget(null);
-    if (key?.code) setPairingKey({ ...key, receivedAt: Date.now() });
-  }, []);
-  const handlePairingKeyClose = useCallback(() => setPairingKey(null), []);
+  // CR-053 (standalone): no pairing a device — the game just starts recording
+  const handleDrawerSuccess = useCallback(() => setDrawerOpen(false), []);
 
   // ─── CR-016: Add time to a recording game ──────────────────────────
   const handleAddTime = useCallback((record) => setAddTimeTarget(record), []);
@@ -299,14 +270,6 @@ export const useSessionHooks = () => {
           onClick: () => sendEmailMutation.mutate(record.sessionId),
         });
       }
-      if (canWrite && PAIRABLE_STATUSES.includes(record.status)) {
-        items.push({
-          key: "pair",
-          label: "Pair a device",
-          icon: <Smartphone className="w-4 h-4" />,
-          onClick: () => handlePairDevice(record),
-        });
-      }
       // CR-016: a game with a game time (not an open game) can get more time
       if (canWrite && record.status === "Recording" && record.endAt) {
         items.push({
@@ -350,7 +313,6 @@ export const useSessionHooks = () => {
       handleShowDrive,
       reuploadMutation,
       sendEmailMutation,
-      handlePairDevice,
       handleAddTime,
       handleEndRequest,
       handleCancelRequest,
@@ -360,7 +322,7 @@ export const useSessionHooks = () => {
   const { current, pageSize } = pagination;
 
   // ─── Columns ───────────────────────────────────────────────────────
-  // # · court + venue · when · player · status (+ paired devices) · videos · ⋮
+  // # · court + venue · when · player · status · videos · ⋮
   const columns = useMemo(
     () => [
       {
@@ -529,10 +491,6 @@ export const useSessionHooks = () => {
                 {record.failureReason}
               </div>
             )}
-            <DevicesCount
-              count={Number(record.devicesCount) || 0}
-              live={PAIRABLE_STATUSES.includes(status)}
-            />
           </div>
         ),
       },
@@ -604,12 +562,6 @@ export const useSessionHooks = () => {
     handleDrawerSuccess,
     detailSessionId,
     handleDetailClose,
-    pairTarget,
-    handlePairDevice,
-    handlePairFormClose,
-    handlePairFormSuccess,
-    pairingKey,
-    handlePairingKeyClose,
     addTimeTarget,
     handleAddTimeClose,
     driveTarget,

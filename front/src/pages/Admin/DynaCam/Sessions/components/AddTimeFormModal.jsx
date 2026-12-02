@@ -49,8 +49,8 @@ const AddTimeFormModal = ({ open, onClose, onSuccess, session }) => {
             code: "custom",
             path: ["hours"],
             message: left
-              ? `A game is at most 6 hours — up to ${formatMinutes(left)} more`
-              : "This game is already 6 hours long",
+              ? `A game is at most 12 hours — up to ${formatMinutes(left)} more`
+              : "This game is already 12 hours long",
           });
         }
       }),

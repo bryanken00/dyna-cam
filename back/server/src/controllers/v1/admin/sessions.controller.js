@@ -669,8 +669,8 @@ router.post(
         );
         return res.sendError(
           left > 0
-            ? `A game is at most 6 hours — at most ${left} more minutes can be added`
-            : "A game is at most 6 hours — no more time can be added",
+            ? `A game is at most 12 hours — at most ${left} more minutes can be added`
+            : "A game is at most 12 hours — no more time can be added",
           400
         );
       }

@@ -1,6 +1,6 @@
 // CR-016 — New game takes a game time: the game records at once (no device
 // needed) and stops by itself at the end. Staff can Add time while it records,
-// up to 6 hours in all; the payment is left as it is.
+// up to 12 hours in all; the payment is left as it is.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -81,9 +81,9 @@ describe("game time (CR-016)", () => {
     assert.equal(one.data.session.devicesCount, 0);
   });
 
-  it("refuses a game time under 5 minutes or over 3 hours", async () => {
+  it("refuses a game time under 5 minutes or over 12 hours", async () => {
     const courtId = await newCourt();
-    for (const durationMinutes of [4, 181]) {
+    for (const durationMinutes of [4, 721]) {
       const res = await call("POST", "/admin/sessions", { courtId, startNow: true, durationMinutes });
       assert.equal(res.status, 400, `${durationMinutes} min`);
     }
@@ -140,8 +140,8 @@ describe("game time (CR-016)", () => {
     assert.equal(after.status, "Recording");
   });
 
-  it("keeps a game to 6 hours in all", async () => {
-    const game = await newGame(180);
+  it("keeps a game to 12 hours in all", async () => {
+    const game = await newGame(540);
     assert.equal((await extend(game.sessionId, 180)).status, 200);
     const full = await row(game.sessionId);
 

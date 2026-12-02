@@ -33,11 +33,18 @@
 
 - [x] Dev (revision 5): `.env.standalone` per part (git-ignored); `edge/` honours `DOTENV_CONFIG_PATH`; root `npm run dev` starts back + front + edge on them
 
+- [x] Front (revision 6): Start a game page without the game-time preset buttons; hint says the game ends automatically when its time is up
+- [x] Front (revision 7): Start a game page — Name and Phone number removed, Email required; no top bar (`PublicLayout header={false}`)
+- [x] Back (revision 7): `POST /public/courts/:qrToken/games` requires a valid `email`; tests updated (664/664)
+- [x] Revision 10: Sessions without pairing — no Pair a device row action, devices count, detail devices section or pair-after-New-game; copy updated
+- [x] Revision 9: game time 5 min – 12 h on the court QR and New game; Add time up to 12 h in all (API + front + tests, 664/664)
+- [x] Revision 8: QR games allow 15 saves (`PLAYER_MAX_CAPTURES`); New game's Maximum saves defaults to 15; QR sign / landing copy; tests updated (664/664)
+
 ## Acceptance
 
 - [ ] Sidebar shows only the three modules
 - [ ] QR sign prints and scans to Start a game
-- [ ] Start game records, opens the game page; Free, 5 saves, ends on time
+- [ ] Start game records, opens the game page; Free, 15 saves, ends on time
 - [ ] Busy court says until when and starts nothing
 - [ ] Issue new code retires the old sign
 - [ ] Sessions shows Player (QR), no payment column / filter

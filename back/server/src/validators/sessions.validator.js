@@ -40,7 +40,7 @@ export const createSessionSchema = z
         .number()
         .int("Use whole minutes")
         .min(5, "A session is at least 5 minutes")
-        .max(180, "A session is at most 3 hours")
+        .max(720, "A session is at most 12 hours")
         .optional()
     ),
     playerName: optionalString(100),
@@ -72,8 +72,8 @@ export const updateSessionEmailSchema = z.object({
   email: optionalEmail(255),
 });
 
-/** CR-016: a game may run at most this long in total, with the time added. */
-export const GAME_MAX_TOTAL_MINUTES = 360;
+/** CR-016: a game may run at most this long in total, with the time added (CR-053: 12 h). */
+export const GAME_MAX_TOTAL_MINUTES = 720;
 
 // POST /:sessionId/extend — CR-016: Add time to a recording game
 export const extendSessionSchema = z.object({
@@ -81,7 +81,7 @@ export const extendSessionSchema = z.object({
     .number()
     .int("Use whole minutes")
     .min(1, "Add at least 1 minute")
-    .max(GAME_MAX_TOTAL_MINUTES, "A game is at most 6 hours"),
+    .max(GAME_MAX_TOTAL_MINUTES, "A game is at most 12 hours"),
 });
 
 // GET /

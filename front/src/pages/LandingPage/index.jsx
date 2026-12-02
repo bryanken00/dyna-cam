@@ -57,7 +57,7 @@ const DURING_GAME = [
   {
     icon: Camera,
     title: "Save a great rally",
-    body: "Tap Save a part of your game and set its start and end. It's its own video in a few minutes, up to 5 per game.",
+    body: "Tap Save a part of your game and set its start and end. It's its own video in a few minutes, up to 15 per game.",
   },
   {
     icon: Radio,

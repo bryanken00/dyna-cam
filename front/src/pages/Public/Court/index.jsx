@@ -2,11 +2,9 @@ import {
   CircleAlert,
   Loader2,
   Mail,
-  Phone,
   Play,
   Radio,
   RotateCcw,
-  User,
   VideoOff,
 } from "lucide-react";
 
@@ -28,12 +26,8 @@ import ResultState from "../../../components/ResultState";
 import SectionLabel from "../../../components/SectionLabel";
 import Spinner from "../../../components/Spinner";
 import { getImageUrl } from "../../../utils/upload";
-import { PHONE_MAX_LENGTH, PHONE_PLACEHOLDER, formatPhoneOnChange } from "../../../utils/phoneFormat";
 
 const PRIVACY_NOTE = "Your game is recorded from Start game until its time is up.";
-
-/** One-tap game times, in minutes. */
-const GAME_TIME_PRESETS = [30, 60, 90, 120];
 
 const cardStyle = {
   background: "var(--color-surface)",
@@ -92,7 +86,7 @@ const CourtPage = () => {
 
   if (isLoading) {
     return (
-      <PublicLayout>
+      <PublicLayout header={false}>
         <Spinner className="py-24" tip="Loading the court…" />
       </PublicLayout>
     );
@@ -100,7 +94,7 @@ const CourtPage = () => {
 
   if (notFound) {
     return (
-      <PublicLayout footer={PRIVACY_NOTE}>
+      <PublicLayout header={false} footer={PRIVACY_NOTE}>
         <ResultState
           status="404"
           title="This code isn't valid"
@@ -112,7 +106,7 @@ const CourtPage = () => {
 
   if (loadError || !court) {
     return (
-      <PublicLayout>
+      <PublicLayout header={false}>
         <ResultState
           status="error"
           title="Couldn't load this court"
@@ -132,7 +126,7 @@ const CourtPage = () => {
   const canStart = cameraReady && !busy;
 
   return (
-    <PublicLayout footer={PRIVACY_NOTE}>
+    <PublicLayout header={false} footer={PRIVACY_NOTE}>
       <div className="p-6" style={cardStyle}>
         {/* Venue + court */}
         <div className="flex flex-col items-center gap-2.5 text-center">
@@ -177,86 +171,38 @@ const CourtPage = () => {
         <Form {...form}>
           <form onSubmit={handleStart} noValidate className="mt-6">
             <SectionLabel>How long you&apos;ll play</SectionLabel>
-            <GameTimeFields form={form} presets={GAME_TIME_PRESETS} />
+            <GameTimeFields form={form} />
             <p className="m-0 mt-2" style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
-              5 minutes to 3 hours. Recording stops by itself at the end.
+              5 minutes to 12 hours. The game ends automatically when this time is up.
             </p>
 
             <div className="mt-6">
-              <SectionLabel>Who&apos;s playing (optional)</SectionLabel>
-              <div className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="playerName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Name</FormLabel>
-                      <div className="relative">
-                        <User className={iconPrefix} style={mutedIcon} />
-                        <FormControl>
-                          <Input
-                            placeholder="e.g., Juan dela Cruz"
-                            className="h-11 pl-9"
-                            autoComplete="name"
-                            maxLength={100}
-                            {...field}
-                          />
-                        </FormControl>
-                      </div>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Phone number</FormLabel>
-                      <div className="relative">
-                        <Phone className={iconPrefix} style={mutedIcon} />
-                        <FormControl>
-                          <Input
-                            placeholder={PHONE_PLACEHOLDER}
-                            className="h-11 pl-9"
-                            maxLength={PHONE_MAX_LENGTH}
-                            inputMode="tel"
-                            autoComplete="tel"
-                            {...field}
-                            onChange={(e) => field.onChange(formatPhoneOnChange(e.target.value))}
-                          />
-                        </FormControl>
-                      </div>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email</FormLabel>
-                      <div className="relative">
-                        <Mail className={iconPrefix} style={mutedIcon} />
-                        <FormControl>
-                          <Input
-                            type="email"
-                            inputMode="email"
-                            autoCapitalize="none"
-                            autoComplete="email"
-                            placeholder="e.g., juan@gmail.com"
-                            className="h-11 pl-9"
-                            maxLength={255}
-                            {...field}
-                          />
-                        </FormControl>
-                      </div>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
+              <SectionLabel>Where to send your video</SectionLabel>
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Email</FormLabel>
+                    <div className="relative">
+                      <Mail className={iconPrefix} style={mutedIcon} />
+                      <FormControl>
+                        <Input
+                          type="email"
+                          inputMode="email"
+                          autoCapitalize="none"
+                          autoComplete="email"
+                          placeholder="e.g., juan@gmail.com"
+                          className="h-11 pl-9"
+                          maxLength={255}
+                          {...field}
+                        />
+                      </FormControl>
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               <p className="m-0 mt-2" style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
                 The email gets your game&apos;s Google Drive link once the videos are in Drive.
               </p>

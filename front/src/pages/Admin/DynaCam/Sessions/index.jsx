@@ -20,10 +20,8 @@ import {
 import { useSessionHooks } from "./hooks";
 import SessionDetailSheet from "./components/SessionDetailSheet";
 import SessionFormDrawer from "./components/SessionFormDrawer";
-import PairDeviceFormModal from "./components/PairDeviceFormModal";
 import AddTimeFormModal from "./components/AddTimeFormModal";
 import GameDriveDialog from "./components/GameDriveDialog";
-import PairingKeyDialog from "../../../../components/PairingKeyDialog";
 import PageHeader from "../../../../components/PageHeader";
 import PaginationFooter from "../../../../components/PaginationFooter";
 import StatCard from "../../../../components/StatCard";
@@ -70,12 +68,6 @@ const SessionsPage = () => {
     handleDrawerSuccess,
     detailSessionId,
     handleDetailClose,
-    pairTarget,
-    handlePairDevice,
-    handlePairFormClose,
-    handlePairFormSuccess,
-    pairingKey,
-    handlePairingKeyClose,
     addTimeTarget,
     handleAddTimeClose,
     driveTarget,
@@ -111,7 +103,7 @@ const SessionsPage = () => {
       {/* 1. HEADER */}
       <PageHeader
         title="Sessions"
-        subtitle="Every game recorded on your courts. A player starts a game by scanning the court's QR sign, or start one here with New game when a player asks. Pair the phone or tablet there for the player, add time while it records; the player gets the whole game on one link."
+        subtitle="Every game recorded on your courts. A player starts a game by scanning the court's QR sign, or start one here with New game when a player asks. Add time while it records; the player gets the whole game on one link."
         actions={
           // CR-053 (standalone): New game is back (CR-039 had removed it)
           canWrite && (
@@ -298,22 +290,6 @@ const SessionsPage = () => {
         sessionId={detailSessionId}
         canWrite={canWrite}
         onClose={handleDetailClose}
-        onPairDevice={handlePairDevice}
-      />
-
-      {/* Pair a device: name it, then show its 6-digit key */}
-      <PairDeviceFormModal
-        open={!!pairTarget}
-        entity={pairTarget}
-        onClose={handlePairFormClose}
-        onSuccess={handlePairFormSuccess}
-      />
-
-      <PairingKeyDialog
-        key={pairingKey?.code || "none"}
-        open={!!pairingKey}
-        pairingKey={pairingKey}
-        onClose={handlePairingKeyClose}
       />
 
       {/* CR-001: a finished game's Google Drive folder as a QR + link */}

@@ -11,7 +11,7 @@ import { useRotateCourtQr } from "../../../../../services/requests/admin/courts"
 /**
  * The court's QR sign: preview, player link, print, and issue a new code.
  * CR-053 (standalone; CR-027 restored): players scan it to start their own
- * game (free, up to 5 saves).
+ * game (free, up to 15 saves).
  */
 const QrSignSection = ({ court, canWrite }) => {
   const rotateMutation = useRotateCourtQr();
@@ -38,7 +38,7 @@ const QrSignSection = ({ court, canWrite }) => {
     <SetupSection
       id="court-qr"
       title="QR sign"
-      description="Players scan it to start recording their game: they pick the game time and add their name, phone and email. Free, with up to 5 saves. Print it at A5 and put it up by the court."
+      description="Players scan it to start recording their game: they pick the game time and add their email. Free, with up to 15 saves. Print it at A5 and put it up by the court."
     >
       <div className="flex gap-5 flex-wrap items-start">
         <div

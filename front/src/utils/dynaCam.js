@@ -128,11 +128,11 @@ export const LONG_GAME_MINUTES = 180;
 
 /** The length choices in the booking drawer, in minutes. */
 export const SESSION_DURATIONS = [30, 60, 90, 120, 180];
-/** CR-016: a game time on New game is 5 min to 3 h (the API's limits)… */
+/** CR-016: a game time on New game is 5 min to 12 h (the API's limits; CR-053, was 3 h)… */
 export const SESSION_MIN_MINUTES = 5;
-export const SESSION_MAX_MINUTES = 180;
-/** …and Add time can stretch it to 6 h in all. */
-export const GAME_MAX_TOTAL_MINUTES = 360;
+export const SESSION_MAX_MINUTES = 720;
+/** …and Add time can stretch it to 12 h in all. */
+export const GAME_MAX_TOTAL_MINUTES = 720;
 /** CR-016: the game time New game opens with. */
 export const DEFAULT_GAME_MINUTES = 60;
 export const SESSION_MAX_DAYS_AHEAD = 14;

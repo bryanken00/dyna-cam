@@ -12,24 +12,23 @@ import {
   SESSION_MIN_MINUTES,
 } from "../../../utils/dynaCam";
 import { fromGameMinutes, gameTimeFields, toGameMinutes } from "../../../utils/gameTime";
-import { zPhone } from "../../../utils/phoneFormat";
 import {
   useGetPublicCourt,
   useStartPublicGame,
 } from "../../../services/requests/public/courts";
 
-// CR-053 (standalone; CR-027 restored): the player's game — a game time and,
-// optionally, who's playing. No payment in this edition and no save limit to pick.
+// CR-053 (standalone; CR-027 restored): the player's game — a game time and the
+// player's email (required: it gets the Drive link). No payment in this edition and
+// no save limit to pick.
 const startSchema = z
   .object({
     ...gameTimeFields,
-    playerName: z.string().trim().max(100, "Keep the name under 100 characters"),
-    phone: zPhone,
     email: z
       .string()
       .trim()
+      .min(1, "Enter your email")
       .max(255, "Keep the email under 255 characters")
-      .refine((v) => v === "" || z.string().email().safeParse(v).success, "Enter a valid email"),
+      .email("Enter a valid email"),
   })
   // Same limits as the API
   .superRefine((values, ctx) => {
@@ -41,14 +40,12 @@ const startSchema = z
         message: `A game is at least ${SESSION_MIN_MINUTES} minutes`,
       });
     } else if (total > SESSION_MAX_MINUTES) {
-      ctx.addIssue({ code: "custom", path: ["hours"], message: "A game is at most 3 hours" });
+      ctx.addIssue({ code: "custom", path: ["hours"], message: "A game is at most 12 hours" });
     }
   });
 
 const defaultValues = () => ({
   ...fromGameMinutes(DEFAULT_GAME_MINUTES),
-  playerName: "",
-  phone: "",
   email: "",
 });
 
@@ -93,8 +90,6 @@ export const useCourtPageHooks = () => {
           qrToken,
           body: {
             durationMinutes: toGameMinutes(values),
-            playerName: values.playerName.trim(),
-            phone: values.phone.trim(),
             email: values.email.trim(),
           },
         },
@@ -128,7 +123,7 @@ export const useCourtPageHooks = () => {
     cameraReady: !!court?.cameraReady,
     busy: !!court?.busy,
     busyUntilText: court?.busyUntil ? dayjs(court.busyUntil).format("h:mm A") : null,
-    maxSaves: court?.maxSaves || 5,
+    maxSaves: court?.maxSaves || 15,
     // The venue streams this court (only sent while streaming and the box is online)
     liveWatchUrl: court?.liveWatchUrl || null,
     isLoading,

@@ -1,6 +1,6 @@
 // CR-053 (standalone edition; CR-027 restored) — players start their own game
 // from the court's QR sign. The game records at once for the game time, is free
-// (nothing is paid in this edition) and allows 5 saves. One game per court;
+// (nothing is paid in this edition) and allows 15 saves. One game per court;
 // Issue new code retires the printed sign.
 
 import assert from "node:assert/strict";
@@ -29,7 +29,7 @@ describe("player starts a game from the court QR (CR-053)", () => {
   };
 
   const page = (qrToken) => ctx.api("GET", `/public/courts/${qrToken}`);
-  const startGame = (qrToken, body = { durationMinutes: 60 }) =>
+  const startGame = (qrToken, body = { durationMinutes: 60, email: "player@example.com" }) =>
     ctx.api("POST", `/public/courts/${qrToken}/games`, { body });
 
   before(async () => {
@@ -54,7 +54,7 @@ describe("player starts a game from the court QR (CR-053)", () => {
     assert.equal(court.data.court.startUrl, undefined);
   });
 
-  it("shows the player the court, free to start, with 5 saves", async () => {
+  it("shows the player the court, free to start, with 15 saves", async () => {
     const { qrToken } = await newCourt();
     const res = await page(qrToken);
     assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -63,14 +63,14 @@ describe("player starts a game from the court QR (CR-053)", () => {
     assert.equal(court.cameraReady, true);
     assert.equal(court.busy, false);
     assert.equal(court.busyUntil, null);
-    assert.equal(court.maxSaves, 5);
+    assert.equal(court.maxSaves, 15);
     assert.equal(court.clipSeconds, undefined, "no 60-second save");
     // No business IDs on a player's route
     assert.equal(court.courtId, undefined);
     assert.equal(court.venueId, undefined);
   });
 
-  it("starts a free game that records now, with 5 saves, started by Player (QR)", async () => {
+  it("starts a free game that records now, with 15 saves, started by Player (QR)", async () => {
     const { qrToken } = await newCourt();
     const res = await startGame(qrToken, {
       durationMinutes: 45,
@@ -93,7 +93,7 @@ describe("player starts a game from the court QR (CR-053)", () => {
     assert.equal(row.status, "Recording");
     assert.equal(row.paymentStatus, "Free");
     assert.equal(row.payCode, null);
-    assert.equal(Number(row.maxCaptures), 5);
+    assert.equal(Number(row.maxCaptures), 15);
     assert.equal(Number(row.startedByPlayer), 1);
     assert.equal(Number(row.openEnded), 0);
     assert.equal(row.createdByAccountId, null);
@@ -102,36 +102,59 @@ describe("player starts a game from the court QR (CR-053)", () => {
     assert.equal(row.phone, "0912 3456 789");
     assert.equal(row.email, "ana@example.com");
 
-    // The game's own page: unlocked, 5 saves
+    // The game's own page: unlocked, 15 saves
     const game = await ctx.api("GET", `/public/sessions/${res.data.shareToken}`);
     assert.equal(game.status, 200);
     assert.equal(game.data.session.locked, false);
     assert.equal(game.data.session.payCode, null);
-    assert.equal(game.data.capture.maxPerGame, 5);
+    assert.equal(game.data.capture.maxPerGame, 15);
 
     // Admin sees who started it
     const one = await call("GET", `/admin/sessions/${row.sessionId}`);
     assert.equal(one.status, 200);
     assert.equal(one.data.session.startedBy, "Player (QR)");
     assert.equal(one.data.session.paymentStatus, "Free");
-    assert.equal(one.data.session.maxCaptures, 5);
+    assert.equal(one.data.session.maxCaptures, 15);
   });
 
   it("ignores payment and save-limit fields a player sends", async () => {
     const { qrToken } = await newCourt();
-    const res = await startGame(qrToken, { durationMinutes: 30, maxCaptures: 20, free: false });
+    const res = await startGame(qrToken, {
+      durationMinutes: 30,
+      email: "player@example.com",
+      maxCaptures: 20,
+      free: false,
+    });
     assert.equal(res.status, 201, JSON.stringify(res.body));
     const [[row]] = await ctx.sql.query(
       `SELECT paymentStatus, maxCaptures FROM recording_sessions WHERE shareToken = ?`,
       [res.data.shareToken]
     );
     assert.equal(row.paymentStatus, "Free");
-    assert.equal(Number(row.maxCaptures), 5);
+    assert.equal(Number(row.maxCaptures), 15);
   });
 
-  it("needs a game time between 5 minutes and 3 hours", async () => {
+  it("needs a game time between 5 minutes and 12 hours", async () => {
     const { courtId, qrToken } = await newCourt();
-    for (const body of [{}, { durationMinutes: 4 }, { durationMinutes: 181 }]) {
+    const email = "player@example.com";
+    for (const body of [{ email }, { durationMinutes: 4, email }, { durationMinutes: 721, email }]) {
+      const res = await startGame(qrToken, body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+    }
+    const [[{ n }]] = await ctx.sql.query(
+      `SELECT COUNT(*) AS n FROM recording_sessions WHERE courtId = ?`,
+      [courtId]
+    );
+    assert.equal(Number(n), 0);
+  });
+
+  it("needs the player's email", async () => {
+    const { courtId, qrToken } = await newCourt();
+    for (const body of [
+      { durationMinutes: 60 },
+      { durationMinutes: 60, email: "" },
+      { durationMinutes: 60, email: "not-an-email" },
+    ]) {
       const res = await startGame(qrToken, body);
       assert.equal(res.status, 400, JSON.stringify(body));
     }

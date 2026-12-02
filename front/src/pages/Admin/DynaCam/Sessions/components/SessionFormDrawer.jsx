@@ -75,7 +75,7 @@ const gameSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["hours"],
-        message: "At most 3 hours — add more time while it records",
+        message: "A game is at most 12 hours",
       });
     }
   });
@@ -84,7 +84,7 @@ const gameSchema = z
 const GAME_TIME_PRESETS = [30, 60, 90, 120, 180];
 
 /** Saves per game unless staff change it (the API's default too). */
-const DEFAULT_MAX_SAVES = "5";
+const DEFAULT_MAX_SAVES = "15";
 
 const emptyValues = () => ({
   courtId: "",
@@ -106,10 +106,10 @@ const mutedIcon = { color: "var(--color-text-muted)" };
  *
  * A game is a court, a game time and, optionally, the player. The
  * game records from Create game and stops by itself when the time is up; End
- * game on the device (or End here) stops it early, Add time gives it more.
+ * game (here or on the player's page) stops it early, Add time gives it more.
  * Create only. On success `onSuccess` receives `{ sessionId, shareUrl,
- * courtName, venueName, startAt, endAt, playerName }` so the page can go
- * straight on to pairing the court's device.
+ * courtName, venueName, startAt, endAt, playerName }` (CR-053: the page just
+ * closes the drawer — no device to pair).
  */
 const SessionFormDrawer = ({ open, onClose, onSuccess }) => {
   const req = <span style={{ color: "var(--color-error)" }}>*</span>;
@@ -235,7 +235,7 @@ const SessionFormDrawer = ({ open, onClose, onSuccess }) => {
                       }}
                     >
                       Recording starts now and stops by itself when the game
-                      time is up — pair the court&apos;s device next
+                      time is up
                     </p>
                   </div>
                 </div>
@@ -294,7 +294,7 @@ const SessionFormDrawer = ({ open, onClose, onSuccess }) => {
                   className="m-0 mt-3"
                   style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}
                 >
-                  5 minutes to 3 hours. Recording stops by itself at the end —
+                  5 minutes to 12 hours. Recording stops by itself at the end —
                   staff can add time while it records.
                 </p>
               </div>
@@ -412,8 +412,8 @@ const SessionFormDrawer = ({ open, onClose, onSuccess }) => {
                         </FormControl>
                       </div>
                       <FormDescription>
-                        How many &ldquo;Save the last …&rdquo; videos players can keep from the
-                        court&apos;s device. 1 to 20.
+                        How many &ldquo;Save the last …&rdquo; videos players can keep from
+                        the game&apos;s page. 1 to 20.
                       </FormDescription>
                       <FormMessage />
                     </FormItem>

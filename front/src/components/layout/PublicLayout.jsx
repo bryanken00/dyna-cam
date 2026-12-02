@@ -12,9 +12,10 @@ import Wordmark from "../brand/Wordmark";
  * two-column layout (the venue booking page); phones see no difference.
  * PLAN-006: a signed-in player's account menu sits beside the theme picker on
  * every player page. CR-053 (standalone): no player sign-in in this edition, so
- * no account menu (a `signIn` prop is ignored).
+ * no account menu (a `signIn` prop is ignored). `header={false}` drops the top
+ * bar (the court's Start a game page, so Start game fits on a phone).
  */
-const PublicLayout = ({ children, footer, wide = false }) => {
+const PublicLayout = ({ children, footer, wide = false, header = true }) => {
   const width = wide ? "max-w-6xl" : "max-w-md";
 
   return (
@@ -22,23 +23,33 @@ const PublicLayout = ({ children, footer, wide = false }) => {
       className="min-h-dvh flex flex-col"
       style={{ background: "var(--color-canvas)" }}
     >
-      <header
-        className="px-4 py-3"
-        style={{ borderBottom: "1px solid var(--color-line)" }}
-      >
-        <div className={`mx-auto ${width} flex items-center justify-between gap-3`}>
-          {/* CR-036: the DGSports mark and wordmark */}
-          <Link to="/" className="inline-flex items-center gap-2" style={{ textDecoration: "none" }}>
-            <DGMark size={22} />
-            <Wordmark size={15.5} />
-          </Link>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
+      {header && (
+        <header
+          className="px-4 py-3"
+          style={{ borderBottom: "1px solid var(--color-line)" }}
+        >
+          <div
+            className={`mx-auto ${width} flex items-center justify-between gap-3`}
+          >
+            {/* CR-036: the DGSports mark and wordmark */}
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2"
+              style={{ textDecoration: "none" }}
+            >
+              <DGMark size={22} />
+              <Wordmark size={15.5} />
+            </Link>
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
-      <main className={`flex-1 w-full mx-auto ${width} px-4 py-6`}>{children}</main>
+      <main className={`flex-1 w-full mx-auto ${width} px-4 py-6`}>
+        {children}
+      </main>
 
       {footer && (
         <footer

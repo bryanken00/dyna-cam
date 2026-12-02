@@ -25,7 +25,6 @@ import {
 import AddTimeFormModal from "./AddTimeFormModal";
 import GameDriveDialog from "./GameDriveDialog";
 import SessionEmailFormModal from "./SessionEmailFormModal";
-import SessionDevices from "./SessionDevices";
 import SessionStreamLine from "./SessionStreamLine";
 import DescriptionList from "../../../../../components/DescriptionList";
 import Spinner from "../../../../../components/Spinner";
@@ -222,28 +221,16 @@ const WholeVideoRow = ({ video, sessionId, canWrite, driveConnected = true }) =>
 };
 
 /**
- * Session detail: its devices (pair / unpair, live keys) and its whole video per camera —
- * refreshes while the session is live. Not a form — takes the session id,
- * the write flag, and `onPairDevice(session)` (the page owns the pairing
- * dialogs so a booking can open them too).
+ * Session detail: its whole video per camera — refreshes while the session is
+ * live. Not a form — takes the session id and the write flag. CR-053
+ * (standalone): no devices section — nobody pairs a device in this edition.
  */
-const SessionDetailSheet = ({
-  open,
-  onClose,
-  sessionId,
-  canWrite,
-  onPairDevice,
-}) => {
+const SessionDetailSheet = ({ open, onClose, sessionId, canWrite }) => {
   const { data, isLoading, error } = useGetSessionById(open ? sessionId : null);
   const session = data?.data?.session || null;
   const videos = session?.videos || [];
   // CR-013: stretches saved from the courtside device
   const captures = session?.captures || [];
-  // While it can take a device, or while one is still paired (the device
-  // keeps the download QR for a few minutes after the end)
-  const showDevices =
-    ["Waiting", "Scheduled", "Recording"].includes(session?.status) ||
-    (session?.devices || []).some((d) => d.status === "Active");
   const showStream =
     !!session?.stream ||
     ["Waiting", "Scheduled", "Recording"].includes(session?.status);
@@ -584,14 +571,6 @@ const SessionDetailSheet = ({
                       : []),
                   ]}
                 />
-
-                {showDevices && (
-                  <SessionDevices
-                    session={session}
-                    canWrite={canWrite}
-                    onPairDevice={onPairDevice}
-                  />
-                )}
 
                 {/* CR-003 / CR-006: the whole game, one video per camera */}
                 {videos.length > 0 && (

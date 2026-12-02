@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emptyToUndefined, optionalEmail, optionalPhone, optionalString } from "./_helpers.js";
+import { emptyToUndefined, optionalPhone, optionalString } from "./_helpers.js";
 import { bookingDate, bookingLength, startTime } from "./bookings.validator.js";
 
 /** Validators for the no-login player routes (controllers/v1/public/). */
@@ -13,16 +13,18 @@ export const courtTokenParamsSchema = z.object({ qrToken: token });
 
 // POST /courts/:qrToken/games — CR-053 (standalone; CR-027 restored): the player's
 // own game. The game time has the same bounds as a staff game; no payment and no
-// save limit here (the game is free and allows PLAYER_MAX_CAPTURES saves).
+// save limit here (the game is free and allows PLAYER_MAX_CAPTURES saves). The
+// email is required — it gets the game's Google Drive link; name and phone stay
+// optional for older pages.
 export const startGameSchema = z.object({
   durationMinutes: z.coerce
     .number()
     .int("Use whole minutes")
     .min(5, "A game is at least 5 minutes")
-    .max(180, "A game is at most 3 hours"),
+    .max(720, "A game is at most 12 hours"),
   playerName: optionalString(100),
   phone: optionalPhone(),
-  email: optionalEmail(255),
+  email: z.string().trim().min(1, "Email is required").email("Invalid email address").max(255),
 });
 
 // /clips/:shareToken

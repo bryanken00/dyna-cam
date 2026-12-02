@@ -60,7 +60,7 @@ const TIMEZONE = process.env.TIMEZONE || "Asia/Manila";
 const FORMAT = "YYYY-MM-DD HH:mm:ss";
 
 /** CR-027 / CR-053: saves a game started from the court's QR may hold. */
-export const PLAYER_MAX_CAPTURES = 5;
+export const PLAYER_MAX_CAPTURES = 15;
 
 // CR-027, per IP: starting a game is a once-a-visit thing. A few tries a
 // minute covers a mistyped form; the court's one-game rule stops the rest.

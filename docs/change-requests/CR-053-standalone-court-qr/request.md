@@ -34,6 +34,24 @@
   git-ignored `.env.standalone`; a root `npm run dev` starts the API (`DOTENV_CONFIG_PATH`), the web
   client (`vite --mode standalone`) and the recorder box (`DOTENV_CONFIG_PATH`, now honoured by
   `edge/`) together, so `main`'s `.env` files stay untouched.
+- 2026-12-02 — bryanken00 (for their boss): *"On mobile view … you need to scroll to start game. can
+  you remove this part? also indicate here that will auto end if reach the time limit set."* The
+  Start a game page drops the 30 min / 1 h / 1 h 30 min / 2 h buttons (players type Hours and
+  Minutes), and the hint under them now says the game ends automatically when its time is up.
+- 2026-12-02 — bryanken00: *"Remove this part. email is required"* and *"We can remove the header on
+  this page."* The Start a game page asks only for the game time and the player's **email**, now
+  required (it gets the game's Drive link) — no Name or Phone number; the API refuses a start without
+  a valid email. The page has no top bar (logo and theme picker), so Start game sits higher.
+- 2026-12-02 — bryanken00: *"Can we make 15 cuts? for the clip by default? not 5."* A game started
+  from the court QR allows **15 saves** (was 5), and Sessions → New game's Maximum saves starts at 15
+  (staff can still pick 1–20). Games already started keep their limit.
+- 2026-12-02 — bryanken00: *"This must not limited to 3hrs."* Decided: **12 hours**. A game from the
+  court QR or Sessions → New game can be 5 minutes to 12 hours (was 3 h), and Add time can stretch a
+  game to 12 hours in all (was 6 h).
+- 2026-12-02 — bryanken00: *"remove the pairing device. this not needed anymore."* Sessions has no
+  pairing: no **Pair a device** in a game's ⋮ menu, no device count under its status, no devices
+  section in its details, and New game no longer goes on to pairing (the drawer just closes). The
+  pairing API stays in the code, unused by the website.
 
 > **Branch:** `standalone` only. This edition is **not** merged into `main`; `main` keeps booking,
 > payments and the player app.
