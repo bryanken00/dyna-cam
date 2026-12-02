@@ -28,6 +28,7 @@ import PaddleRack from "../../../components/PaddleRack";
 import HostPanel from "./components/HostPanel";
 import MyQueue from "./components/MyQueue";
 import Spinner from "../../../components/Spinner";
+import PaymentMethodPicker from "../../../components/PaymentMethodPicker";
 
 const cardStyle = {
   background: "var(--color-surface)",
@@ -38,7 +39,7 @@ const rowStyle = { fontSize: 14, color: "var(--color-text-secondary)" };
 const rowIcon = "h-4 w-4 shrink-0 mt-0.5";
 
 /** "You're in" / "Pay to keep your spot" — the player's spot, with its actions. */
-const MySpot = ({ mine, cancelBy, payHostLine, hostName, onPay, onCancel, isPaying, isCancelling }) => {
+const MySpot = ({ mine, cancelBy, payHostLine, hostName, onPay, onCancel, isPaying, isCancelling, picker = null, needsMethod = false }) => {
   // PLAN-009: asked to join a player-hosted session — waiting for the host
   if (mine.status === "Requested") {
     return (
@@ -78,9 +79,10 @@ const MySpot = ({ mine, cancelBy, payHostLine, hostName, onPay, onCancel, isPayi
                 : "Free. Can't make it? Give your spot up so someone else can play."}
         </div>
       </div>
+      {pending && picker}
       <div className="flex gap-2 flex-wrap">
         {pending && (
-          <Button size="lg" className="h-12 flex-1" onClick={onPay} disabled={isPaying}>
+          <Button size="lg" className="h-12 flex-1" onClick={onPay} disabled={isPaying || needsMethod}>
             {isPaying ? <Loader2 className="animate-spin" /> : <CreditCard />}
             Pay now
           </Button>
@@ -118,6 +120,10 @@ const OpenPlaySessionPage = () => {
     actionError,
     handleJoin,
     handlePay,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    needsPaymentMethod,
     handleCancel,
     handleShare,
     isHost,
@@ -145,6 +151,16 @@ const OpenPlaySessionPage = () => {
   // PLAN-009: hosted by a player — they collect the fee at the court
   const hostName = session?.host || "the host";
   const payHostLine = session?.payToHost && session.paid ? `Pay ${session.fee} to ${hostName} at the court.` : "";
+  // PLAN-012: a TLPE venue's methods, picked before joining or paying (none for Xendit)
+  const methodPicker = (
+    <PaymentMethodPicker
+      className=""
+      methods={paymentMethods}
+      value={paymentMethod}
+      onChange={setPaymentMethod}
+      disabled={isJoining || isPaying}
+    />
+  );
   if (isLoading) {
     return (
       <PublicLayout wide>
@@ -299,7 +315,18 @@ const OpenPlaySessionPage = () => {
                 isCancellingSession={isCancellingHosted}
               />
             ) : mine ? (
-              <MySpot mine={mine} cancelBy={cancelBy} payHostLine={payHostLine} hostName={hostName} onPay={handlePay} onCancel={handleCancel} isPaying={isPaying} isCancelling={isCancelling} />
+              <MySpot
+                mine={mine}
+                cancelBy={cancelBy}
+                payHostLine={payHostLine}
+                hostName={hostName}
+                onPay={handlePay}
+                onCancel={handleCancel}
+                isPaying={isPaying}
+                isCancelling={isCancelling}
+                picker={methodPicker}
+                needsMethod={needsPaymentMethod}
+              />
             ) : !open ? (
               <div className="p-4" style={cardStyle}>
                 <p className="m-0" style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
@@ -328,11 +355,17 @@ const OpenPlaySessionPage = () => {
                     {session.levelWarning}
                   </p>
                 )}
+                {!session.full && methodPicker}
                 <Button
                   size="lg"
                   className="w-full h-14 text-base font-semibold"
                   onClick={handleJoin}
-                  disabled={isJoining || session.full || (session.paid && !session.payOnline)}
+                  disabled={
+                    isJoining ||
+                    session.full ||
+                    (session.paid && !session.payOnline) ||
+                    (!session.full && needsPaymentMethod)
+                  }
                 >
                   {isJoining ? <Loader2 className="animate-spin" /> : <Users className="size-5" />}
                   {session.full

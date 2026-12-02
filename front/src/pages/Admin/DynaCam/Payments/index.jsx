@@ -51,9 +51,11 @@ const PaymentsPage = () => {
     paymentDrawerOpen,
     handleConnectPayment,
     handlePaymentDrawerClose,
-    handleCopyWebhook,
+    handleCopyUrl,
+    handleRetryBilleroo,
     handleDisconnectPayment,
     isDisconnectingPayment,
+    isRetryingBilleroo,
   } = usePaymentHooks();
 
   const [isFilterVisible, setIsFilterVisible] = useState(false);
@@ -86,14 +88,16 @@ const PaymentsPage = () => {
         subtitle="Court bookings paid online, and cash taken before payments went online-only (CR-046)."
       />
 
-      {/* PLAN-008: the company's own Xendit account */}
+      {/* PLAN-008 / PLAN-012: the company's own Xendit or TLPE account */}
       <OnlinePaymentCard
         payment={onlinePayment}
         canWrite={canWrite}
         onConnect={handleConnectPayment}
         onDisconnect={handleDisconnectPayment}
-        onCopyWebhook={handleCopyWebhook}
+        onCopy={handleCopyUrl}
+        onRetryBilleroo={handleRetryBilleroo}
         isDisconnecting={isDisconnectingPayment}
+        isRetryingBilleroo={isRetryingBilleroo}
       />
       <OnlinePaymentFormDrawer
         open={paymentDrawerOpen}

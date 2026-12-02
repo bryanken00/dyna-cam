@@ -31,3 +31,13 @@ export const xenditWebhookSchema = z
   .refine((body) => body.id || body.data?.id || body.data?.refund_id, {
     message: "No invoice or refund ID",
   });
+
+// POST /webhooks/tlpe/:webhookKey — PLAN-012: a TLPE notification, { payload: <JWT> }
+// signed with the company's Secret (verified in the controller)
+export const tlpeWebhookSchema = z
+  .object({ payload: z.string().trim().min(10).max(8000) })
+  .passthrough();
+
+export const tlpeWebhookParamsSchema = z.object({
+  webhookKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, "Invalid link"),
+});

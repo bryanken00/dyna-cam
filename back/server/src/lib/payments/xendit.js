@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 
+import { PaymentError } from "./errors.js";
 import * as sandbox from "./sandbox.js";
 
 /**
@@ -34,18 +35,16 @@ const REQUEST_TIMEOUT_MS = 15000;
 /** Refund reasons Xendit accepts. */
 export const REFUND_REASONS = ["CANCELLATION", "REQUESTED_BY_CUSTOMER", "DUPLICATE", "OTHERS"];
 
-export class XenditError extends Error {
+/** PLAN-012: a PaymentError (lib/payments/errors.js) from Xendit. */
+export class XenditError extends PaymentError {
   /**
    * @param {string} message
    * @param {{ status?: number, code?: string, transient?: boolean }} [details]
    */
-  constructor(message, { status = 0, code = null, transient = false } = {}) {
-    super(message);
+  constructor(message, details = {}) {
+    // transient: Xendit couldn't be reached or failed on its side — worth trying again
+    super(message, details);
     this.name = "XenditError";
-    this.status = status;
-    this.code = code;
-    // Xendit couldn't be reached or failed on its side: worth trying again
-    this.transient = transient;
   }
 }
 

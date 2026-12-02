@@ -3,6 +3,7 @@ import { catchAsync, validateParams } from "../../../utils/catchAsync.js";
 import { getCurrentTimestampLocal } from "../../../utils/dateUtils.js";
 import { signUploadUrl } from "../../../utils/file/signedUrl.js";
 import { directionsUrl } from "../../../utils/maps.js";
+import { venuePaymentMethods } from "../../../utils/companyPayments.js";
 import { venueKey } from "../../../utils/venueFacts.js";
 import { LIVE_TEAM } from "../../../utils/tournaments.js";
 import { loadTournamentDetail } from "../../../utils/tournamentViews.js";
@@ -120,13 +121,15 @@ router.get(
   validateParams(publicTokenParamsSchema),
   catchAsync(async (req, res) => {
     const rows = await req.db.query(
-      `SELECT t.tournamentId, v.latitude, v.longitude ${FROM}
+      `SELECT t.tournamentId, t.venueId, v.latitude, v.longitude ${FROM}
        WHERE t.publicToken = ? AND t.status NOT IN ('Draft', 'Deleted') LIMIT 1`,
       [req.params.publicToken]
     );
     if (!rows.length) return res.sendError("This tournament isn't available", 404);
     const detail = await loadTournamentDetail(req.db, rows[0].tournamentId, { forPublic: true });
     detail.tournament.directionsUrl = directionsUrl(rows[0].latitude, rows[0].longitude);
+    // PLAN-012: the methods to pick from before paying an entry fee (TLPE); empty otherwise
+    detail.tournament.paymentMethods = await venuePaymentMethods(req.db, rows[0].venueId);
     return res.sendSuccess("Tournament", detail);
   })
 );

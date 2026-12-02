@@ -80,6 +80,8 @@ export const useOpenPlaySessionHooks = () => {
   const confirmRequest = useConfirmHostedRequest();
   const declineRequest = useDeclineHostedRequest();
   const [editing, setEditing] = useState(null);
+  // PLAN-012: the method picked before paying (a TLPE venue); none for Xendit
+  const [paymentMethod, setPaymentMethod] = useState("");
   const [editError, setEditError] = useState("");
 
   const raw = data?.data?.session || null;
@@ -127,6 +129,8 @@ export const useOpenPlaySessionHooks = () => {
   };
   const open =
     session && (session.state === "Scheduled" || session.state === "Live");
+  const paymentMethods = raw?.paymentMethods || [];
+  const needsPaymentMethod = paymentMethods.length > 0 && !paymentMethod;
   // PLAN-009 phase D: while it runs and I'm in, my place in line (or my court)
   const { data: queueData } = useGetMyPlayQueue(
     mine?.signupCode,
@@ -171,7 +175,7 @@ export const useOpenPlaySessionHooks = () => {
 
   const handleJoin = useCallback(() => {
     setActionError("");
-    joinMutation.mutate(playToken, {
+    joinMutation.mutate({ playToken, paymentMethod }, {
       onSuccess: (response) => {
         const checkoutUrl = response?.data?.checkoutUrl;
         if (checkoutUrl) window.location.assign(checkoutUrl);
@@ -182,12 +186,12 @@ export const useOpenPlaySessionHooks = () => {
       },
       onError: (err) => setActionError(errorText(err)),
     });
-  }, [joinMutation, playToken]);
+  }, [joinMutation, playToken, paymentMethod]);
 
   const handlePay = useCallback(() => {
     if (!mine) return;
     setActionError("");
-    payMutation.mutate(mine.signupCode, {
+    payMutation.mutate({ signupCode: mine.signupCode, paymentMethod }, {
       onSuccess: (response) => {
         if (response?.data?.checkoutUrl)
           window.location.assign(response.data.checkoutUrl);
@@ -195,7 +199,7 @@ export const useOpenPlaySessionHooks = () => {
       },
       onError: (err) => setActionError(errorText(err)),
     });
-  }, [mine, payMutation]);
+  }, [mine, payMutation, paymentMethod]);
 
   const handleCancel = useCallback(async () => {
     if (!mine) return;
@@ -390,6 +394,10 @@ export const useOpenPlaySessionHooks = () => {
     actionError,
     handleJoin,
     handlePay,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    needsPaymentMethod,
     handleCancel,
     handleShare,
     isHost,

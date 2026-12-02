@@ -16,6 +16,7 @@ import { copyText } from "../../../../utils/clipboard";
 import {
   useDisconnectCompanyPayments,
   useGetCompanyPayments,
+  useRetryBillerooPosts,
 } from "../../../../services/requests/admin/companyPayments";
 import {
   useGetPayments,
@@ -347,40 +348,44 @@ export const usePaymentHooks = () => {
     [getActionItems, current, pageSize],
   );
 
-  // ─── PLAN-008 phase C: the company's own Xendit ────────────────────
+  // ─── PLAN-008 phase C / PLAN-012: the company's own Xendit or TLPE ─────────
   const { data: paymentSetupData } = useGetCompanyPayments();
   const onlinePayment = paymentSetupData?.data?.payment || null;
   const disconnectMutation = useDisconnectCompanyPayments();
+  const retryBillerooMutation = useRetryBillerooPosts();
   const [paymentDrawerOpen, setPaymentDrawerOpen] = useState(false);
+  const providerName = onlinePayment?.provider === "tlpe" ? "TLPE" : "Xendit";
 
   const handleConnectPayment = useCallback(() => setPaymentDrawerOpen(true), []);
   const handlePaymentDrawerClose = useCallback(() => setPaymentDrawerOpen(false), []);
-  const handleCopyWebhook = useCallback(async () => {
-    if (!onlinePayment?.webhookUrl) return;
-    const ok = await copyText(onlinePayment.webhookUrl);
-    if (ok) toast.success("Webhook URL copied — paste it into Xendit → Settings → Webhooks");
+  const handleCopyUrl = useCallback(async (url, copiedMessage) => {
+    if (!url) return;
+    const ok = await copyText(url);
+    if (ok) toast.success(copiedMessage);
     else toast.error("Couldn't copy the URL");
-  }, [onlinePayment]);
+  }, []);
+  const handleRetryBilleroo = useCallback(() => retryBillerooMutation.mutate(), [retryBillerooMutation]);
   const handleDisconnectPayment = useCallback(async () => {
     const ok = await confirm({
-      title: "Disconnect Xendit",
-      description:
-        "Players can't book online or pay links until you connect Xendit again. Payments already made stay, and refunds of them need Xendit connected.",
+      title: `Disconnect ${providerName}`,
+      description: `Players can't book online or pay links until you connect online payment again. Payments already made stay, and refunds of them need ${providerName} connected.`,
       confirmText: "Disconnect",
       cancelText: "Cancel",
       danger: true,
     });
     if (ok) disconnectMutation.mutate();
-  }, [disconnectMutation]);
+  }, [disconnectMutation, providerName]);
 
   return {
     onlinePayment,
     paymentDrawerOpen,
     handleConnectPayment,
     handlePaymentDrawerClose,
-    handleCopyWebhook,
+    handleCopyUrl,
+    handleRetryBilleroo,
     handleDisconnectPayment,
     isDisconnectingPayment: disconnectMutation.isPending,
+    isRetryingBilleroo: retryBillerooMutation.isPending,
     // apiData = { success, message, data: { payments, totals, pagination } }
     data: apiData?.data?.payments || [],
     totals: apiData?.data?.totals || { today: 0, thisMonth: 0, countToday: 0 },

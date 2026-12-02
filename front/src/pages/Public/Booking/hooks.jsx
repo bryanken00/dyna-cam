@@ -67,6 +67,10 @@ export const useBookingPageHooks = () => {
   }, [checkoutReturn]);
   const payMutation = usePayBookingOnline();
   const [payError, setPayError] = useState("");
+  // PLAN-012: the method picked before paying (a TLPE venue); none for Xendit
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const paymentMethods = booking?.paymentMethods || [];
+  const needsPaymentMethod = paymentMethods.length > 0 && !paymentMethod;
   const [isRedirecting, setIsRedirecting] = useState(false);
   // Back from the checkout through the browser's back button (the page restored from
   // its cache): the Pay button mustn't stay spinning
@@ -80,7 +84,7 @@ export const useBookingPageHooks = () => {
 
   const handlePay = useCallback(() => {
     setPayError("");
-    payMutation.mutate(manageToken, {
+    payMutation.mutate({ manageToken, paymentMethod }, {
       onSuccess: (response) => {
         const checkoutUrl = response?.data?.checkoutUrl;
         if (response?.data?.paid || !checkoutUrl) {
@@ -96,7 +100,7 @@ export const useBookingPageHooks = () => {
         refetch();
       },
     });
-  }, [payMutation, manageToken, refetch]);
+  }, [payMutation, manageToken, paymentMethod, refetch]);
 
   // ─── Phase H: cancel ───────────────────────────────────────────────
   const cancelMutation = useCancelMyBooking();
@@ -237,6 +241,10 @@ export const useBookingPageHooks = () => {
     payAmount: booking?.order?.total ?? booking?.price ?? 0,
     orderBookings: booking?.order?.bookings || [],
     handlePay,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    needsPaymentMethod,
     isPaying: payMutation.isPending || isRedirecting,
     payError,
     // Phase H

@@ -41,6 +41,8 @@ export const useEventHooks = () => {
   const withdraw = useWithdrawTeam();
   // BUG-027: each division's own team name, by its key
   const [teamNames, setTeamNames] = useState({});
+  // PLAN-012: the method picked before paying an entry fee (a TLPE venue); none for Xendit
+  const [paymentMethod, setPaymentMethod] = useState("");
   // BUG-036: back from a cancelled or declined checkout (?checkout=failed) — say so
   const [actionError, setActionError] = useState(() =>
     params.get("checkout") === "failed" ? "The payment didn't go through — nothing was charged." : "",
@@ -82,7 +84,12 @@ export const useEventHooks = () => {
     (division) => {
       setActionError("");
       register.mutate(
-        { tournamentKey, divisionKey: division.key, name: (teamNames[division.key] || "").trim() },
+        {
+          tournamentKey,
+          divisionKey: division.key,
+          name: (teamNames[division.key] || "").trim(),
+          ...(division.entryFee > 0 && paymentMethod ? { paymentMethod } : {}),
+        },
         {
           onSuccess: (res) => {
             if (res?.data?.checkoutUrl) window.location.assign(res.data.checkoutUrl);
@@ -93,7 +100,7 @@ export const useEventHooks = () => {
         },
       );
     },
-    [register, tournamentKey, teamNames],
+    [register, tournamentKey, teamNames, paymentMethod],
   );
 
   const handleTeamName = useCallback(
@@ -104,7 +111,7 @@ export const useEventHooks = () => {
   const handlePay = useCallback(
     (team) => {
       setActionError("");
-      pay.mutate(team.teamCode, {
+      pay.mutate({ teamCode: team.teamCode, paymentMethod }, {
         onSuccess: (res) => {
           if (res?.data?.checkoutUrl) window.location.assign(res.data.checkoutUrl);
           else if (res?.data?.paid) toast.success("Paid");
@@ -112,7 +119,7 @@ export const useEventHooks = () => {
         onError: (err) => setActionError(errorText(err)),
       });
     },
-    [pay],
+    [pay, paymentMethod],
   );
 
   const handleCopyInvite = useCallback(async (team) => {
@@ -142,6 +149,13 @@ export const useEventHooks = () => {
   );
 
   const t = raw?.tournament;
+  const paymentMethods = t?.paymentMethods || [];
+  const inDivision = (division) => myTeams.some((m) => m.divisionName === division.name);
+  // PLAN-012: the picker shows while something here is waiting to be paid for
+  const somethingToPay =
+    myTeams.some((m) => m.captain && m.paymentStatus === "Unpaid") ||
+    (Boolean(t?.registrationOpen) &&
+      (raw?.divisions || []).some((d) => d.entryFee > 0 && !d.drawOut && d.spotsLeft > 0 && !inDivision(d)));
   return {
     signedIn,
     profileRedirect,
@@ -160,7 +174,12 @@ export const useEventHooks = () => {
     },
     divisions: raw?.divisions || [],
     myTeams,
-    inDivision: (division) => myTeams.some((m) => m.divisionName === division.name),
+    inDivision,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    showPaymentMethods: signedIn && paymentMethods.length > 0 && somethingToPay,
+    needsPaymentMethod: paymentMethods.length > 0 && !paymentMethod,
     teamName: (division) => teamNames[division.key] || "",
     handleTeamName,
     handleRegister,

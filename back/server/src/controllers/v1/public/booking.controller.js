@@ -26,7 +26,12 @@ import {
   toStartLocal,
 } from "../../../utils/bookings.js";
 import { isPaymentSandbox } from "../../../lib/payments/xendit.js";
-import { venuePaysOnline } from "../../../utils/companyPayments.js";
+import {
+  paymentAccountForVenue,
+  paymentMethodProblem,
+  venuePaymentMethods,
+  venuePaysOnline,
+} from "../../../utils/companyPayments.js";
 import { requirePlayer } from "../../../middlewares/playerAuth.middleware.js";
 import { playerSignInConfigured } from "../../../utils/googleSignIn.js";
 import {
@@ -49,6 +54,7 @@ import {
   bookingTokenParamsSchema,
   manageTokenParamsSchema,
   moveOptionsQuerySchema,
+  payBodySchema,
   playerMoveSchema,
   publicBookingSchema,
 } from "../../../validators/public.validator.js";
@@ -231,8 +237,10 @@ router.get(
         cancelCutoffHours: venue.cancelCutoffHours,
         checkInEarlyMinutes: venue.checkInEarlyMinutes,
       },
-      // Phase F / PLAN-008: the venue's company's Xendit is connected
+      // Phase F / PLAN-008: the venue's company's online payment is connected
       payOnline: await venuePaysOnline(req.db, venue.venueId),
+      // PLAN-012: the methods to pick from on this page (TLPE); empty — the provider's page offers them
+      paymentMethods: await venuePaymentMethods(req.db, venue.venueId),
       // CR-033: online payment is the built-in test checkout, not Xendit
       paymentSandbox: isPaymentSandbox(),
       // PLAN-006: booking here needs a Google sign-in; off on this server → no online booking
@@ -326,6 +334,10 @@ router.post(
         409
       );
     }
+    // PLAN-012: a method that can't be used is refused before any court is held
+    const { paymentMethod = null } = req.body;
+    const methodProblem = await pickedMethodProblem(req.db, venue.venueId, paymentMethod);
+    if (methodProblem) return res.sendError(methodProblem.message, null, methodProblem.status, methodProblem.code);
 
     // CR-047: the hours picked → one booking per run of neighbouring hours on a court
     const runs = req.body.slots
@@ -420,11 +432,11 @@ router.post(
     const pending = made.filter((b) => b.status === "Pending");
     if (pending.length > 0) {
       const checkout = orderId
-        ? await openOrderCheckout(req.db, { orderId })
-        : await openCheckout(req.db, { bookingId: first.bookingId });
+        ? await openOrderCheckout(req.db, { orderId, method: paymentMethod })
+        : await openCheckout(req.db, { bookingId: first.bookingId, method: paymentMethod });
       if (!checkout.ok) {
         for (const b of pending) await releaseHold(req.db, b.bookingId);
-        return res.sendError(checkout.message, checkout.status);
+        return res.sendError(checkout.message, null, checkout.status, checkout.code);
       }
       reply.checkoutUrl = checkout.checkoutUrl;
       return res.sendSuccess("Booked — pay now to confirm it", reply, 201);
@@ -435,6 +447,10 @@ router.post(
     return res.sendSuccess("Booked — you're all set", reply, 201);
   })
 );
+
+/** PLAN-012: a payment method the player sent that this venue can't take (none sent: checked at checkout). */
+const pickedMethodProblem = async (db, venueId, method) =>
+  method ? paymentMethodProblem(await paymentAccountForVenue(db, venueId), method) : null;
 
 /** "18:00" → "6 PM"; CR-049: "25:00" (past midnight) → "1 AM". */
 const hourLabel = (startTime) =>
@@ -686,6 +702,9 @@ router.get(
         gameShareToken: b.gameShareToken || null,
         // CR-033: online payment is the built-in test checkout, not Xendit
         paymentSandbox: isPaymentSandbox(),
+        // PLAN-012: the methods to pick from before paying (TLPE); empty otherwise
+        paymentMethods:
+          b.status === "Pending" && b.paymentStatus === "Unpaid" ? await venuePaymentMethods(req.db, b.venueId) : [],
         actions: {
           checkIn: b.status === "Confirmed" && now >= checkInFrom && now < b.endAt,
           payOnline: canPayOnline(b, now, await venuePaysOnline(req.db, b.venueId)),
@@ -926,6 +945,7 @@ router.post(
   "/bookings/:manageToken/pay",
   payLimiter,
   validateParams(manageTokenParamsSchema),
+  validateBody(payBodySchema),
   catchAsync(async (req, res) => {
     await expireHolds(req.db);
     const rows = await req.db.query(
@@ -953,9 +973,13 @@ router.post(
       );
     }
 
-    const result = await resumeCheckout(req.db, { ...booking, price: Number(booking.price) });
+    const result = await resumeCheckout(
+      req.db,
+      { ...booking, price: Number(booking.price) },
+      { method: req.body.paymentMethod || null }
+    );
     if (!result.ok) {
-      return res.sendError(result.message, result.status);
+      return res.sendError(result.message, null, result.status, result.code);
     }
     if (result.paid) {
       return res.sendSuccess("Payment received — your booking is confirmed", {

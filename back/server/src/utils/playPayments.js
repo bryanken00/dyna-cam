@@ -1,6 +1,7 @@
 import { logger } from "../../config/logger.js";
-import * as xendit from "../lib/payments/xendit.js";
-import { paymentAccountForVenue } from "./companyPayments.js";
+import * as payments from "../lib/payments/index.js";
+import { paymentAccountForVenue, paymentMethodProblem } from "./companyPayments.js";
+import { openProviderCheckout, readCheckout } from "./paymentCheckouts.js";
 import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
 import { openPlayUrl } from "./clips.js";
 import {
@@ -36,12 +37,13 @@ export const playInvoiceExternalId = (signupCode) => `play-${signupCode}`;
 
 const loadSpot = async (db, playSignupId) => {
   const rows = await db.query(
-    `SELECT su.playSignupId, su.signupCode, su.price, su.email, su.holdExpiresAt, su.status,
-            su.paymentStatus, su.checkoutId, su.checkoutUrl,
+    `SELECT su.playSignupId, su.signupCode, su.price, su.email, su.phone, su.holdExpiresAt, su.status,
+            su.paymentStatus, su.checkoutId, su.checkoutUrl, COALESCE(pl.name, su.walkInName) AS playerName,
             s.playToken, s.title, s.startAt, s.endAt, s.venueId, v.name AS venueName
      FROM play_signups su
      JOIN play_sessions s ON s.playSessionId = su.playSessionId
      JOIN venues v ON v.venueId = s.venueId
+     LEFT JOIN players pl ON pl.playerId = su.playerId
      WHERE su.playSignupId = ? LIMIT 1`,
     [playSignupId]
   );
@@ -49,20 +51,22 @@ const loadSpot = async (db, playSignupId) => {
 };
 
 /**
- * Open a Xendit checkout for a held spot (Pending, Unpaid) and remember it.
- * Outside a transaction: it calls Xendit.
+ * Open a checkout for a held spot (Pending, Unpaid) and remember it. Outside a
+ * transaction: it calls the provider. PLAN-012: `method` is the player's pick (TLPE).
  * @returns {Promise<{ ok: true, checkoutUrl } | { ok: false, status, message }>}
  */
-export const openPlayCheckout = async (db, playSignupId) => {
+export const openPlayCheckout = async (db, playSignupId, { method = null } = {}) => {
   const now = getCurrentTimestampLocal();
   const spot = await loadSpot(db, playSignupId);
   if (!spot || spot.status !== "Pending" || spot.paymentStatus !== "Unpaid") {
     return fail(409, "This spot isn't waiting for payment");
   }
   const account = await paymentAccountForVenue(db, spot.venueId);
-  if (!xendit.isOnlinePaymentOn(account)) {
+  if (!payments.isOnlinePaymentOn(account)) {
     return fail(409, "Online payment isn't available here — please ask the venue");
   }
+  const problem = await paymentMethodProblem(account, method);
+  if (problem) return fail(problem.status, problem.message, problem.code);
   const seconds = spot.holdExpiresAt ? secondsUntil(spot.holdExpiresAt, now) : 0;
   if (seconds < MIN_CHECKOUT_SECONDS) {
     return fail(409, "The hold on your spot is running out — join again");
@@ -70,21 +74,22 @@ export const openPlayCheckout = async (db, playSignupId) => {
 
   let invoice;
   try {
-    invoice = await xendit.createInvoice(
-      {
-        externalId: playInvoiceExternalId(spot.signupCode),
-        amount: Number(spot.price),
-        durationSeconds: seconds,
-        returnUrl: `${openPlayUrl(spot.playToken)}?checkout=done`,
-        email: spot.email,
-        description: `${spot.venueName} · Open Play: ${spot.title} · ${spot.startAt.slice(0, 10)} ${clock(
-          spot.startAt
-        )}–${clock(spot.endAt)} · Spot ${spot.signupCode}`,
-      },
-      account
-    );
+    invoice = await openProviderCheckout(db, {
+      account,
+      venueId: spot.venueId,
+      externalId: playInvoiceExternalId(spot.signupCode),
+      amount: Number(spot.price),
+      durationSeconds: seconds,
+      returnUrl: `${openPlayUrl(spot.playToken)}?checkout=done`,
+      email: spot.email,
+      description: `${spot.venueName} · Open Play: ${spot.title} · ${spot.startAt.slice(0, 10)} ${clock(
+        spot.startAt
+      )}–${clock(spot.endAt)} · Spot ${spot.signupCode}`,
+      method,
+      customer: { name: spot.playerName, email: spot.email, phone: spot.phone },
+    });
   } catch (err) {
-    logger.error("Xendit: could not open an Open Play checkout", { playSignupId, error: err.message });
+    logger.error("Payment: could not open an Open Play checkout", { playSignupId, error: err.message });
     return fail(502, "Online payment isn't working right now — try again in a minute");
   }
 
@@ -104,7 +109,7 @@ export const openPlayCheckout = async (db, playSignupId) => {
  * The player's "Pay": the open checkout while the hold lasts (one that turns
  * out to be paid is settled here), else a new one.
  */
-export const resumePlayCheckout = async (db, playSignupId) => {
+export const resumePlayCheckout = async (db, playSignupId, { method = null } = {}) => {
   const spot = await loadSpot(db, playSignupId);
   if (!spot) return fail(404, "Spot not found");
   if (spot.paymentStatus === "Paid" || spot.paymentStatus === "Free") return { ok: true, paid: true };
@@ -112,17 +117,23 @@ export const resumePlayCheckout = async (db, playSignupId) => {
   if (spot.checkoutId) {
     const account = await paymentAccountForVenue(db, spot.venueId);
     try {
-      const invoice = await xendit.getInvoice(spot.checkoutId, account);
+      const invoice = await readCheckout(db, spot.checkoutId, account);
       if (invoice.paid) {
         const settled = await settleInvoice(db, invoice.id, { invoice, account });
         return { ok: true, paid: settled.outcome === "CONFIRMED", outcome: settled.outcome };
       }
-      if (invoice.status === "PENDING" && spot.checkoutUrl) return { ok: true, checkoutUrl: spot.checkoutUrl };
+      if (invoice.status === "PROCESSING") {
+        return fail(409, "Your payment is still being processed — check again in a minute");
+      }
+      const sameMethod = invoice.provider !== "tlpe" || !method || invoice.method === method;
+      if (invoice.status === "PENDING" && spot.checkoutUrl && sameMethod) {
+        return { ok: true, checkoutUrl: spot.checkoutUrl };
+      }
     } catch (err) {
-      logger.warn("Xendit: could not read an Open Play checkout", { playSignupId, error: err.message });
+      logger.warn("Payment: could not read an Open Play checkout", { playSignupId, error: err.message });
     }
   }
-  return openPlayCheckout(db, playSignupId);
+  return openPlayCheckout(db, playSignupId, { method });
 };
 
 /** Lock a spot by its code, its session row first (the lock order every spot writer uses). */
@@ -197,12 +208,13 @@ export const settlePlayInvoice = async (db, invoice, signupCode, companyId = nul
       `INSERT INTO payments
          (paymentId, playSignupId, venueId, amount, method, provider, providerRef, refundError, note,
           status, paidAt, dateCreated, dateUpdated)
-       VALUES (?, ?, ?, ?, 'ONLINE', 'xendit', ?, ?, ?, 'Paid', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, 'Paid', ?, ?, ?)`,
       [
         paymentId,
         playSignupId,
         found.session.venueId,
         invoice.amount,
+        invoice.provider || "xendit",
         invoice.id,
         decision.keep ? null : REFUND_QUEUED,
         decision.keep ? `Open Play spot ${signupCode}` : `Open Play spot ${signupCode} — paid but not kept (${decision.why}), refunded`,

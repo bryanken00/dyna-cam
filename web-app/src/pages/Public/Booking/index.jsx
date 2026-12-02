@@ -25,6 +25,7 @@ import Spinner from "../../../components/Spinner";
 import SectionLabel from "../../../components/SectionLabel";
 import BookingDatePicker from "../../../components/BookingDatePicker";
 import CourtSlotPicker from "../../../components/CourtSlotPicker";
+import PaymentMethodPicker from "../../../components/PaymentMethodPicker";
 import { getImageUrl } from "../../../utils/upload";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatMinutes, formatPeso, manilaNowDayjs } from "../../../utils/dynaCam";
@@ -83,6 +84,10 @@ const BookingPage = () => {
     orderBookings,
     reconnecting,
     handlePay,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    needsPaymentMethod,
     isPaying,
     payError,
     handleCancel,
@@ -242,13 +247,20 @@ const BookingPage = () => {
           {/* Phase F: pay online — first time, or again after a checkout was closed */}
           {booking.actions.payOnline && (
             <div className="p-5" style={cardStyle}>
+              <PaymentMethodPicker
+                className="mb-4"
+                methods={paymentMethods}
+                value={paymentMethod}
+                onChange={setPaymentMethod}
+                disabled={isPaying}
+              />
               <Button
                 type="button"
                 size="lg"
                 variant="default"
                 className="w-full h-12 text-base font-semibold"
                 onClick={handlePay}
-                disabled={isPaying}
+                disabled={isPaying || needsPaymentMethod}
               >
                 {isPaying ? <Loader2 className="size-5 animate-spin" /> : <CreditCard className="size-5" />}
                 {booking.checkoutOpen ? `Pay again — ${formatPeso(payAmount)}` : `Pay ${formatPeso(payAmount)} now`}
@@ -279,9 +291,11 @@ const BookingPage = () => {
                 </p>
               )}
               <p className="m-0 mt-3 text-center" style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
-                {booking.paymentSandbox
-                  ? "Test checkout — no real money moves."
-                  : "GCash, Maya or a card, on Xendit's secure page."}
+                {paymentMethods.length > 0
+                  ? "On TLPE's secure page, with the method you picked."
+                  : booking.paymentSandbox
+                    ? "Test checkout — no real money moves."
+                    : "GCash, Maya or a card, on Xendit's secure page."}
                 {booking.checkoutOpen && !paymentFailed && " Already paid? It shows here within a minute."}
               </p>
             </div>

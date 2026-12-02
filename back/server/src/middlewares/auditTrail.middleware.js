@@ -43,6 +43,9 @@ const SENSITIVE_FIELDS = [
   // PLAN-008: a company's Xendit keys (Admin → Online payment)
   "secretKey",
   "callbackToken",
+  // PLAN-012: a company's TLPE token and Billeroo token
+  "authorization",
+  "billerooToken",
 ];
 
 /**

@@ -6,6 +6,8 @@ import { expirePlayHolds } from "../utils/openPlay.js";
 import { runPlayEmails } from "../utils/openPlayEmails.js";
 import { runPlaySeries } from "../utils/playSeries.js";
 import { expireTeamHolds } from "../utils/tournaments.js";
+import { pollTlpeCheckouts } from "../utils/bookingPayments.js";
+import { runBillerooPosts } from "../utils/billerooPosts.js";
 
 /**
  * PLAN-003 Phase E: keep bookings' statuses true without anyone opening a page.
@@ -20,6 +22,8 @@ import { expireTeamHolds } from "../utils/tournaments.js";
  *   5. PLAN-009: Open Play spots whose hold ran out → Expired, their reminders
  *      (utils/openPlayEmails.js), and — once an hour — each weekly series' sessions
  *      4 weeks ahead (utils/playSeries.js).
+ *   6. PLAN-012: open TLPE checkouts read back with /sync (its notifications may be
+ *      lost), and paid TLPE transactions posted to Billeroo (utils/billerooPosts.js).
  *
  * Steps 1–3 are each one idempotent UPDATE, and every email is claimed on its
  * column before it's sent, so two API processes running this at once do no harm.
@@ -58,6 +62,9 @@ export const runBookingMaintenance = async (db, { now = getCurrentTimestampLocal
   const series = await runPlaySeries(db, { now });
   // Phase E: unpaid tournament entries whose hold ran out
   const teamsExpired = await expireTeamHolds(db, { now });
+  // PLAN-012: TLPE checkouts nobody heard back about, then Billeroo posts
+  const tlpeSettled = await pollTlpeCheckouts(db, { now });
+  const billeroo = await runBillerooPosts(db, { now });
 
   return {
     expired,
@@ -69,6 +76,9 @@ export const runBookingMaintenance = async (db, { now = getCurrentTimestampLocal
     playReminders: playEmails.reminders,
     playSessionsMade: series.made,
     teamsExpired,
+    tlpeSettled,
+    billerooPosted: billeroo.posted,
+    billerooFailed: billeroo.failed,
   };
 };
 

@@ -78,7 +78,7 @@ export const usePayBookingOnline = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: payBookingOnlineApi,
-    onSuccess: (_data, manageToken) => {
+    onSuccess: (_data, { manageToken }) => {
       queryClient.invalidateQueries({ queryKey: ["publicBooking", manageToken] });
       invalidateMyGames(queryClient);
     },

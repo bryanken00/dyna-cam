@@ -85,6 +85,11 @@ export const ERROR_CODES = {
   PLAYER_SIGN_IN_OFF: 'PLAYER_SIGN_IN_OFF',
   // PLAN-006: a player must complete their profile (name, phone) before booking
   PROFILE_INCOMPLETE: 'PROFILE_INCOMPLETE',
+  // PLAN-012: a TLPE company's checkout needs a payment method the player picked
+  PAYMENT_METHOD: 'PAYMENT_METHOD',
+  // PLAN-012: the payment provider refused the credentials being saved, or couldn't be reached
+  PAYMENT_CREDENTIALS_REFUSED: 'PAYMENT_CREDENTIALS_REFUSED',
+  PAYMENT_PROVIDER_UNREACHABLE: 'PAYMENT_PROVIDER_UNREACHABLE',
 
   // Server Errors (500)
   INTERNAL_ERROR: 'INTERNAL_ERROR',

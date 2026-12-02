@@ -35,8 +35,12 @@ export const checkInBookingApi = async (manageToken) => {
 
 // Phase F: the booking's Xendit checkout → { paid, checkoutUrl } (paid: it turned out to be
 // paid already, nothing to open)
-export const payBookingOnlineApi = async (manageToken) => {
-  const response = await axiosInstance.post(`/api/v1/public/bookings/${manageToken}/pay`);
+// PLAN-012: paymentMethod — the method picked on the page (TLPE venues)
+export const payBookingOnlineApi = async ({ manageToken, paymentMethod }) => {
+  const response = await axiosInstance.post(
+    `/api/v1/public/bookings/${manageToken}/pay`,
+    paymentMethod ? { paymentMethod } : {},
+  );
   return response.data;
 };
 

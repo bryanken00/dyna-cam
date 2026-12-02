@@ -42,6 +42,7 @@ import {
   signupCodeParamsSchema,
   updateHostedSchema,
 } from "../../../validators/open-play.validator.js";
+import { payBodySchema } from "../../../validators/public.validator.js";
 
 /**
  * PLAN-009 phase C — a signed-in player's Open Play (mounted at /api/v1/player/play,
@@ -104,7 +105,10 @@ router.post(
   requirePlayer,
   joinLimiter,
   validateParams(playTokenParamsSchema),
+  validateBody(payBodySchema),
   catchAsync(async (req, res) => {
+    // PLAN-012: the method picked on our page (a TLPE company's checkout needs one)
+    const method = req.body.paymentMethod || null;
     if (!req.player.profileCompletedAt) {
       return res.sendError("Complete your profile before joining", null, 409, ERROR_CODES.PROFILE_INCOMPLETE);
     }
@@ -174,8 +178,8 @@ router.post(
     }
 
     if (resume) {
-      const checkout = await resumePlayCheckout(req.db, resume.playSignupId);
-      if (!checkout.ok) return res.sendError(checkout.message, checkout.status);
+      const checkout = await resumePlayCheckout(req.db, resume.playSignupId, { method });
+      if (!checkout.ok) return res.sendError(checkout.message, null, checkout.status, checkout.code);
       return res.sendSuccess("Your spot is held — pay to keep it", {
         signupCode: resume.signupCode,
         status: checkout.paid ? "Confirmed" : "Pending",
@@ -196,14 +200,14 @@ router.post(
       await sendPlayEmail(req.db, joined.playSignupId, "Confirmed");
       return res.sendSuccess("You're in", { signupCode: joined.signupCode, status: "Confirmed", checkoutUrl: null }, 201);
     }
-    const checkout = await openPlayCheckout(req.db, joined.playSignupId);
+    const checkout = await openPlayCheckout(req.db, joined.playSignupId, { method });
     if (!checkout.ok) {
       // No checkout, no hold: the spot goes back at once
       await req.db.query(
         `UPDATE play_signups SET status = 'Expired', dateUpdated = ? WHERE playSignupId = ? AND status = 'Pending'`,
         [getCurrentTimestampLocal(), joined.playSignupId]
       );
-      return res.sendError(checkout.message, checkout.status);
+      return res.sendError(checkout.message, null, checkout.status, checkout.code);
     }
     return res.sendSuccess(
       "Your spot is held — pay to keep it",
@@ -360,14 +364,15 @@ router.post(
   "/signups/:signupCode/pay",
   requirePlayer,
   validateParams(signupCodeParamsSchema),
+  validateBody(payBodySchema),
   catchAsync(async (req, res) => {
     const rows = await req.db.query(
       `SELECT playSignupId FROM play_signups WHERE signupCode = ? AND playerId = ? AND status != 'Deleted' LIMIT 1`,
       [req.params.signupCode, req.player.playerId]
     );
     if (!rows.length) return res.sendError("Spot not found", 404);
-    const checkout = await resumePlayCheckout(req.db, rows[0].playSignupId);
-    if (!checkout.ok) return res.sendError(checkout.message, checkout.status);
+    const checkout = await resumePlayCheckout(req.db, rows[0].playSignupId, { method: req.body.paymentMethod || null });
+    if (!checkout.ok) return res.sendError(checkout.message, null, checkout.status, checkout.code);
     return res.sendSuccess(checkout.paid ? "Paid" : "Checkout", {
       paid: Boolean(checkout.paid),
       checkoutUrl: checkout.checkoutUrl || null,

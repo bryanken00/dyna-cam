@@ -1,6 +1,9 @@
 import { logger } from "../../config/logger.js";
-import * as xendit from "../lib/payments/xendit.js";
-import { paymentAccountForVenue } from "./companyPayments.js";
+import * as payments from "../lib/payments/index.js";
+import { getRefund } from "../lib/payments/xendit.js";
+import { paymentAccountForVenue, paymentMethodProblem } from "./companyPayments.js";
+import { checkoutRecord, openProviderCheckout, readCheckout } from "./paymentCheckouts.js";
+import { postToBilleroo } from "./billerooPosts.js";
 import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
 import { bookingManageUrl } from "./clips.js";
 import { findConflict } from "./courtTimeline.js";
@@ -11,9 +14,9 @@ import { notifyPlaySpot } from "./playerNotifications.js";
 import { settleTeamInvoice } from "./tournamentPayments.js";
 
 /**
- * PLAN-003 Phase F — paying a booking online through Xendit, and giving the
- * money back. lib/payments/xendit.js talks to Xendit; this file decides what a
- * payment means for a booking.
+ * PLAN-003 Phase F — paying a booking online, and giving the money back.
+ * lib/payments/index.js talks to the company's provider (Xendit, or TLPE since
+ * PLAN-012); this file decides what a payment means for a booking.
  *
  *   openCheckout()     a hosted checkout for an unpaid, held booking
  *   resumeCheckout()   the booking's open checkout, or a new one while the hold lasts
@@ -24,8 +27,9 @@ import { settleTeamInvoice } from "./tournamentPayments.js";
  *   runPaymentFollowUps()  after a cancel / move / desk payment commits: the
  *                      refunds to send and the checkouts to close
  *
- * Money is believed only from Xendit's API (getInvoice), never from a webhook
- * body or a redirect, and the amount always comes from bookings.price.
+ * Money is believed only from the provider's API (readCheckout), never from a
+ * webhook body or a redirect, and the amount always comes from bookings.price.
+ * PLAN-012: a confirmed TLPE payment is then posted to Billeroo (utils/billerooPosts.js).
  *
  * A refund is two steps so a crash in between can't lose it: inside the
  * cancel's transaction the payment is flagged REFUND_QUEUED; after commit
@@ -91,34 +95,38 @@ export const accountForCheckout = async (db, checkoutId) => {
      UNION SELECT t.venueId FROM tournament_teams tt
        JOIN tournament_divisions d ON d.divisionId = tt.divisionId
        JOIN tournaments t ON t.tournamentId = d.tournamentId WHERE tt.checkoutId = ?
+     UNION SELECT venueId FROM payment_checkouts WHERE checkoutId = ?
      LIMIT 1`,
-    [checkoutId, checkoutId, checkoutId, checkoutId]
+    [checkoutId, checkoutId, checkoutId, checkoutId, checkoutId]
   );
   return rows[0] ? paymentAccountForVenue(db, rows[0].venueId) : null;
 };
 
 /** Close a checkout so it can't be paid (with its company's account). Never throws: a failure is logged. */
 export const expireCheckout = async (checkoutId, account) => {
-  if (!checkoutId || !xendit.isOnlinePaymentOn(account)) return false;
+  // PLAN-012: TLPE can't close a checkout — a late payment is refunded when it's settled
+  if (!checkoutId || !payments.isOnlinePaymentOn(account)) return false;
   try {
-    const result = await xendit.expireInvoice(checkoutId, account);
+    const result = await payments.expireInvoice(checkoutId, account);
     return result.expired;
   } catch (err) {
-    logger.warn("Xendit: could not expire a checkout", { checkoutId, error: err.message });
+    logger.warn("Payment: could not expire a checkout", { checkoutId, error: err.message });
     return false;
   }
 };
 
 /**
- * Open a Xendit checkout for a held booking (Pending, Unpaid) and remember it
- * on the booking. Outside a transaction: it calls Xendit.
+ * Open a checkout for a held booking (Pending, Unpaid) and remember it on the
+ * booking. Outside a transaction: it calls the provider. PLAN-012: `method` is the
+ * player's pick (a TLPE company needs one; Xendit's page offers its own).
  *
  * @returns {Promise<{ ok: true, checkoutUrl: string } | { ok: false, status, message, code? }>}
  */
-export const openCheckout = async (db, { bookingId }) => {
+export const openCheckout = async (db, { bookingId, method = null }) => {
   const now = getCurrentTimestampLocal();
   const rows = await db.query(
     `SELECT b.bookingId, b.venueId, b.bookingCode, b.manageToken, b.startAt, b.endAt, b.price, b.email,
+            b.playerName, b.phone,
             b.holdExpiresAt, b.status, b.paymentStatus, c.name AS courtName, v.name AS venueName
      FROM bookings b
      JOIN courts c ON c.courtId = b.courtId
@@ -132,9 +140,11 @@ export const openCheckout = async (db, { bookingId }) => {
   }
   // PLAN-008: paid into the venue's company's own Xendit account
   const account = await paymentAccountForVenue(db, b.venueId);
-  if (!xendit.isOnlinePaymentOn(account)) {
+  if (!payments.isOnlinePaymentOn(account)) {
     return fail(409, "Online payment isn't available here — please call the venue");
   }
+  const problem = await paymentMethodProblem(account, method);
+  if (problem) return fail(problem.status, problem.message, problem.code);
   const seconds = b.holdExpiresAt ? secondsUntil(b.holdExpiresAt, now) : 0;
   if (seconds < MIN_CHECKOUT_SECONDS) {
     return fail(409, "The hold on this slot is running out — book it again");
@@ -142,19 +152,20 @@ export const openCheckout = async (db, { bookingId }) => {
 
   let invoice;
   try {
-    invoice = await xendit.createInvoice(
-      {
-        externalId: invoiceExternalId(b.bookingCode),
-        amount: Number(b.price),
-        durationSeconds: seconds,
-        returnUrl: `${bookingManageUrl(b.manageToken)}?checkout=done`,
-        email: b.email,
-        description: `${b.venueName} · ${b.courtName} · ${b.startAt.slice(0, 10)} ${clock(b.startAt)}–${clock(b.endAt)} · Booking ${b.bookingCode}`,
-      },
-      account
-    );
+    invoice = await openProviderCheckout(db, {
+      account,
+      venueId: b.venueId,
+      externalId: invoiceExternalId(b.bookingCode),
+      amount: Number(b.price),
+      durationSeconds: seconds,
+      returnUrl: `${bookingManageUrl(b.manageToken)}?checkout=done`,
+      email: b.email,
+      description: `${b.venueName} · ${b.courtName} · ${b.startAt.slice(0, 10)} ${clock(b.startAt)}–${clock(b.endAt)} · Booking ${b.bookingCode}`,
+      method,
+      customer: { name: b.playerName, email: b.email, phone: b.phone },
+    });
   } catch (err) {
-    logger.error("Xendit: could not open a checkout", {
+    logger.error("Payment: could not open a checkout", {
       bookingId,
       error: err.message,
       code: err.code,
@@ -182,7 +193,7 @@ export const openCheckout = async (db, { bookingId }) => {
 export const unpaidOrderBookings = (db, orderId, now) =>
   db.query(
     `SELECT b.bookingId, b.bookingCode, b.manageToken, b.startAt, b.endAt, b.price, b.email,
-            b.holdExpiresAt, b.checkoutId, c.name AS courtName, v.name AS venueName
+            b.playerName, b.phone, b.holdExpiresAt, b.checkoutId, c.name AS courtName, v.name AS venueName
      FROM bookings b
      JOIN courts c ON c.courtId = b.courtId
      JOIN venues v ON v.venueId = b.venueId
@@ -199,7 +210,7 @@ export const unpaidOrderBookings = (db, orderId, now) =>
  *
  * @returns {Promise<{ ok: true, checkoutUrl: string } | { ok: false, status, message, code? }>}
  */
-export const openOrderCheckout = async (db, { orderId }) => {
+export const openOrderCheckout = async (db, { orderId, method = null }) => {
   const now = getCurrentTimestampLocal();
   const [order] = await db.query(
     `SELECT orderId, orderCode, venueId FROM booking_orders WHERE orderId = ? AND status = 'Active' LIMIT 1`,
@@ -207,9 +218,11 @@ export const openOrderCheckout = async (db, { orderId }) => {
   );
   // PLAN-008: paid into the venue's company's own Xendit account
   const account = order ? await paymentAccountForVenue(db, order.venueId) : null;
-  if (!xendit.isOnlinePaymentOn(account)) {
+  if (!account || !payments.isOnlinePaymentOn(account)) {
     return fail(409, "Online payment isn't available right now — please call the venue");
   }
+  const problem = await paymentMethodProblem(account, method);
+  if (problem) return fail(problem.status, problem.message, problem.code);
   const items = order ? await unpaidOrderBookings(db, orderId, now) : [];
   if (items.length === 0) return fail(409, "Nothing here is waiting for payment");
   const holdUntil = items.reduce((min, b) => (b.holdExpiresAt < min ? b.holdExpiresAt : min), items[0].holdExpiresAt);
@@ -222,19 +235,20 @@ export const openOrderCheckout = async (db, { orderId }) => {
 
   let invoice;
   try {
-    invoice = await xendit.createInvoice(
-      {
-        externalId: orderExternalId(order.orderCode),
-        amount,
-        durationSeconds: seconds,
-        returnUrl: `${bookingManageUrl(items[0].manageToken)}?checkout=done`,
-        email: items[0].email,
-        description: `${items[0].venueName} · ${items[0].startAt.slice(0, 10)} · ${lines.join(", ")}`.slice(0, 250),
-      },
-      account
-    );
+    invoice = await openProviderCheckout(db, {
+      account,
+      venueId: order.venueId,
+      externalId: orderExternalId(order.orderCode),
+      amount,
+      durationSeconds: seconds,
+      returnUrl: `${bookingManageUrl(items[0].manageToken)}?checkout=done`,
+      email: items[0].email,
+      description: `${items[0].venueName} · ${items[0].startAt.slice(0, 10)} · ${lines.join(", ")}`.slice(0, 250),
+      method,
+      customer: { name: items[0].playerName, email: items[0].email, phone: items[0].phone },
+    });
   } catch (err) {
-    logger.error("Xendit: could not open an order checkout", { orderId, error: err.message, code: err.code });
+    logger.error("Payment: could not open an order checkout", { orderId, error: err.message, code: err.code });
     return fail(502, "Online payment isn't working right now — try again in a minute");
   }
 
@@ -259,11 +273,12 @@ export const openOrderCheckout = async (db, { orderId }) => {
 /**
  * The player's "Pay": reopen the open checkout (same invoice, same page), or
  * open a new one if it expired or no longer matches the price — while the hold lasts.
- * A checkout that turns out to be paid is settled right here.
+ * A checkout that turns out to be paid is settled right here. PLAN-012: a TLPE
+ * checkout is reopened only for the same payment method.
  *
  * @returns {Promise<{ ok: true, checkoutUrl?: string, paid?: boolean } | { ok: false, ... }>}
  */
-export const resumeCheckout = async (db, booking) => {
+export const resumeCheckout = async (db, booking, { method = null } = {}) => {
   // CR-047: a booking made with others is paid with them, in one checkout
   const order = booking.orderId ? { orderId: booking.orderId } : null;
   let expected = Number(booking.price);
@@ -277,9 +292,9 @@ export const resumeCheckout = async (db, booking) => {
       ? await paymentAccountForVenue(db, booking.venueId)
       : await accountForCheckout(db, booking.checkoutId);
     try {
-      invoice = await xendit.getInvoice(booking.checkoutId, account);
+      invoice = await readCheckout(db, booking.checkoutId, account);
     } catch (err) {
-      logger.warn("Xendit: could not read a checkout", {
+      logger.warn("Payment: could not read a checkout", {
         checkoutId: booking.checkoutId,
         error: err.message,
       });
@@ -294,17 +309,26 @@ export const resumeCheckout = async (db, booking) => {
       }
       return fail(409, "That payment couldn't be kept for this booking — it's being refunded");
     }
-    if (
-      invoice?.status === "PENDING" &&
-      invoice.url &&
-      cents(invoice.amount) === cents(expected)
-    ) {
-      return { ok: true, checkoutUrl: invoice.url };
+    if (invoice?.status === "PROCESSING") {
+      return fail(409, "Your payment is still being processed — check again in a minute");
     }
+    if (canReopen(invoice, { method, amount: expected })) return { ok: true, checkoutUrl: invoice.url };
     if (invoice?.status === "PENDING") await expireCheckout(invoice.id, account);
   }
-  return order ? openOrderCheckout(db, order) : openCheckout(db, { bookingId: booking.bookingId });
+  return order
+    ? openOrderCheckout(db, { ...order, method })
+    : openCheckout(db, { bookingId: booking.bookingId, method });
 };
+
+/**
+ * Can the player go back to this open checkout? Still waiting, for the amount owed now,
+ * and (PLAN-012, TLPE) opened for the method they picked this time.
+ */
+const canReopen = (invoice, { method, amount }) =>
+  invoice?.status === "PENDING" &&
+  Boolean(invoice.url) &&
+  (invoice.provider !== "tlpe" || !method || invoice.method === method) &&
+  cents(invoice.amount) === cents(amount);
 
 /** Lock a booking by its code — any status, Deleted too (a payment for it still needs a home). */
 const lockBookingByCode = async (conn, bookingCode) => {
@@ -372,29 +396,69 @@ const decide = async (conn, booking, invoice, now) => {
  *   of that company, or nothing changes (WRONG_COMPANY)
  * @returns {Promise<{ outcome: "NOT_PAID"|"UNKNOWN_BOOKING"|"ALREADY_RECORDED"|"CONFIRMED"
  *   |"REFUNDED"|"REFUND_FAILED", why?: string }>}
- * @throws {xendit.XenditError} when Xendit can't be asked (the webhook answers 503, Xendit retries)
+ * @throws {PaymentError} when the provider can't be asked (the webhook answers 503, it retries)
  */
 export const settleInvoice = async (db, invoiceId, { invoice: known, account, companyId = null } = {}) => {
   let invoice = known;
   if (!invoice) {
     const readWith = account || (await accountForCheckout(db, invoiceId));
     if (!readWith) {
-      logger.warn("Xendit: an invoice we never opened", { invoiceId });
+      logger.warn("Payment: a checkout we never opened", { invoiceId });
       return { outcome: "UNKNOWN_BOOKING" };
     }
-    invoice = await xendit.getInvoice(invoiceId, readWith);
+    invoice = await readCheckout(db, invoiceId, readWith);
   }
   if (!invoice.paid) return { outcome: "NOT_PAID" };
   const ref = invoiceRef(invoice.externalId);
   if (!ref) {
-    logger.warn("Xendit: a paid invoice that isn't a booking", { invoiceId: invoice.id });
+    logger.warn("Payment: a paid checkout that isn't a booking", { invoiceId: invoice.id });
     return { outcome: "UNKNOWN_BOOKING" };
   }
-  if (ref.kind === "order") return settleOrderInvoice(db, invoice, ref.code, companyId);
-  if (ref.kind === "play") return settlePlayInvoice(db, invoice, ref.code, companyId);
-  if (ref.kind === "team") return settleTeamInvoice(db, invoice, ref.code, companyId);
-  const bookingCode = ref.code;
+  let result;
+  if (ref.kind === "order") result = await settleOrderInvoice(db, invoice, ref.code, companyId);
+  else if (ref.kind === "play") result = await settlePlayInvoice(db, invoice, ref.code, companyId);
+  else if (ref.kind === "team") result = await settleTeamInvoice(db, invoice, ref.code, companyId);
+  else result = await settleBookingInvoice(db, invoice, ref.code, companyId);
+  // PLAN-012: every TLPE payment recorded goes to Billeroo — kept or refunded, the money
+  // went through TLPE (queued once; never fails the settle)
+  if (invoice.provider === "tlpe" && RECORDED.includes(result.outcome)) await postToBilleroo(db, invoice.id);
+  return result;
+};
 
+const RECORDED = ["CONFIRMED", "REFUNDED", "REFUND_FAILED", "ALREADY_RECORDED"];
+
+/** PLAN-012: TLPE checkouts are polled this long after they open (its notifications may be lost). */
+const POLL_TLPE_MINUTES = 120;
+
+/**
+ * PLAN-012, every minute (jobs/bookingMaintenance.js): TLPE's notification retries
+ * aren't documented, so its checkouts opened in the last two hours that nothing has
+ * paid yet are read back with /sync and settled when paid. Never throws.
+ * @returns {Promise<number>} how many were settled
+ */
+export const pollTlpeCheckouts = async (db, { now = getCurrentTimestampLocal(), limit = 20 } = {}) => {
+  const since = moment.tz(now, FORMAT, TIMEZONE).subtract(POLL_TLPE_MINUTES, "minutes").format(FORMAT);
+  const open = await db.query(
+    `SELECT pc.checkoutId FROM payment_checkouts pc
+     WHERE pc.provider = 'tlpe' AND pc.dateCreated >= ?
+       AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.providerRef = pc.checkoutId)
+     ORDER BY pc.id DESC LIMIT ${Math.max(1, Math.min(100, Number(limit) || 20))}`,
+    [since]
+  );
+  let settled = 0;
+  for (const { checkoutId } of open) {
+    try {
+      const result = await settleInvoice(db, checkoutId);
+      if (RECORDED.includes(result.outcome) && result.outcome !== "ALREADY_RECORDED") settled += 1;
+    } catch (err) {
+      logger.warn("TLPE: could not poll a checkout", { checkoutId, error: err.message });
+    }
+  }
+  return settled;
+};
+
+/** A paid `booking-<code>` checkout → one payment row, then Confirmed — or refunded. */
+const settleBookingInvoice = async (db, invoice, bookingCode, companyId = null) => {
   const now = getCurrentTimestampLocal();
   let conn;
   let paymentId;
@@ -435,12 +499,13 @@ export const settleInvoice = async (db, invoiceId, { invoice: known, account, co
       `INSERT INTO payments
          (paymentId, bookingId, venueId, amount, method, provider, providerRef, refundError, note,
           status, paidAt, dateCreated, dateUpdated)
-       VALUES (?, ?, ?, ?, 'ONLINE', 'xendit', ?, ?, ?, 'Paid', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, 'Paid', ?, ?, ?)`,
       [
         paymentId,
         booking.bookingId,
         booking.venueId,
         invoice.amount,
+        invoice.provider || "xendit",
         invoice.id,
         decision.keep ? null : REFUND_QUEUED,
         decision.keep ? null : `Paid online but not kept (${decision.why}) — refunded`,
@@ -499,19 +564,20 @@ export const settleInvoice = async (db, invoiceId, { invoice: known, account, co
 };
 
 /** One online payment row for a booking (inside the caller's transaction). */
-const insertOnlinePayment = async (conn, { booking, amount, invoiceId, keep, why, now }) => {
+const insertOnlinePayment = async (conn, { booking, amount, invoiceId, provider, keep, why, now }) => {
   const [uuidRow] = await conn.execute(`SELECT UUID() as id`);
   const paymentId = uuidRow[0].id;
   await conn.execute(
     `INSERT INTO payments
        (paymentId, bookingId, venueId, amount, method, provider, providerRef, refundError, note,
         status, paidAt, dateCreated, dateUpdated)
-     VALUES (?, ?, ?, ?, 'ONLINE', 'xendit', ?, ?, ?, 'Paid', ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, 'Paid', ?, ?, ?)`,
     [
       paymentId,
       booking.bookingId,
       booking.venueId,
       amount,
+      provider || "xendit",
       invoiceId,
       keep ? null : REFUND_QUEUED,
       keep ? null : `Paid online but not kept (${why}) — refunded`,
@@ -541,6 +607,7 @@ const bookingInCompany = async (conn, venueId, companyId) => {
 
 const settleOrderInvoice = async (db, invoice, orderCode, companyId = null) => {
   const now = getCurrentTimestampLocal();
+  const { provider } = invoice;
   let conn;
   const kept = [];
   const refunds = [];
@@ -594,6 +661,7 @@ const settleOrderInvoice = async (db, invoice, orderCode, companyId = null) => {
         booking: home,
         amount: invoice.amount,
         invoiceId: invoice.id,
+        provider,
         keep: false,
         why: "AMOUNT_MISMATCH",
         now,
@@ -606,6 +674,7 @@ const settleOrderInvoice = async (db, invoice, orderCode, companyId = null) => {
           booking,
           amount: booking.price,
           invoiceId: invoice.id,
+          provider,
           keep: decision.keep,
           why: decision.why,
           now,
@@ -694,12 +763,12 @@ const markTeamRefunded = (db, tournamentTeamId, now) =>
 /**
  * Send the refunds of online payments queued for one (refundError set,
  * still Paid). Each is claimed first, so two senders never refund twice.
- * Outside a transaction: it calls Xendit. Never throws.
+ * Outside a transaction: it calls the provider. Never throws.
  *
  * @param db - req.db
  * @param {Object} options
  * @param {string[]} options.paymentIds
- * @param {string} [options.reason] - a Xendit refund reason
+ * @param {string} [options.reason] - a refund reason (Xendit's codes; TLPE gets them as text)
  * @param {string|null} [options.accountId] - the staff member who asked
  * @returns {Promise<Array<{ paymentId, ok: boolean, amount?: number, error?: string }>>}
  */
@@ -716,7 +785,7 @@ export const sendRefunds = async (
       .format(FORMAT);
     const claimed = await db.query(
       `UPDATE payments SET refundError = ?, dateUpdated = ?
-       WHERE paymentId = ? AND status = 'Paid' AND method = 'ONLINE' AND provider = 'xendit'
+       WHERE paymentId = ? AND status = 'Paid' AND method = 'ONLINE'
          AND refundError IS NOT NULL AND (refundError != ? OR dateUpdated < ?)`,
       [REFUND_SENDING, now, paymentId, REFUND_SENDING, staleBefore]
     );
@@ -725,38 +794,45 @@ export const sendRefunds = async (
       continue;
     }
     const [payment] = await db.query(
-      `SELECT paymentId, bookingId, playSignupId, tournamentTeamId, venueId, amount, providerRef
+      `SELECT paymentId, bookingId, playSignupId, tournamentTeamId, venueId, amount, provider, providerRef
        FROM payments WHERE paymentId = ?`,
       [paymentId]
     );
-    // PLAN-008: refunded from the company's own Xendit account it was paid into
+    // PLAN-008: refunded from the company's own account it was paid into
     const account = await paymentAccountForVenue(db, payment.venueId);
+    const label = payments.providerLabel(account);
 
     let error = null;
     let refundId = null;
-    if (!xendit.isOnlinePaymentOn(account)) {
+    if (!payments.isOnlinePaymentOn(account)) {
       error = "Online payment isn't connected for this company";
+    } else if (payments.providerOf(account) !== (payment.provider || "xendit")) {
+      // PLAN-012: the company changed provider since — the money is in the other account
+      error = `Paid through ${payment.provider === "tlpe" ? "TLPE" : "Xendit"}, which isn't connected any more — refund it there`;
     } else {
       try {
-        const sent = await xendit.refund(
+        // PLAN-012: TLPE refunds part of a checkout (one booking of an order) with an amount
+        const record = payment.provider === "tlpe" ? await checkoutRecord(db, payment.providerRef) : null;
+        const sent = await payments.refund(
           {
             invoiceId: payment.providerRef,
             amount: Number(payment.amount),
             referenceId: payment.paymentId,
             reason,
+            fullAmount: record ? Number(record.amount) : null,
           },
           account
         );
-        if (sent.status === "FAILED") error = `Xendit refused it (${sent.failureCode || "FAILED"})`;
+        if (sent.status === "FAILED") error = `${label} refused it (${sent.failureCode || "FAILED"})`;
         else refundId = sent.id;
       } catch (err) {
-        error = `Xendit refused it: ${err.code ? `${err.code} — ` : ""}${err.message}`;
+        error = `${label} refused it: ${err.code ? `${err.code} — ` : ""}${err.message}`;
       }
     }
 
     const done = getCurrentTimestampLocal();
     if (error) {
-      logger.error("Xendit: refund failed", { paymentId, error });
+      logger.error("Payment: refund failed", { paymentId, error });
       await db.query(`UPDATE payments SET refundError = ?, dateUpdated = ? WHERE paymentId = ?`, [
         error.slice(0, 255),
         done,
@@ -785,7 +861,7 @@ export const sendRefunds = async (
  * still fail at the e-wallet or bank. Believed only from Xendit's API.
  *
  * @returns {Promise<{ outcome: "UNKNOWN_REFUND"|"NO_CHANGE"|"REFUND_FAILED" }>}
- * @throws {xendit.XenditError} when Xendit can't be asked
+ * @throws {PaymentError} when Xendit can't be asked
  */
 export const handleRefundEvent = async (db, refundId, { companyId = null } = {}) => {
   const rows = await db.query(
@@ -797,7 +873,7 @@ export const handleRefundEvent = async (db, refundId, { companyId = null } = {})
   if (rows.length === 0) return { outcome: "UNKNOWN_REFUND" };
   // PLAN-008: a company's webhook speaks only for its own payments
   if (companyId && rows[0].companyId !== companyId) return { outcome: "UNKNOWN_REFUND" };
-  const found = await xendit.getRefund(refundId, await paymentAccountForVenue(db, rows[0].venueId));
+  const found = await getRefund(refundId, await paymentAccountForVenue(db, rows[0].venueId));
   if (found.status !== "FAILED" || rows[0].status !== "Refunded") return { outcome: "NO_CHANGE" };
 
   const now = getCurrentTimestampLocal();
@@ -840,7 +916,7 @@ export const handleRefundEvent = async (db, refundId, { companyId = null } = {})
  *
  * @param db - req.db
  * @param {{ closeCheckoutId?: string|null, venueId?: string, refundPaymentIds?: string[] }} followUp
- *   (venueId: whose company's Xendit account opened the checkout — PLAN-008)
+ *   (venueId: whose company's account opened the checkout — PLAN-008)
  * @param {{ accountId?: string|null, reason?: string }} [options]
  * @returns {Promise<{ refunded: number, failed: number, refunds: Array }>} refunded / failed in pesos
  */
