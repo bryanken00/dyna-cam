@@ -21,8 +21,9 @@
 
 ## Phase 2 · Production safety (branch `fix/review-2026-12-03-deploy`)
 
-- [ ] BUG-041: deploy copies the lock file, removes deleted files, runs as production, ships no source maps
-- [ ] CR-054: release folders + rollback, backward-compatible migrations, start-up guard, key rotation (no backups, by decision)
+- [x] BUG-041: deploy copies the lock file, removes deleted files, runs as production, ships no source maps
+- [x] CR-054: release folders + rollback, backward-compatible migrations, start-up guard, key rotation (no backups, by decision)
+- [ ] Tried on the dev server first: the first release deploy (layout move), a `--migrate` deploy, `--rollback`, a key rotation; then production
 
 ## Phase 3 · Security (branch `fix/review-2026-12-03-security`)
 

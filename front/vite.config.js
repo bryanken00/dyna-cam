@@ -90,7 +90,7 @@ export default defineConfig(({ mode }) => {
       // "hidden" emits .map files WITHOUT the //# sourceMappingURL comment, so
       // production stack traces are resolvable after uploading the maps to
       // Sentry, but the maps are never advertised to (or fetched by) browsers.
-      // Upload dist/**/*.map to Sentry in CI, then delete them before serving.
+      // push.sh deletes them before uploading (BUG-041) — never serve them.
       sourcemap: mode === "development" ? true : "hidden",
     },
     optimizeDeps: {

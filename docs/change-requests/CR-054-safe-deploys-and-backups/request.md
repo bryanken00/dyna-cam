@@ -1,6 +1,6 @@
 # CR-054 · Safe deploys with rollback
 
-> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
+> **Status:** In progress (built 2026-12-03; server checks and sign-off left) · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), [BUG-041](../../bug-reports/BUG-041-deploy-ships-stale-or-dev/bug.md) (the minimal deploy fixes), [cloud deployment runbook](../../cloud-deployment-runbook.md)
 
 ## Requested change

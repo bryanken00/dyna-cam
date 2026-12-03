@@ -12,6 +12,7 @@ import { scheduleDriveJobs } from "../src/jobs/driveJobs.js";
 import { scheduleVenueAlerts } from "../src/jobs/venueAlerts.js";
 import { scheduleBookingMaintenance } from "../src/jobs/bookingMaintenance.js";
 import { close as closeRateLimiter } from "../src/utils/rateLimiterService.js";
+import { productionModeProblem } from "../src/utils/startupGuard.js";
 
 const debug = debugLib("wb:server");
 
@@ -22,6 +23,15 @@ async function startupHealthChecks() {
   logger.info("Running startup health checks...");
 
   const checks = [];
+
+  // 0. CR-054: never development mode on a public (https) address
+  checks.push({
+    name: "Production mode",
+    check: () => {
+      const problem = productionModeProblem(process.env);
+      if (problem) throw new Error(problem);
+    },
+  });
 
   // 1. Database connectivity check
   checks.push({

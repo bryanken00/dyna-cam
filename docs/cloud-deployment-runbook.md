@@ -1,6 +1,6 @@
 # Cloud deployment runbook — DGSports online, recording at the venue
 
-Created: 2026-11-24 · Updated: 2026-11-24 for CR-040 (videos at the venue and on Google Drive)
+Created: 2026-11-24 · Updated: 2026-11-24 for CR-040 (videos at the venue and on Google Drive) · 2026-12-03 for CR-054 / BUG-041 (release folders, rollback, production mode, key rotation, no backups)
 
 How to run DGSports with **booking, payments, the Admin and every player page in the cloud**, while
 **recording and the videos stay at each venue** on its recorder box. The cloud keeps only the
@@ -62,7 +62,8 @@ enough.
 | Node.js **22.12+** on the server | `back/` requires it (`engines`). |
 | MySQL 8 | On the server, or a managed database. |
 | nginx + certbot | HTTPS for both names; the API runs behind nginx (`trust proxy` is already on). |
-| pm2 | Keeps the API running (`back/ecosystem.config.cjs`). |
+| pm2 | Keeps the API running (`back/ecosystem.config.cjs`), with `pm2-logrotate`. |
+| A deploy user with SSH access | Owns `/srv/dgsports`; deploys come from a developer machine with `push.sh` (§12) over SSH + `rsync`. Needs `sudo` only for pm2. |
 | SendGrid account | Every email (booking confirmations, password resets, alerts, Drive links). |
 | Google Cloud project (**required**) | Players get videos only through Google Drive (CR-040). |
 | Per court: a Google account with enough Drive storage | About 35 GB a week per camera — a free account's 15 GB is not enough; use Google One or Workspace. See §10. |
@@ -74,16 +75,34 @@ enough.
 ## 3. Server — install
 
 ```bash
-# As a sudo user on the server
-sudo apt update && sudo apt install -y nginx mysql-server certbot python3-certbot-nginx git
-# Node 22 (NodeSource), then pm2
+# As the deploy user (a sudo user) on the server
+sudo apt update && sudo apt install -y nginx mysql-server certbot python3-certbot-nginx rsync
+# Node 22 (NodeSource), then pm2 and its log rotation (pm2's own logs grow forever without it;
+# the API's files in logs/ already rotate daily and keep LOG_RETENTION_DAYS, default 90)
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
 sudo npm install -g pm2
+sudo pm2 install pm2-logrotate
+sudo pm2 set pm2-logrotate:max_size 20M
+sudo pm2 set pm2-logrotate:retain 14
+sudo pm2 set pm2-logrotate:compress true
 
-# The code
+# Where the deploys go (CR-054): one folder per part, each with releases/ and shared/
 sudo mkdir -p /srv/dgsports && sudo chown $USER /srv/dgsports
-git clone <your repo URL> /srv/dgsports && cd /srv/dgsports
-git checkout main
+mkdir -p /srv/dgsports/back/{releases,shared/auth-keys,shared/public/uploads,shared/logs,shared/storage}
+mkdir -p /srv/dgsports/front/releases /srv/dgsports/web-app/releases
+```
+
+There is no git checkout on the server: `push.sh` (§12) uploads each release from a developer
+machine. Each part's folder looks like this once deployed:
+
+```
+/srv/dgsports/back/
+  releases/20261203T101500Z-617758d/   one folder per deploy: code + its own node_modules
+  shared/                              .env, auth-keys/, public/ (uploads), logs/, storage/
+  current  → releases/…                what pm2 runs     previous → the release before it
+  DEPLOYED, deploy-history.log         what is running, who deployed it, when
+/srv/dgsports/front/  (and web-app/)
+  releases/<time>-<commit>/dist/       current → releases/…, dist → current/dist (nginx's root)
 ```
 
 Database:
@@ -103,7 +122,8 @@ Copy `back/.env.example` to `back/.env`, then set at least these. Generate secre
 
 | Setting | Production value | Why |
 | --- | --- | --- |
-| `NODE_ENV` | `production` | Turns on production checks; the payment sandbox is ignored. |
+| `NODE_ENV` | `production` | Turns on production checks; the payment sandbox is ignored. **This file decides it** — pm2 doesn't set it (BUG-041). The API refuses to start with an `https://` `APP_URL` in any other mode (CR-054). |
+| `ALLOW_NON_PRODUCTION` | empty | Only on a dev/staging server that really runs development mode on https: `1`. |
 | `PORT` | `4021` | nginx proxies to it. |
 | `APP_NAME` | `DGSports` | Name in emails. |
 | `APP_URL` | `https://dgsports.ph` | **The website**, not the API: every link the API builds (booking pages, game pages, TV board, emails, checkout return) starts with it. |
@@ -115,7 +135,8 @@ Copy `back/.env.example` to `back/.env`, then set at least these. Generate secre
 | `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | DGSports' back-office login (8+ char password) | Both required: `db:setup` creates **only** this account (PLAN-008) — no company or Owner. Sign in at `/backoffice`, then onboard companies there (each gets its Owner). |
 | `ISSUER` / `AUDIENCE` | e.g. `dgsports` / `dgsports-users` | JWT claims. |
 | `CSRF_SECRET`, `LOG_SALT`, `UPLOAD_URL_SECRET` | random, 32+ chars | Required; placeholders are refused in production. |
-| `DEVICE_SECRET_KEY` | random, 32+ chars | Encrypts camera passwords and Drive sign-ins. **Never change it later** — stored camera URLs become unreadable. Back it up. |
+| `DEVICE_SECRET_KEY` | random, 32+ chars | Encrypts camera passwords, stream keys, Drive sign-ins and every company's Xendit keys. **Save it in DGSI's password manager** (shared with one other trusted person) — losing it makes all of them unreadable. Change it only by rotating (§13). |
+| `DEVICE_SECRET_KEY_PREVIOUS` | empty | Only during a key rotation (§13). |
 | `API_PUBLIC_URL` | `https://api.dgsports.ph` | Builds each company's Xendit webhook URL (PLAN-008). |
 | `SENDGRID_API_KEY` / `MAIL_FROM` | your key / `DGSports <no-reply@dgsports.ph>` | Verify the sender (or the domain) in SendGrid first. |
 | `XENDIT_SECRET_KEY` / `XENDIT_CALLBACK_TOKEN` | usually empty | PLAN-008: each company connects its own Xendit in Admin → Payments → Online payment. These are only an existing install's "Default company" fallback. See §6. |
@@ -132,36 +153,45 @@ Copy `back/.env.example` to `back/.env`, then set at least these. Generate secre
 
 ## 5. First start
 
-```bash
-cd /srv/dgsports/back
-npm ci --omit=dev
-npm run keys              # JWT signing keys into ./auth-keys (back them up)
-npm run db:setup          # applies every migration, seeds permissions + the Owner (prints the password)
-npm run pm2:prod          # starts the API under pm2 with NODE_ENV=production
-sudo pm2 save && sudo pm2 startup   # start on boot (run the command it prints)
-```
+1. Put the production `.env` (§4) at `/srv/dgsports/back/shared/.env` (`chmod 600`).
+2. **From a developer machine**, in `back/` with `REMOTE_DIR_PROD=/srv/dgsports/back`,
+   `PM2_PORT_PROD=4021` and `DEPLOY_HOST=<ssh host>` in its `.env`, on `main`:
+   `./push.sh --prod`. It uploads the first release, installs it and starts it under pm2 — and
+   stops with "doesn't answer /health", because there are no keys or tables yet. That's expected
+   once.
+3. On the server:
 
-`npm run db:setup` is re-runnable; on later updates use `npm run db:migrate` (§11).
+   ```bash
+   cd /srv/dgsports/back/current
+   npm run keys              # JWT signing keys into shared/auth-keys
+   npm run db:setup          # every migration + permissions + the first super admin
+   sudo pm2 restart 4021:api-dgsports && sudo pm2 save
+   sudo pm2 startup          # start on boot (run the command it prints)
+   ```
+
+4. Save `DEVICE_SECRET_KEY` and the super admin password in DGSI's password manager.
+
+Later updates are `./push.sh --prod [--migrate]` (§12).
 
 **Never run `npm run db:data` on the server** — it empties the database to load demo data (it
 refuses `NODE_ENV=production`, but don't rely on that).
 
 ### Website build
 
+Built on the developer machine by `push.sh`, from `front/.env.production` (and the same for
+`web-app/`):
+
 ```bash
-cd /srv/dgsports/front
-cat > .env.production <<'EOF'
 VITE_API_URL=https://api.dgsports.ph
 VITE_SOCKET_URL=https://api.dgsports.ph
 VITE_APP_NAME=DGSports
 VITE_STORE_KEY=dgsports
 VITE_APP_ENV=production
 VITE_SENTRY_DSN=
-EOF
-npm ci && npm run build   # → front/dist
 ```
 
-`VITE_*` values are baked into the build — rebuild after changing them.
+`VITE_*` values are baked into the build — deploy again after changing them. `push.sh` deletes the
+build's `.map` files before uploading (BUG-041): the source is never served.
 
 ### nginx
 
@@ -172,12 +202,15 @@ npm ci && npm run build   # → front/dist
 # The website: a single-page app — every unknown path serves index.html
 server {
     server_name dgsports.ph;
-    root /srv/dgsports/front/dist;
+    root /srv/dgsports/front/dist;      # a link to current/dist (CR-054)
     index index.html;
     location / {
         try_files $uri $uri/ /index.html;
     }
+    # A tab opened before a deploy still loads its old chunks from the previous release
     location /assets/ {
+        root /srv/dgsports/front;
+        try_files /current/dist$uri /previous/dist$uri =404;
         expires 1y;
         add_header Cache-Control "public, immutable";
     }
@@ -230,7 +263,9 @@ the Owner's email and the printed password (you're asked to choose a new one).
   (home page, privacy policy, terms) — Google shows the app name on its sign-in screen.
 - **SendGrid**: verify `MAIL_FROM` (Single Sender) or authenticate `dgsports.ph`.
 
-Restart the API after changing `.env`: `cd back && npm run pm2:reload`.
+Restart the API after changing `.env`: `sudo pm2 restart 4021:api-dgsports` (the name `sudo pm2 ls`
+shows). Never start it by hand with `pm2 start` from inside `current/` — pm2 would remember the
+release folder instead of the `current` link, and later deploys wouldn't take effect.
 
 ---
 
@@ -262,7 +297,8 @@ Box setup step by step: [Windows PC](recorder-box-installation-windows.md) or [M
    | `BOX_NAME` | e.g. `bigpickle-box-1` |
    | `LIVE_HOST` / `CERT_PATH` | see §8 (live view over HTTPS) |
 
-4. **Start it:** `npm run pm2:start && pm2 save && pm2 startup`. On first start the box enrols
+4. **Start it:** `npm run pm2:start && pm2 save && pm2 startup`, and rotate its logs:
+   `pm2 install pm2-logrotate && pm2 set pm2-logrotate:max_size 20M && pm2 set pm2-logrotate:retain 10`. On first start the box enrols
    itself and keeps its own token in `data/device.json`; `ENROLL_KEY` / `VENUE_ID` aren't needed
    after that — delete `ENROLL_KEY` from its `.env`, **Turn off** the company's key in the back
    office, and harden the box: [Recorder box security](recorder-box-security.md).
@@ -344,13 +380,37 @@ A backup mobile-data connection on the venue router is worth it.
 
 ## 12. Deploying an update
 
+From a developer machine, on `main` with nothing uncommitted (each script checks):
+
 ```bash
-cd /srv/dgsports && git pull
-cd back && npm ci --omit=dev && npm run db:migrate && npm run pm2:reload
-cd ../front && npm ci && npm run build        # nginx serves the new dist at once
+cd back    && ./push.sh --prod --migrate   # lint + tests, upload, npm ci, migrate, switch, reload, /health
+cd ../front   && ./push.sh --prod          # lint + build, maps deleted, upload, switch
+cd ../web-app && ./push.sh --prod
 ```
 
-Read the release's changelog (`docs/changelog/published/`) for new `.env` settings first.
+Read the release's changelog (`docs/changelog/published/`) for new `.env` settings first — they
+go in `back/shared/.env` on the server.
+
+**What a deploy does (CR-054).** Each one uploads to a new `releases/<time>-<commit>/` folder
+(`rsync`, so the server holds exactly the committed files — BUG-041), links `shared/` into it,
+installs exactly `package-lock.json` (or reuses the previous release's `node_modules` when the
+lock file didn't change; `--install` forces `npm ci`), runs migrations with `--migrate`, then
+switches `current` to it and reloads pm2. If the API doesn't answer `/health` within ~40 s it
+switches straight back to the previous release and the deploy fails. The last 5 releases are kept.
+
+**Undo a deploy:** `./push.sh --prod --rollback` (in `back/`, `front/` or `web-app/`) switches
+`current` back to the release that ran before and reloads — well within a minute. Migrations are
+**not** undone, which is why every migration must be backward compatible (`backend-conventions` →
+schema-conventions, Rule 3): add tables and nullable columns; drop or rename only in a later
+release, after the code stopped using them.
+
+**The first deploy with release folders** moves the old layout over by itself: the API's `.env`,
+`auth-keys/`, `public/`, `logs/`, `storage/` go to `shared/` (links are left behind so the running
+API keeps working), and pm2's process is re-created from `current/` (a few seconds offline, once).
+For `front/` and `web-app/` the old `dist/` becomes the first rollback target and `dist` becomes a
+link — nginx needs no change for that (add the `/assets/` block from §5 for open tabs). After the
+first successful deploy the old code in `back/` (`server/`, `node_modules/`, …) is unused and can
+be deleted.
 Recorder boxes update separately: `cd ~/dgsports && git pull && cd edge && npm ci --omit=dev &&
 pm2 reload all`.
 
@@ -369,14 +429,35 @@ in this order:
 
 ---
 
-## 13. Backups
+## 13. Backups and secrets
 
-- **Database:** a nightly `mysqldump --single-transaction dgsports | gzip` kept off the server.
-- **Secrets:** `back/.env` (above all `DEVICE_SECRET_KEY`) and `back/auth-keys/` — losing them
-  means re-entering every camera and signing everyone out.
+- **Database: no backups, by decision** (owner, 2026-12-03 — CR-054). There is no nightly dump
+  and no copy before a migration. If the server's disk or database is lost, every company, venue,
+  booking, payment record and stored Xendit key is lost with it, and a bad migration can't be
+  undone — which is why a deploy rolls back by code only (§12). Revisit when the first paying
+  company goes live.
+- **Uploads** (`back/shared/public/uploads`: logos, camera previews, profile pictures): not backed
+  up either.
 - **Videos** aren't on the server: each box keeps its venue's games for the keep time and each
-  court's Google Drive has the player copies. `back/public/uploads` holds only logos and camera
-  previews.
+  court's Google Drive has the player copies.
+- **Secrets — keep a copy off the server:** `DEVICE_SECRET_KEY` (and the rest of
+  `back/shared/.env`) in DGSI's password manager, shared with one other trusted person.
+  `shared/auth-keys/` can be made again (`npm run keys`), but that signs everyone out.
+
+**Rotating `DEVICE_SECRET_KEY`** (CR-054; after someone who knew it leaves, or if it may have
+leaked). Stored secrets carry the id of the key that wrote them (`v2:<keyId>:…`), so:
+
+1. Make a new key (`openssl rand -hex 32`) and save it in the password manager next to the old one.
+2. In `back/shared/.env`: `DEVICE_SECRET_KEY_PREVIOUS=<old key>`, `DEVICE_SECRET_KEY=<new key>`;
+   `sudo pm2 restart 4021:api-dgsports`. Everything keeps working — old values are read with the
+   previous key, new ones are written with the new key.
+3. `cd /srv/dgsports/back/current && npm run secrets:reencrypt -- --dry-run`, then without
+   `--dry-run`. It re-encrypts camera addresses, stream keys, Drive sign-ins and uploads,
+   live-view keys and companies' Xendit keys, and must end with **0 unreadable**. Safe to run
+   again. Each camera's setup page may show "checking" until the box's next report.
+4. Remove `DEVICE_SECRET_KEY_PREVIOUS`, restart, and check one camera preview, one Drive
+   connection and one company's Online payment page. Then delete the old key from the password
+   manager.
 
 ---
 

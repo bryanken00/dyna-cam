@@ -121,7 +121,7 @@ describe("venues, courts and recorder boxes", () => {
       const [[row]] = await ctx.sql.query(`SELECT cameraRtspUrl FROM courts WHERE courtId = ?`, [
         courtId,
       ]);
-      assert.ok(row.cameraRtspUrl.startsWith("v1:"));
+      assert.ok(row.cameraRtspUrl.startsWith("v2:"));
       assert.ok(!row.cameraRtspUrl.includes("s3cret-pass"));
     });
 

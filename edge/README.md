@@ -181,7 +181,8 @@ npm start                         # foreground, Ctrl-C stops every ffmpeg cleanl
 pm2 start ecosystem.config.cjs    # as a service
 pm2 save && pm2 startup           # start on boot (run the command it prints)
 pm2 logs dyna-cam-edge
-pm2 install pm2-logrotate         # keep the logs from filling the disk
+pm2 install pm2-logrotate         # keep the logs from filling the disk (CR-054):
+pm2 set pm2-logrotate:max_size 20M && pm2 set pm2-logrotate:retain 10
 ```
 
 On start the box loads its config, starts one recorder per court, and begins long-polling for

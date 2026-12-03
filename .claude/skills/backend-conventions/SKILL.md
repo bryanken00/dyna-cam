@@ -77,6 +77,9 @@ Load the relevant doc for the detail; these are the ones worth knowing cold.
 - **An implemented migration is immutable** — once committed or applied, never edit, rename or
   delete it, even to fix it. Write a new migration instead. The real schema is `schema.sql` +
   every migration in order.
+- **A migration is backward compatible** (CR-054): a deploy rolls back by switching code, never
+  by restoring the database (there are no backups), so the previous release must run on the
+  migrated schema. Add, never drop or rename in the same release — see schema-conventions Rule 3.
 - **Mount protected route groups with the index file's `requireAuth`** — the JWT check plus the
   pending-password-change guard — never a bare `passport.authenticate`.
 - **An account created for someone else** is inserted with `mustChangePassword = 1`, and its

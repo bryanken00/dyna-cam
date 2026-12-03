@@ -1,6 +1,6 @@
 # BUG-041 · Deploys can ship stale dependencies, leftover files, development mode or source maps
 
-> **Status:** Open · **Severity:** High · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
+> **Status:** Fixed (2026-12-03; to confirm on the dev server) · **Severity:** High · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
 > **Fix checklist:** [fix.md](fix.md)
 > **Source:** [system review 2026-12-03](../../system-review-2026-12-03.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [CR-054](../../change-requests/CR-054-safe-deploys-and-backups/request.md) (the deploy redesign)
 
@@ -71,4 +71,18 @@ As listed in the summary.
 
 ## Resolution
 
-—
+Fixed 2026-12-03 on `fix/review-2026-12-03-deploy`, together with CR-054 (which replaced the
+upload):
+
+1. `back/push.sh` uploads `package-lock.json` with `package.json`; `npm ci --omit=dev` installs
+   exactly it (or reuses the previous release's `node_modules` when the lock file is identical).
+2. Each deploy is `rsync`ed into a fresh `releases/<time>-<commit>/` folder, so nothing removed
+   from the repo survives; `.env`, `auth-keys/`, `public/`, `logs/`, `storage/` live in `shared/`.
+3. `back/ecosystem.config.cjs` sets no `NODE_ENV` — `back/.env` decides — and the API refuses to
+   start in any mode but production when `APP_URL` is `https://` (`utils/startupGuard.js`,
+   `ALLOW_NON_PRODUCTION=1` for a dev server that needs it). `pm2:reload` passes `--update-env`;
+   `pm2:prod` is gone.
+4. `front/push.sh` and `web-app/push.sh` delete `dist/**/*.map` before uploading; the first
+   release deploy deletes the maps left on the server. `web-app/push.sh` names `web-app/.env`.
+
+Not checked on a real server yet (no access from here): the steps above on the dev server.
