@@ -77,4 +77,4 @@
 - [ ] Migration applied, or noted as pending for deploy — pending: `npm run db:migrate` (043)
 - [x] Changelog entry added (`ref: CR-047`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

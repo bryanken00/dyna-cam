@@ -1,6 +1,6 @@
 # PLAN-009 · Player community on mobile: open plays, communities, following venues
 
-> **Status:** In progress · **Created:** 2026-11-26 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Superseded by [PLAN-009-player-app-pickleball](../PLAN-009-player-app-pickleball/plan.md) · **Created:** 2026-11-26 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [PLAN-006](../PLAN-006-player-google-sign-in/plan.md) (players, Google sign-in, game log), [PLAN-003](../PLAN-003-court-booking/plan.md) (booking, timeline), [PLAN-008](../PLAN-008-multi-company-saas/plan.md) (companies, each company's Xendit), [CR-050](../../change-requests/CR-050-venue-address-map/request.md) (venue pins, Near me), [PLAN-002](../PLAN-002-setup-menu-device-pairing/plan.md) (the app as a session device)
 
 ## Goal
@@ -219,3 +219,4 @@ Still open:
   A1 / A2; sign-in uses the in-app browser + a PKCE-style verifier instead of
   `expo-auth-session`; `/public/venues` also returns each venue's `bookingUrl`. A1 built: device
   screens moved under `Screens/Device`, new Welcome / Player screens, two navigators.
+- 2026-12-03 — Superseded by [PLAN-009-player-app-pickleball](../PLAN-009-player-app-pickleball/plan.md) (PLAN-011 housekeeping), which moved the player side into `web-app/` the next day. Built here and kept: phase A1 in `app/` (player / courtside choice, Google sign-in with the PKCE-style verifier, migration 049, Book with Near me, Me). Covered there instead: open plays (its phases C–D, Open Play), follow venues and skill levels (B), venue clubs and clinics (F), staff-created communities as clubs. Never built and moved to [PLAN-011's Backlog](../PLAN-011-system-review-fixes/plan.md#backlog--new-features-to-plan-next): push notifications (#4), the Open Play waitlist and no-shows (#6), "spots open" on a booking (#7), venue announcements and a followed-venues feed (#11), community posts, shared highlights, player-started clubs, reports and moderation, public profiles (#12), and the app's own player tabs — native booking (A2), Open plays, Communities, the DGSports icon and splash (#13). The checklist is left as it stood.

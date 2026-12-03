@@ -1,6 +1,6 @@
 # PLAN-006 · Player sign-in with Google
 
-> **Status:** In progress · **Created:** 2026-11-26 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Done · **Created:** 2026-11-26 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [PLAN-003](../PLAN-003-court-booking/plan.md) (court booking), [CR-030](../../change-requests/CR-030-player-booking-entry/request.md) (`/book`, Find my booking), [CR-040](../../change-requests/CR-040-videos-local-drive-only/request.md) (games on Google Drive), [CR-001](../../change-requests/CR-001-google-drive-per-court/request.md) (the Google Cloud client)
 
 ## Goal
@@ -214,3 +214,4 @@ Answered 2026-11-26 by bryanken00:
   players without Google, production stays on office.dynamicglobalsoft.com.
 - 2026-11-26: Created, from CR-045 (draft, never approved, removed): narrowed to sign-in, the game
   log, and booking online requiring a sign-in.
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

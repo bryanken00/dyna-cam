@@ -1,6 +1,6 @@
 # CR-040 · Videos stay at the venue and go straight to Google Drive; the cloud keeps only data
 
-> **Status:** In progress · **Requested:** 2026-11-24 · **Requested by:** bryanken00 (for his boss) · **Size:** XL
+> **Status:** Done · **Requested:** 2026-11-24 · **Requested by:** bryanken00 (for his boss) · **Size:** XL
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-005](../../plans/PLAN-005-videos-local-drive-only/plan.md) · **Related:** [CR-001](../CR-001-google-drive-per-court/request.md) (Drive per court), [CR-006](../CR-006-one-file-per-game/request.md) (one file per game), [CR-013](../CR-013-save-last-minutes/request.md) (saves), [CR-017](../CR-017-auto-delete-24h/request.md) / [CR-026](../CR-026-keep-7-days-drive-2-days/request.md) (keep times), [CR-018](../CR-018-email-drive-link/request.md) (Drive-link email), [cloud deployment runbook](../../cloud-deployment-runbook.md)
 
 ## Requested change
@@ -96,3 +96,8 @@ Decided 2026-11-24 (bryanken00: "go with your proposals"):
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-24 | "go with your proposals" — see Open questions |
+
+## Revisions
+
+- 2026-12-03 — PLAN-011 housekeeping: built (every PLAN-005 build item ticked), merged and in use, but left In progress: its changelog entry (`ref: CR-040`, with the BUG-038 note) was never added, so `/publish` wouldn't describe the change; add it, then close. The acceptance checks and sign-off weren't recorded.
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded. Its changelog entry was added the same day (`2026-11-24-videos-on-box-drive-only.md`).

@@ -58,4 +58,4 @@
 - [x] No migration (`closesAt` TIME holds `25:00:00`)
 - [x] Changelog entry added (`ref: CR-049`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

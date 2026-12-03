@@ -266,4 +266,4 @@
 - [x] Changelog entry added in `docs/changelog/unpublished/2026-11-23-court-booking.md`
       (`ref: PLAN-003`), plus `2026-11-23-email-text-payments-order.md` for the two fixes found
       on the way
-- [ ] `plan.md` status set to `Done`
+- [x] `plan.md` status set to `Done`

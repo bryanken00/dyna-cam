@@ -1,6 +1,6 @@
 # CR-046 · Pay online to reserve — no payment at the counter
 
-> **Status:** In progress · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** M
+> **Status:** Done · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [PLAN-003](../../plans/PLAN-003-court-booking/plan.md) (court booking, desk holds, online payment), [PLAN-006](../../plans/PLAN-006-player-google-sign-in/plan.md), [CR-045](../CR-045-no-court-qr-no-booking-code/request.md)
 
 ## Requested change
@@ -83,3 +83,7 @@ booking online, and not staff booking for someone at the desk.
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-26 | Asked directly ("new cr, no payment at the counter") |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

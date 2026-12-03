@@ -1,6 +1,6 @@
 # PLAN-009 · Player app (`web-app/`): a pickleball community app on the DGSports API
 
-> **Status:** In progress · **Created:** 2026-11-27 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Done · **Created:** 2026-11-27 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [PLAN-003](../PLAN-003-court-booking/plan.md) (booking, Xendit), [PLAN-006](../PLAN-006-player-google-sign-in/plan.md) (players), [PLAN-007](../PLAN-007-booking-orders/plan.md) (orders), [PLAN-008](../PLAN-008-multi-company-saas/plan.md) (companies), [CR-030](../../change-requests/CR-030-player-booking-entry/request.md) (`/book`), [CR-038](../../change-requests/CR-038-bookings-tv-display/request.md) (TV board), [CR-050](../../change-requests/CR-050-venue-address-map/request.md) (Near me)
 
 ## Goal
@@ -460,3 +460,4 @@ Money actions in each (refund) also need `payments` write, as bookings do.
   on the left, the action (join / your spot / host panel, your entries / sign in, join the club, the
   session form) in a sticky 400px column on the right; on phones the action comes right after the
   details. A club and a team invite open on the court band. Loading and error states are wide too.
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

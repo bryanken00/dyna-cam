@@ -1,6 +1,6 @@
 # CR-052 · Players' own profile picture, full-width profile page
 
-> **Status:** In progress · **Requested:** 2026-12-01 · **Requested by:** bryanken00 (DGSports) · **Size:** M
+> **Status:** Done · **Requested:** 2026-12-01 · **Requested by:** bryanken00 (DGSports) · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** PLAN-006 (player Google sign-in), PLAN-009 (player app)
 
 ## Requested change
@@ -68,3 +68,7 @@ Google account. The narrow form left most of the screen empty.
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-12-01 | Asked directly |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded. The app's `expo export` check wasn't re-run (it was blocked by a missing `expo-video`, which is now installed).

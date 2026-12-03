@@ -63,11 +63,18 @@
 
 ## Housekeeping (docs only)
 
-- [ ] Plan / CR / bug statuses brought in line with what has shipped
-- [ ] `PLAN-009-player-community` marked superseded; its leftovers in this plan's Backlog
-- [ ] Settled open questions closed in PLAN-001 and PLAN-010
+- [x] Plan / CR / bug statuses brought in line with what has shipped — 2026-12-03: 21 closed
+      (PLAN-003, 006, 007, 008, PLAN-009-player-app-pickleball, PLAN-010 and CR-027–031, 041, 042,
+      045–050, 052 → `Done`; BUG-002 → `Fixed`), each with a dated note; the manual checks
+      stay unticked. PLAN-005 and CR-040 closed too once their missing changelog entry was added
+      (`2026-11-24-videos-on-box-drive-only.md`). Left `In progress`: CR-044 (the requester tied Done to hardening
+      and checking every venue box)
+- [x] `PLAN-009-player-community` marked superseded; its leftovers in this plan's Backlog —
+      2026-12-03: `Superseded` by PLAN-009-player-app-pickleball; #4, #6, #7 extended, #11–#13 added
+- [x] Settled open questions closed in PLAN-001 and PLAN-010 — 2026-12-03: PLAN-001 clip length,
+      PayMongo, storage; PLAN-010 merged once at the end (`6a4cc22`)
 - [ ] `/publish` run for the queued changelog entries
-- [ ] Root screenshot removed
+- [x] Root screenshot removed — `Screenshot 2026-11-25 at 2.09.00 PM.png` (an old chat answer, unlinked)
 
 ## Wrap-up
 

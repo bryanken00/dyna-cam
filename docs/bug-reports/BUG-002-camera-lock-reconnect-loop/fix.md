@@ -34,4 +34,4 @@
 - [ ] The steps in bug.md no longer reproduce (real camera: box waits minutes after a 400)
 - [x] Changelog: the recorder box is unreleased, so BUG-002 is a Dev note on its entry
       (`docs/changelog/unpublished/2026-11-17-qr-replay-clips.md`), not a `fixed` entry
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] `bug.md` status set to `Fixed`, Resolution filled

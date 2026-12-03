@@ -101,13 +101,16 @@ gets its doc when its work starts; the rest stay here.
 | 1 | Subscription billing for companies (plans per venue / court / box, Xendit recurring) | Plan · back office | DGSports' own revenue; the convenience fee is still an open question in PLAN-009 |
 | 2 | Occupancy and revenue reports, end-of-day close-out, CSV export | CR · Admin dashboard, Payments | What venue owners pay for |
 | 3 | Highlight reels from a game's saves, with a share card | CR · CR-025 saves + box clipper | The product's clearest edge over a plain booking app |
-| 4 | Push and SMS/Viber notifications | Plan · player notifications | Reminders and Open Play changes reach players off-app |
+| 4 | Push and SMS/Viber notifications | Plan · player notifications | Reminders and Open Play changes reach players off-app. Also PLAN-009-player-community phase C (never built): Expo push to the app (`player_devices` tokens) for a new Open Play at a followed venue, a venue announcement, "starts in 1 hour" and a waitlist spot; in-app notifications exist only for hosted Open Play (`player_notifications`) |
 | 5 | Memberships, prepaid hour packs, promo codes | Plan · booking orders | Repeat revenue for venues |
-| 6 | Waitlists: a freed slot, Open Play auto-promotion | CR · bookings, Open Play | Fills cancellations |
-| 7 | Invite partners and split payment | CR · bookings (PLAN-009-player-community phase D) | All four players get the video in Play |
+| 6 | Waitlists: a freed slot, Open Play auto-promotion | CR · bookings, Open Play | Fills cancellations. PLAN-009-player-community phase B also had staff marking Open Play no-shows (not built) |
+| 7 | Invite partners and split payment | CR · bookings (PLAN-009-player-community phase E, "spots open": others ask for a spot on a booking, the owner accepts, the joiner pays their share) | All four players get the video in Play. Hosted Open Play covers only a free / pay-at-the-court version |
 | 8 | Recurring weekly bookings, "book again", add to calendar | CR · bookings | League nights; less friction |
 | 9 | Recorder box auto-updater and remote log pull | Plan · edge + device API | Fleet updates are by hand today |
 | 10 | In-house player rating from Open Play and tournaments | CR · player sports | Self-reported DUPR today |
+| 11 | Venue announcements and a feed of followed venues (new Open Play, news) | CR · venue follows (PLAN-009-player-app-pickleball phase B; from PLAN-009-player-community phase C) | Following a venue today only lists it under Play; followers hear nothing from it |
+| 12 | Community posts (text, photo), share a saved highlight's Drive link to a club, player-started clubs with club admins, report a post / club / player, back-office Reports page, public player profiles with a hide-me setting | Plan · player community (from PLAN-009-player-community phases D–E) | Clubs today are venue-run member lists with no social side; posts need moderation before launch |
+| 13 | The Expo app's player mode: native booking (A2), Open Play and Communities tabs ("coming" placeholders today), DGSports icon and splash — or point app players to `web-app/` | CR · `app/` player mode (PLAN-009-player-community phase A) | The store app's player side lags `web-app/`; Book only opens the web page |
 
 ## Housekeeping (docs only, no changelog)
 

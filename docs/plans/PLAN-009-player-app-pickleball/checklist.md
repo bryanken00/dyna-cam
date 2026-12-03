@@ -206,7 +206,7 @@
 - [x] `web-app` lint and build pass
 - [ ] Tried in the browser
 
-- [ ] `plan.md` status set to `Done`
+- [x] `plan.md` status set to `Done`
 
 ## Hosted Open Play: the host confirms each player
 

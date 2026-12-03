@@ -70,7 +70,7 @@ Pass an existing ID to pick one back up: `/plan-doc PLAN-004`, `/bug-report BUG-
 - **Every write-up opens with a status line** (status, date, owner, link to its checklist). Keep
   it current, because that line is how stale docs get spotted.
 - **Status values**
-  - Plan: `Draft` → `Approved` → `In progress` → `Done` (or `Dropped`)
+  - Plan: `Draft` → `Approved` → `In progress` → `Done` (or `Dropped`, or `Superseded` by a newer plan)
   - Bug: `Open` → `Investigating` → `Fixing` → `Fixed` → `Verified` (or `Won't fix`)
   - Change request: `Requested` → `Approved` → `In progress` → `Done` (or `Rejected`)
 - **Cross-link by ID**. A CR that spawned a plan names it, and a changelog entry carries

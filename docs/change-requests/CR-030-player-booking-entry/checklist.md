@@ -39,4 +39,4 @@
 - [x] `cd front && npm run lint && npm run build` passes
 - [x] Changelog entry added (`ref: CR-030`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

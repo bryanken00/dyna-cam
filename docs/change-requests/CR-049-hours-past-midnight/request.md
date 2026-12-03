@@ -1,6 +1,6 @@
 # CR-049 · Opening hours past midnight
 
-> **Status:** In progress · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** M
+> **Status:** Done · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [PLAN-003](../../plans/PLAN-003-court-booking/plan.md) (opening hours, rates), [CR-047](../CR-047-pick-slots-multi-court/request.md) (tap hours), [CR-048](../CR-048-remove-weekly-confirmation/request.md) (week + calendar picker)
 
 ## Requested change
@@ -107,3 +107,4 @@ Answered 2026-11-26 by bryanken00:
   so that line was dropped from scope.
 - 2026-11-26: Hours that can't be booked say why (bryanken00 asked why unpriced late hours said
   "Taken"): Taken, Closed, Past, or Not open (no price).
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

@@ -47,4 +47,4 @@ Covered by `back/tests/player-start-game.test.js` at the API level; still to be 
 - [x] Migration `029` noted as pending (`npm run db:migrate`; `028` is applied in dev, `029` is not)
 - [x] Changelog updated (`ref: CR-027`, added/minor); queued entries for the never-published 60-second clips and court button corrected or removed
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

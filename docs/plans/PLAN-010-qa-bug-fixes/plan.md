@@ -1,6 +1,6 @@
 # PLAN-010 · Fix the bugs from the 2026-11-30 QA and security review
 
-> **Status:** In progress · **Created:** 2026-11-30 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Done · **Created:** 2026-11-30 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [QA and security review](../../qa-security-review-2026-11-30.md) · BUG-011 – BUG-027 · [PLAN-008](../PLAN-008-multi-company-saas/plan.md) (company scoping) · [PLAN-006](../PLAN-006-player-google-sign-in/plan.md) (player sign-in) · [PLAN-003](../PLAN-003-court-booking/plan.md) (booking, payments)
 
 ## Goal
@@ -166,7 +166,7 @@ own; the fix for each is in its line.
 - [x] BUG-012: staff with Users write may edit **other** staff's overrides up to their own level (default taken — not answered).
 - [x] BUG-018: no cookie in the end — see Revisions; nothing extra is required of the browser beyond sessionStorage.
 - [ ] Should any hardening item from the review be added (Sentry scrubbing, pm2 `NODE_ENV` default)? Left out for now.
-- [ ] Merge to `main` phase by phase, or once at the end? Nothing merged yet.
+- [x] Merge to `main` phase by phase, or once at the end? **Once at the end:** `fix/qa-2026-11-30` (phases 1–7) was merged into `main` in one merge, `6a4cc22`, on 2026-12-01.
 
 ## Revisions
 
@@ -206,3 +206,4 @@ own; the fix for each is in its line.
   player staff removed may ask again (Pending), never straight back in (new `club_members.removedBy`,
   migration 057); BUG-030 adds data migration 056. BUG-035 / 036 were done by helper agents and
   reviewed.
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

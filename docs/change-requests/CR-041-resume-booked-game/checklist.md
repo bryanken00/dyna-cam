@@ -39,4 +39,4 @@ Covered by `back/tests/booking-resume.test.js` at the API; still to try in the d
 - [ ] Migration 039 applied on the server (`cd back && npm run db:migrate`)
 - [x] Changelog entry added (`ref: CR-041`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`
