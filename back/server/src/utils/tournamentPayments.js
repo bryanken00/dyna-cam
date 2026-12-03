@@ -1,6 +1,7 @@
 import { logger } from "../../config/logger.js";
-import * as xendit from "../lib/payments/xendit.js";
-import { paymentAccountForVenue } from "./companyPayments.js";
+import * as payments from "../lib/payments/index.js";
+import { paymentAccountForVenue, paymentMethodProblem } from "./companyPayments.js";
+import { openProviderCheckout, readCheckout } from "./paymentCheckouts.js";
 import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
 import { tournamentUrl } from "./clips.js";
 import {
@@ -23,7 +24,7 @@ import { sendTournamentEmail } from "./tournamentEmails.js";
 
 const TIMEZONE = process.env.TIMEZONE || "Asia/Manila";
 const FORMAT = "YYYY-MM-DD HH:mm:ss";
-const fail = (status, message) => ({ ok: false, status, message });
+const fail = (status, message, code) => ({ ok: false, status, message, code });
 const cents = (amount) => Math.round(Number(amount) * 100);
 const secondsUntil = (localTime, now) =>
   moment.tz(localTime, FORMAT, TIMEZONE).diff(moment.tz(now, FORMAT, TIMEZONE), "seconds");
@@ -34,43 +35,50 @@ const loadTeam = async (db, tournamentTeamId) => {
   const rows = await db.query(
     `SELECT tt.tournamentTeamId, tt.teamCode, tt.name, tt.price, tt.email, tt.holdExpiresAt, tt.status,
             tt.paymentStatus, tt.checkoutId, tt.checkoutUrl, d.name AS divisionName, t.publicToken,
-            t.name AS tournamentName, t.venueId
+            t.name AS tournamentName, t.venueId, pl.name AS captainName, pl.phone AS captainPhone
      FROM tournament_teams tt
      JOIN tournament_divisions d ON d.divisionId = tt.divisionId
      JOIN tournaments t ON t.tournamentId = d.tournamentId
+     LEFT JOIN players pl ON pl.playerId = tt.captainPlayerId
      WHERE tt.tournamentTeamId = ? LIMIT 1`,
     [tournamentTeamId]
   );
   return rows[0] || null;
 };
 
-/** Open a checkout for a held entry (Pending, Unpaid). Outside a transaction: it calls Xendit. */
-export const openTeamCheckout = async (db, tournamentTeamId) => {
+/**
+ * Open a checkout for a held entry (Pending, Unpaid). Outside a transaction: it calls
+ * the provider. PLAN-012: `method` is the captain's pick (TLPE).
+ */
+export const openTeamCheckout = async (db, tournamentTeamId, { method = null } = {}) => {
   const now = getCurrentTimestampLocal();
   const team = await loadTeam(db, tournamentTeamId);
   if (!team || team.status !== "Pending" || team.paymentStatus !== "Unpaid") {
     return fail(409, "This entry isn't waiting for payment");
   }
   const account = await paymentAccountForVenue(db, team.venueId);
-  if (!xendit.isOnlinePaymentOn(account)) return fail(409, "Online payment isn't available here — please ask the venue");
+  if (!payments.isOnlinePaymentOn(account)) return fail(409, "Online payment isn't available here — please ask the venue");
+  const problem = await paymentMethodProblem(account, method);
+  if (problem) return fail(problem.status, problem.message, problem.code);
   const seconds = team.holdExpiresAt ? secondsUntil(team.holdExpiresAt, now) : 0;
   if (seconds < MIN_CHECKOUT_SECONDS) return fail(409, "The hold on your entry is running out — register again");
 
   let invoice;
   try {
-    invoice = await xendit.createInvoice(
-      {
-        externalId: teamInvoiceExternalId(team.teamCode),
-        amount: Number(team.price),
-        durationSeconds: seconds,
-        returnUrl: `${tournamentUrl(team.publicToken)}?checkout=done`,
-        email: team.email,
-        description: `${team.tournamentName} · ${team.divisionName} · Team ${team.name} · Entry ${team.teamCode}`.slice(0, 255),
-      },
-      account
-    );
+    invoice = await openProviderCheckout(db, {
+      account,
+      venueId: team.venueId,
+      externalId: teamInvoiceExternalId(team.teamCode),
+      amount: Number(team.price),
+      durationSeconds: seconds,
+      returnUrl: `${tournamentUrl(team.publicToken)}?checkout=done`,
+      email: team.email,
+      description: `${team.tournamentName} · ${team.divisionName} · Team ${team.name} · Entry ${team.teamCode}`.slice(0, 255),
+      method,
+      customer: { name: team.captainName || team.name, email: team.email, phone: team.captainPhone },
+    });
   } catch (err) {
-    logger.error("Xendit: could not open a tournament checkout", { tournamentTeamId, error: err.message });
+    logger.error("Payment: could not open a tournament checkout", { tournamentTeamId, error: err.message });
     return fail(502, "Online payment isn't working right now — try again in a minute");
   }
   const updated = await db.query(
@@ -86,7 +94,7 @@ export const openTeamCheckout = async (db, tournamentTeamId) => {
 };
 
 /** The captain's "Pay": the open checkout (settled here if paid), else a new one. */
-export const resumeTeamCheckout = async (db, tournamentTeamId) => {
+export const resumeTeamCheckout = async (db, tournamentTeamId, { method = null } = {}) => {
   const team = await loadTeam(db, tournamentTeamId);
   if (!team) return fail(404, "Entry not found");
   if (team.paymentStatus === "Paid" || team.paymentStatus === "Free") return { ok: true, paid: true };
@@ -94,17 +102,23 @@ export const resumeTeamCheckout = async (db, tournamentTeamId) => {
   if (team.checkoutId) {
     const account = await paymentAccountForVenue(db, team.venueId);
     try {
-      const invoice = await xendit.getInvoice(team.checkoutId, account);
+      const invoice = await readCheckout(db, team.checkoutId, account);
       if (invoice.paid) {
         const settled = await settleInvoice(db, invoice.id, { invoice, account });
         return { ok: true, paid: settled.outcome === "CONFIRMED", outcome: settled.outcome };
       }
-      if (invoice.status === "PENDING" && team.checkoutUrl) return { ok: true, checkoutUrl: team.checkoutUrl };
+      if (invoice.status === "PROCESSING") {
+        return fail(409, "Your payment is still being processed — check again in a minute");
+      }
+      const sameMethod = invoice.provider !== "tlpe" || !method || invoice.method === method;
+      if (invoice.status === "PENDING" && team.checkoutUrl && sameMethod) {
+        return { ok: true, checkoutUrl: team.checkoutUrl };
+      }
     } catch (err) {
-      logger.warn("Xendit: could not read a tournament checkout", { tournamentTeamId, error: err.message });
+      logger.warn("Payment: could not read a tournament checkout", { tournamentTeamId, error: err.message });
     }
   }
-  return openTeamCheckout(db, tournamentTeamId);
+  return openTeamCheckout(db, tournamentTeamId, { method });
 };
 
 /** Should this paid invoice keep the entry? Otherwise the money goes back. */
@@ -175,12 +189,13 @@ export const settleTeamInvoice = async (db, invoice, teamCode, companyId = null)
       `INSERT INTO payments
          (paymentId, tournamentTeamId, venueId, amount, method, provider, providerRef, refundError, note,
           status, paidAt, dateCreated, dateUpdated)
-       VALUES (?, ?, ?, ?, 'ONLINE', 'xendit', ?, ?, ?, 'Paid', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, 'Paid', ?, ?, ?)`,
       [
         paymentId,
         teamId,
         tournament.venueId,
         invoice.amount,
+        invoice.provider || "xendit",
         invoice.id,
         decision.keep ? null : REFUND_QUEUED,
         decision.keep

@@ -10,6 +10,7 @@ import PublicLayout from "../../../components/layout/PublicLayout";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 import ResultState from "../../../components/ResultState";
 import Spinner from "../../../components/Spinner";
+import PaymentMethodPicker from "../../../components/PaymentMethodPicker";
 import CourtBand, { BandFact } from "../../../components/CourtBand";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatPeso } from "../../../utils/dynaCam";
@@ -21,7 +22,7 @@ const row = { fontSize: 14, color: "var(--color-text-secondary)" };
 const icon = "h-4 w-4 shrink-0 mt-0.5";
 
 /** The player's own entry: paid or not, the partner invite, withdraw. */
-const MyEntry = ({ team, onPay, onCopyInvite, onWithdraw, isPaying, isWithdrawing }) => {
+const MyEntry = ({ team, onPay, onCopyInvite, onWithdraw, isPaying, isWithdrawing, needsMethod = false }) => {
   const unpaid = team.captain && team.paymentStatus === "Unpaid";
   return (
     <div className="p-4 space-y-3" style={{ ...card, borderColor: team.status === "Registered" ? "var(--color-success)" : "var(--color-warning)" }}>
@@ -44,7 +45,7 @@ const MyEntry = ({ team, onPay, onCopyInvite, onWithdraw, isPaying, isWithdrawin
       </div>
       <div className="flex gap-2 flex-wrap">
         {unpaid && (
-          <Button onClick={() => onPay(team)} disabled={isPaying}>
+          <Button onClick={() => onPay(team)} disabled={isPaying || needsMethod}>
             {isPaying ? <Loader2 className="animate-spin" /> : <CreditCard />}
             Pay {formatPeso(team.price)}
           </Button>
@@ -82,6 +83,11 @@ const EventPage = () => {
     handleTeamName,
     handleRegister,
     handlePay,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    showPaymentMethods,
+    needsPaymentMethod,
     handleCopyInvite,
     handleWithdraw,
     isRegistering,
@@ -126,7 +132,8 @@ const EventPage = () => {
   }
 
   // The right-hand column (your entries, signing in) only when there's something for it
-  const hasSide = myTeams.length > 0 || Boolean(actionError) || (tournament.registrationOpen && !signedIn);
+  const hasSide =
+    myTeams.length > 0 || Boolean(actionError) || (tournament.registrationOpen && !signedIn) || showPaymentMethods;
 
   return (
     <PublicLayout wide>
@@ -180,8 +187,28 @@ const EventPage = () => {
           </div>
           {hasSide && (
             <div className="space-y-4 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-22">
+              {showPaymentMethods && (
+                <div className="p-4" style={card}>
+                  <PaymentMethodPicker
+                    className=""
+                    methods={paymentMethods}
+                    value={paymentMethod}
+                    onChange={setPaymentMethod}
+                    disabled={isPaying || isRegistering}
+                  />
+                </div>
+              )}
               {myTeams.map((t) => (
-                <MyEntry key={t.teamCode} team={t} onPay={handlePay} onCopyInvite={handleCopyInvite} onWithdraw={handleWithdraw} isPaying={isPaying} isWithdrawing={isWithdrawing} />
+                <MyEntry
+                  key={t.teamCode}
+                  team={t}
+                  onPay={handlePay}
+                  onCopyInvite={handleCopyInvite}
+                  onWithdraw={handleWithdraw}
+                  isPaying={isPaying}
+                  isWithdrawing={isWithdrawing}
+                  needsMethod={needsPaymentMethod}
+                />
               ))}
               {actionError && (
                 <p role="alert" className="m-0 flex items-start gap-2" style={{ fontSize: 13.5, color: "var(--color-error)" }}>
@@ -226,7 +253,12 @@ const EventPage = () => {
                       maxLength={60}
                       aria-label="Team name"
                     />
-                    <Button size="lg" className="h-11" onClick={() => handleRegister(d)} disabled={isRegistering}>
+                    <Button
+                      size="lg"
+                      className="h-11"
+                      onClick={() => handleRegister(d)}
+                      disabled={isRegistering || (d.entryFee > 0 && needsPaymentMethod)}
+                    >
                       {isRegistering ? <Loader2 className="animate-spin" /> : <Trophy />}
                       {d.entryFee > 0 ? `Register · ${formatPeso(d.entryFee)}` : "Register — free"}
                     </Button>

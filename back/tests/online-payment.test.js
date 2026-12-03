@@ -332,7 +332,7 @@ describe("online payment through Xendit (PLAN-003 Phase F)", () => {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.data.refundedOnline, 400);
     assert.equal(res.data.refundFailed, 0);
-    assert.match(res.body.message, /refunded online through Xendit/);
+    assert.match(res.body.message, /refunded online/);
 
     const row = await bookingRow(booking.bookingCode);
     assert.equal(row.status, "Cancelled");

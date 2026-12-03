@@ -7,7 +7,7 @@
 - [ ] Approved (see request.md → Approval)
 - [ ] Open questions answered (or defaults taken)
 - [ ] Load `edge-conventions` (box), `backend-conventions` (API), `frontend-conventions` (game page, reel page)
-- [ ] Migration number checked against PLAN-012 / CR-061 (being written in parallel)
+- [ ] Migration number checked against PLAN-013 / CR-061 (being written in parallel)
 
 ## Build
 

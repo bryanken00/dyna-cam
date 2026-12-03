@@ -29,6 +29,7 @@ import {
   teamCodeParamsSchema,
 } from "../../../validators/tournaments.validator.js";
 import { getClientKey } from "../../../utils/rateLimiterService.js";
+import { payBodySchema } from "../../../validators/public.validator.js";
 
 /**
  * PLAN-009 phase E — a signed-in player's tournaments (/api/v1/player/tournaments,
@@ -130,14 +131,14 @@ router.post(
         201
       );
     }
-    const checkout = await openTeamCheckout(req.db, team.tournamentTeamId);
+    const checkout = await openTeamCheckout(req.db, team.tournamentTeamId, { method: req.body.paymentMethod || null });
     if (!checkout.ok) {
       await req.db.query(
         `UPDATE tournament_teams SET status = 'Expired', inviteToken = NULL, dateUpdated = ?
          WHERE tournamentTeamId = ? AND status = 'Pending' AND paymentStatus = 'Unpaid'`,
         [getCurrentTimestampLocal(), team.tournamentTeamId]
       );
-      return res.sendError(checkout.message, checkout.status);
+      return res.sendError(checkout.message, null, checkout.status, checkout.code);
     }
     return res.sendSuccess(
       "Pay the entry fee to keep your place",
@@ -305,11 +306,12 @@ router.post(
   "/teams/:teamCode/pay",
   requirePlayer,
   validateParams(teamCodeParamsSchema),
+  validateBody(payBodySchema),
   catchAsync(async (req, res) => {
     const team = await myCaptainTeam(req.db, req);
     if (!team) return res.sendError("Entry not found", 404);
-    const checkout = await resumeTeamCheckout(req.db, team.tournamentTeamId);
-    if (!checkout.ok) return res.sendError(checkout.message, checkout.status);
+    const checkout = await resumeTeamCheckout(req.db, team.tournamentTeamId, { method: req.body.paymentMethod || null });
+    if (!checkout.ok) return res.sendError(checkout.message, null, checkout.status, checkout.code);
     return res.sendSuccess(checkout.paid ? "Paid" : "Checkout", { paid: Boolean(checkout.paid), checkoutUrl: checkout.checkoutUrl || null });
   })
 );

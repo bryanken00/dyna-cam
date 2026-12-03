@@ -92,6 +92,11 @@ export const ERROR_CODES = {
   // BUG-042: the player still has an unpaid online booking (order) — pay it first
   UNPAID_BOOKING: 'UNPAID_BOOKING',
   FIND_GAME_RETIRED: 'FIND_GAME_RETIRED',
+  // PLAN-012: a TLPE company's checkout needs a payment method the player picked
+  PAYMENT_METHOD: 'PAYMENT_METHOD',
+  // PLAN-012: the payment provider refused the credentials being saved, or couldn't be reached
+  PAYMENT_CREDENTIALS_REFUSED: 'PAYMENT_CREDENTIALS_REFUSED',
+  PAYMENT_PROVIDER_UNREACHABLE: 'PAYMENT_PROVIDER_UNREACHABLE',
 
   // Server Errors (500)
   INTERNAL_ERROR: 'INTERNAL_ERROR',

@@ -84,6 +84,6 @@
 
 ## Wrap-up
 
-- [x] Backlog #1–3 (subscription billing, owner reports, highlight reels) have their own PLAN or CR — 2026-12-03: [PLAN-012](../PLAN-012-subscription-billing/plan.md) (Draft), [CR-061](../../change-requests/CR-061-owner-reports/request.md) and [CR-062](../../change-requests/CR-062-highlight-reels/request.md) (Requested); each waits on the owner's answers to its open questions
+- [x] Backlog #1–3 (subscription billing, owner reports, highlight reels) have their own PLAN or CR — 2026-12-03: [PLAN-013](../PLAN-013-subscription-billing/plan.md) (Draft), [CR-061](../../change-requests/CR-061-owner-reports/request.md) and [CR-062](../../change-requests/CR-062-highlight-reels/request.md) (Requested); each waits on the owner's answers to its open questions
 - [ ] `plan.md` status set to `Done` — after the requester's sign-offs (CR-053–CR-060) and `/publish`
 - [x] Changelog entry added only if this plan shipped something not already covered by a BUG/CR entry (`ref: PLAN-011`) — none needed: every change has its BUG/CR entry (the Payments no-match text is in CR-059's, the smoke fix in CR-053's; the rest was docs)

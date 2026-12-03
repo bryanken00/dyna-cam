@@ -103,6 +103,11 @@ router.use("/v1/oauth/google", googleOAuthRoute);
 import xenditWebhookRoute from "../controllers/v1/webhooks/xendit.controller.js";
 router.use("/v1/webhooks/xendit", xenditWebhookRoute);
 
+// PLAN-012: TLPE's payment notifications — a JWT signed with the company's Secret is
+// the credential (no login); the transaction is then read back from TLPE's API
+import tlpeWebhookRoute from "../controllers/v1/webhooks/tlpe.controller.js";
+router.use("/v1/webhooks/tlpe", tlpeWebhookRoute);
+
 // PLAN-008 phase B: the back office — DGSports' super admins onboard and manage
 // companies. Its own sign-in and token audience (utils/platformTokens.js): a staff
 // token never passes here, and a back-office token never passes the staff check.

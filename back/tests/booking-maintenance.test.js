@@ -159,6 +159,10 @@ describe("booking maintenance job (PLAN-003 Phase E)", () => {
       playReminders: 0,
       playSessionsMade: 0,
       teamsExpired: 0,
+      // PLAN-012: TLPE checkouts read back, Billeroo posts
+      tlpeSettled: 0,
+      billerooPosted: 0,
+      billerooFailed: 0,
     });
   });
 

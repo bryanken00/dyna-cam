@@ -1,0 +1,461 @@
+// PLAN-012 — a company takes online payments through TLPE (AltPayNet) instead of
+// Xendit: credentials saved write-only in Admin → Online payment (checked with TLPE
+// first), the player picks a method on our page, the checkout is a JWT signed with
+// the company's Secret, a notification is believed only after /sync, refunds go back
+// through TLPE (partial for one booking of an order), and every paid transaction is
+// posted once to Billeroo — with retries that never touch the booking.
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import { fakeBilleroo } from "./helpers/fakeBilleroo.js";
+import { fakeTlpe } from "./helpers/fakeTlpe.js";
+import { startTestApp } from "./helpers/testApp.js";
+
+const FORMAT = "YYYY-MM-DD HH:mm:ss";
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+const ALL_DAY = EVERY_DAY.map((dayOfWeek) => ({ dayOfWeek, opensAt: "00:00", closesAt: "24:00" }));
+const TLPE = {
+  a: { authorization: "tlpe-token-company-a-0001", secret: "tlpe-secret-company-a-0001" },
+  b: { authorization: "tlpe-token-company-b-0002", secret: "tlpe-secret-company-b-0002" },
+};
+const BILLEROO_TOKEN = "billeroo-token-0001";
+const BILLING = { line1: "1 Court St", city: "Makati", province: "Metro Manila", zip: "1200" };
+
+describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
+  let ctx;
+  let moment;
+  let tlpe;
+  let billeroo;
+  let runBookingMaintenance;
+  const co = {};
+  let playerNo = 0;
+
+  const as = (company) => (method, url, body) => ctx.api(method, url, { token: company.owner.token, body });
+  const at = (hoursFromNow) => moment().tz("Asia/Manila").startOf("hour").add(hoursFromNow, "hours").format(FORMAT);
+  const bookingRow = async (bookingCode) =>
+    (await ctx.sql.query(`SELECT * FROM bookings WHERE bookingCode = ?`, [bookingCode]))[0][0];
+  const paymentsOf = async (bookingId) =>
+    (await ctx.sql.query(`SELECT * FROM payments WHERE bookingId = ? ORDER BY id`, [bookingId]))[0];
+  const postOf = async (gatewayReference) =>
+    (await ctx.sql.query(`SELECT * FROM billeroo_posts WHERE gatewayReference = ?`, [gatewayReference]))[0][0];
+  const notify = (company, body) => ctx.api("POST", `/webhooks/tlpe/${company.notificationKey}`, { body });
+  const runJob = async (options) => {
+    const { db } = await ctx.importFromBack("server/config/express.js");
+    return runBookingMaintenance(db, options);
+  };
+
+  /** A company with a venue, two courts and online booking on. */
+  const setUp = async (name) => {
+    const company = await ctx.createCompany(name);
+    const call = as(company);
+    company.venueId = (await call("POST", "/admin/venues", { name: `${name} Courts` })).data.venueId;
+    await call("POST", "/admin/courts", { venueId: company.venueId, name: "Court 1" });
+    await call("POST", "/admin/courts", { venueId: company.venueId, name: "Court 2" });
+    const saved = await call("PUT", `/admin/booking-settings/${company.venueId}`, {
+      deskHoldMinutes: 30,
+      onlineHoldMinutes: 15,
+      cancelCutoffHours: 24,
+      checkInEarlyMinutes: 10,
+      hours: ALL_DAY,
+      rates: [{ name: "All day", daysOfWeek: EVERY_DAY, startTime: "00:00", endTime: "24:00", pricePerHour: 400 }],
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const link = await call("POST", `/admin/booking-settings/${company.venueId}/link`);
+    company.token = link.data.bookingUrl.split("/book/")[1];
+    return company;
+  };
+
+  const newPlayer = () => {
+    playerNo += 1;
+    return ctx.signInPlayer({ email: `tlpe${playerNo}@example.com`, name: `Juan Dela Cruz${playerNo}` });
+  };
+
+  /** A player books court(s) `hours` from now → { res, transactionId, bookingCode }. */
+  const bookOnline = async (company, { hours = 48, paymentMethod = "GCASH", courts = 1 } = {}) => {
+    const page = await ctx.api("GET", `/public/book/${company.token}`);
+    const player = await newPlayer();
+    const s = at(hours);
+    const slots = page.data.courts.slice(0, courts).map((c) => ({ courtKey: c.key, startTime: s.slice(11, 16) }));
+    const res = await ctx.api("POST", `/public/book/${company.token}/bookings`, {
+      player: player.token,
+      body: { date: s.slice(0, 10), slots, ...(paymentMethod ? { paymentMethod } : {}) },
+    });
+    return {
+      res,
+      player,
+      transactionId: res.data?.checkoutUrl?.split("/").pop(),
+      bookingCode: res.data?.bookingCode,
+      manageToken: res.data?.manageUrl?.split("/booking/")[1],
+    };
+  };
+
+  before(async () => {
+    tlpe = fakeTlpe({ accounts: [TLPE.a, TLPE.b] });
+    billeroo = fakeBilleroo({ token: BILLEROO_TOKEN });
+    await new Promise((resolve) => tlpe.server.listen(0, "127.0.0.1", resolve));
+    await new Promise((resolve) => billeroo.server.listen(0, "127.0.0.1", resolve));
+    ctx = await startTestApp({
+      env: {
+        XENDIT_SECRET_KEY: "",
+        XENDIT_CALLBACK_TOKEN: "",
+        PAYMENT_SANDBOX: "",
+        BILLEROO_TOKEN: "",
+        TLPE_API_URL: `http://127.0.0.1:${tlpe.server.address().port}`,
+        BILLEROO_API_URL: `http://127.0.0.1:${billeroo.server.address().port}`,
+        API_PUBLIC_URL: "https://api.test",
+        RATE_LIMIT_PUBLIC_BOOK_POINTS: "1000",
+      },
+    });
+    ({ moment } = await ctx.importFromBack("server/src/utils/dateUtils.js"));
+    ({ runBookingMaintenance } = await ctx.importFromBack("server/src/jobs/bookingMaintenance.js"));
+    co.a = await setUp("Alpha TLPE");
+    co.b = await setUp("Bravo TLPE");
+  });
+  after(async () => {
+    await ctx?.stop();
+    await new Promise((resolve) => tlpe?.server.close(resolve));
+    await new Promise((resolve) => billeroo?.server.close(resolve));
+  });
+
+  it("connects TLPE (checked with TLPE first) and never returns or audits the secrets", async () => {
+    const wrong = await as(co.a)("PUT", "/admin/company-payments", {
+      provider: "tlpe",
+      authorization: "not-the-right-token",
+      secret: TLPE.a.secret,
+      mode: "test",
+      billing: BILLING,
+    });
+    assert.equal(wrong.status, 400);
+    assert.equal(wrong.body.code, "PAYMENT_CREDENTIALS_REFUSED");
+    assert.match(wrong.body.message, /TLPE refused the request \(TLPE answered 401.*whitelisted/);
+    // TLPE's own reply comes back as it was
+    assert.equal(wrong.body.error.provider, "TLPE");
+    assert.equal(wrong.body.error.reply.status, 401);
+    assert.equal(wrong.body.error.reply.body.status_code, "ER.01.01");
+
+    const noBilling = await as(co.a)("PUT", "/admin/company-payments", { provider: "tlpe", ...TLPE.a, mode: "test" });
+    assert.equal(noBilling.status, 400);
+
+    for (const key of ["a", "b"]) {
+      const saved = await as(co[key])("PUT", "/admin/company-payments", {
+        provider: "tlpe",
+        ...TLPE[key],
+        mode: "test",
+        billing: BILLING,
+        billerooToken: BILLEROO_TOKEN,
+        billerooSku: "DGS-COURT",
+        billerooServiceFee: 15,
+      });
+      assert.equal(saved.status, 200, JSON.stringify(saved.body));
+      const p = saved.data.payment;
+      assert.equal(p.provider, "tlpe");
+      assert.equal(p.connected, true);
+      assert.equal(p.mode, "test");
+      assert.equal(p.webhookUrl, null);
+      assert.deepEqual(
+        p.tlpe.methods.map((m) => m.code),
+        ["GCASH", "CREDIT_DEBIT_CARD"]
+      );
+      assert.match(p.tlpe.notificationUrl, /^https:\/\/api\.test\/api\/v1\/webhooks\/tlpe\/[\w-]{20,}$/);
+      assert.equal(p.tlpe.billing.city, "Makati");
+      assert.equal(p.billeroo.connected, true);
+      assert.equal(p.billeroo.sku, "DGS-COURT");
+      co[key].notificationKey = p.tlpe.notificationUrl.split("/webhooks/tlpe/")[1];
+      const body = JSON.stringify((await as(co[key])("GET", "/admin/company-payments")).body);
+      for (const secret of [TLPE[key].authorization, TLPE[key].secret, BILLEROO_TOKEN]) {
+        assert.ok(!body.includes(secret), "a secret came back");
+      }
+    }
+    const [[row]] = await ctx.sql.query(
+      `SELECT tlpeAuthorizationEnc, tlpeSecretEnc, billerooTokenEnc FROM companies WHERE companyId = ?`,
+      [co.a.companyId]
+    );
+    assert.ok(!row.tlpeAuthorizationEnc.includes(TLPE.a.authorization));
+    assert.ok(!row.tlpeSecretEnc.includes(TLPE.a.secret));
+    assert.ok(!row.billerooTokenEnc.includes(BILLEROO_TOKEN));
+    const [[audit]] = await ctx.sql.query(
+      `SELECT COUNT(*) AS n FROM audit_trail WHERE metadata LIKE ? OR metadata LIKE ? OR metadata LIKE ?`,
+      [`%${TLPE.a.authorization}%`, `%${TLPE.a.secret}%`, `%${BILLEROO_TOKEN}%`]
+    );
+    assert.equal(Number(audit.n), 0);
+  });
+
+  it("lists TLPE's methods on the booking page and refuses a booking without a usable one", async () => {
+    const page = await ctx.api("GET", `/public/book/${co.a.token}`);
+    assert.equal(page.data.payOnline, true);
+    assert.deepEqual(
+      page.data.paymentMethods.map((m) => m.code),
+      ["GCASH", "CREDIT_DEBIT_CARD"]
+    );
+    assert.equal(page.data.paymentMethods[0].label, "GCash");
+
+    const unknown = await bookOnline(co.a, { hours: 30, paymentMethod: "PAYPAL" });
+    assert.equal(unknown.res.status, 400);
+    assert.equal(unknown.res.body.code, "PAYMENT_METHOD");
+
+    const none = await bookOnline(co.a, { hours: 30, paymentMethod: null });
+    assert.equal(none.res.status, 400);
+    assert.equal(none.res.body.code, "PAYMENT_METHOD");
+    // No court is left held
+    const [[held]] = await ctx.sql.query(
+      `SELECT COUNT(*) AS n FROM bookings WHERE venueId = ? AND status = 'Pending'`,
+      [co.a.venueId]
+    );
+    assert.equal(Number(held.n), 0);
+  });
+
+  it("opens a signed TLPE checkout for the method picked, with the player as the customer", async () => {
+    const b = await bookOnline(co.a, { hours: 50 });
+    assert.equal(b.res.status, 201, JSON.stringify(b.res.body));
+    assert.match(b.res.data.checkoutUrl, /^https:\/\/pay\.tlpe\.test\/TX\d+$/);
+    const t = tlpe.transactions.get(b.transactionId);
+    assert.equal(t.account, TLPE.a);
+    assert.equal(t.amount, 400);
+    // TLPE got a fresh code for GCash, not our key
+    assert.equal(t.option, "GCash");
+    assert.match(t.reference, /^BOOKING[A-Z0-9]+T[A-Z0-9]+$/);
+    assert.equal(t.customer.last_name, `Cruz${playerNo}`);
+    assert.equal(t.customer.billing_address.city_municipality, "Makati");
+    assert.match(t.callbackUrl, /checkout=done$/);
+    const [[record]] = await ctx.sql.query(`SELECT * FROM payment_checkouts WHERE checkoutId = ?`, [b.transactionId]);
+    assert.equal(record.provider, "tlpe");
+    assert.equal(record.externalId, `booking-${b.bookingCode}`);
+    assert.equal(Number(record.amount), 400);
+  });
+
+  it("believes a notification only once it verifies and /sync says paid, then posts to Billeroo once", async () => {
+    const b = await bookOnline(co.a, { hours: 52 });
+    // Signed with another company's Secret → refused, nothing changes
+    const forged = await notify(co.a, tlpe.notification(b.transactionId, TLPE.b.secret));
+    assert.equal(forged.status, 401);
+    // Verified, but not paid yet
+    const early = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    assert.equal(early.status, 200);
+    assert.equal(early.data.outcome, "NOT_PAID");
+    assert.equal((await bookingRow(b.bookingCode)).status, "Pending");
+
+    tlpe.pay(b.transactionId);
+    const paid = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
+    assert.equal(paid.data.outcome, "CONFIRMED");
+    const row = await bookingRow(b.bookingCode);
+    assert.equal(row.status, "Confirmed");
+    assert.equal(row.paymentStatus, "Paid");
+    const [payment] = await paymentsOf(row.bookingId);
+    assert.equal(payment.provider, "tlpe");
+    assert.equal(payment.providerRef, b.transactionId);
+    assert.equal(Number(payment.amount), 400);
+
+    const post = await postOf(b.transactionId);
+    assert.equal(post.status, "Posted");
+    assert.match(post.billerooReference, /^BR\d+$/);
+    const sent = billeroo.posts.find((p) => p.payment.gatewayReference === b.transactionId);
+    assert.equal(sent.payment.merchantReference, `booking-${b.bookingCode}`);
+    assert.equal(sent.payment.billAmount, 400);
+    assert.equal(sent.payment.serviceFee, 15);
+    assert.equal(sent.payment.sku, "DGS-COURT");
+    assert.equal(sent.payment.option, "GCASH");
+    assert.match(sent.payment.paymentDate, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+
+    // Again: recorded once, posted once
+    const again = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    assert.equal(again.data.outcome, "ALREADY_RECORDED");
+    assert.equal((await paymentsOf(row.bookingId)).length, 1);
+    assert.equal(billeroo.posts.filter((p) => p.payment.gatewayReference === b.transactionId).length, 1);
+  });
+
+  it("another company's notification URL can't settle this company's transaction", async () => {
+    const b = await bookOnline(co.a, { hours: 54 });
+    tlpe.pay(b.transactionId);
+    // B's own URL and Secret, naming A's transaction: B's TLPE account can't see it
+    const res = await notify(co.b, tlpe.notification(b.transactionId, TLPE.b.secret));
+    assert.equal(res.status, 200);
+    assert.equal(res.data.outcome, "UNKNOWN");
+    assert.equal((await bookingRow(b.bookingCode)).status, "Pending");
+  });
+
+  it("settles a paid checkout nobody was notified about, from the minute job", async () => {
+    const b = await bookOnline(co.a, { hours: 56 });
+    tlpe.pay(b.transactionId);
+    const done = await runJob();
+    assert.ok(done.tlpeSettled >= 1);
+    assert.equal((await bookingRow(b.bookingCode)).status, "Confirmed");
+    assert.equal((await postOf(b.transactionId)).status, "Posted");
+  });
+
+  it("Pay reopens the same checkout for the same method, and a new one for another", async () => {
+    const b = await bookOnline(co.a, { hours: 58 });
+    const pay = (body) => ctx.api("POST", `/public/bookings/${b.manageToken}/pay`, { body });
+    const same = await pay({ paymentMethod: "GCASH" });
+    assert.equal(same.status, 200, JSON.stringify(same.body));
+    assert.equal(same.data.checkoutUrl, b.res.data.checkoutUrl);
+    const noBody = await pay(undefined);
+    assert.equal(noBody.data.checkoutUrl, b.res.data.checkoutUrl);
+    const card = await pay({ paymentMethod: "CREDIT_DEBIT_CARD" });
+    assert.equal(card.status, 200);
+    assert.notEqual(card.data.checkoutUrl, b.res.data.checkoutUrl);
+    assert.equal(tlpe.transactions.get(card.data.checkoutUrl.split("/").pop()).option, "Credit / debit card");
+
+    // The booking page offers the methods while it's unpaid
+    const page = await ctx.api("GET", `/public/bookings/${b.manageToken}`);
+    assert.equal(page.data.booking.paymentMethods.length, 2);
+  });
+
+  it("refunds one booking of an order as a partial TLPE refund", async () => {
+    const b = await bookOnline(co.a, { hours: 60, courts: 2 });
+    assert.equal(b.res.status, 201, JSON.stringify(b.res.body));
+    assert.equal(tlpe.transactions.get(b.transactionId).amount, 800);
+    tlpe.pay(b.transactionId);
+    const paid = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    assert.equal(paid.data.outcome, "CONFIRMED");
+    // One Billeroo post for the whole transaction
+    assert.equal(Number((await postOf(b.transactionId)).billAmount), 800);
+
+    const first = await bookingRow(b.res.data.bookings[0].bookingCode);
+    const res = await as(co.a)("POST", `/admin/bookings/${first.bookingId}/cancel`, {
+      reason: "Player asked",
+      refund: true,
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.data.refundedOnline, 400);
+    const refund = tlpe.refunds.find((r) => r.transactionId === b.transactionId);
+    assert.equal(refund.partial, true);
+    assert.equal(refund.amount, 400);
+    assert.equal((await bookingRow(first.bookingCode)).paymentStatus, "Refunded");
+    const [payment] = await paymentsOf(first.bookingId);
+    assert.equal(payment.status, "Refunded");
+  });
+
+  it("a Billeroo outage never touches the booking: retried, failed, then retried from Admin", async () => {
+    billeroo.mode = "500";
+    const b = await bookOnline(co.a, { hours: 62 });
+    tlpe.pay(b.transactionId);
+    const paid = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    assert.equal(paid.data.outcome, "CONFIRMED");
+    assert.equal((await bookingRow(b.bookingCode)).status, "Confirmed");
+    let post = await postOf(b.transactionId);
+    assert.equal(post.status, "Queued");
+    assert.equal(post.attempts, 1);
+    assert.match(post.lastError, /down/);
+
+    // A refusal (422) is final
+    billeroo.mode = "422";
+    await runJob({ now: at(1) });
+    post = await postOf(b.transactionId);
+    assert.equal(post.status, "Failed");
+    assert.match(post.lastError, /sku is invalid/);
+    const view = await as(co.a)("GET", "/admin/company-payments");
+    assert.equal(view.data.payment.billeroo.failed, 1);
+
+    billeroo.mode = "ok";
+    const retry = await as(co.a)("POST", "/admin/company-payments/billeroo/retry");
+    assert.equal(retry.status, 200);
+    assert.equal(retry.data.queued, 1);
+    await runJob({ now: at(2) });
+    post = await postOf(b.transactionId);
+    assert.equal(post.status, "Posted");
+    assert.ok(post.billerooReference);
+  });
+
+  it("an Open Play spot is paid through TLPE with the method picked", async () => {
+    const [courts] = await ctx.sql.query(`SELECT courtId FROM courts WHERE venueId = ? ORDER BY name`, [co.a.venueId]);
+    const date = moment().tz("Asia/Manila").add(6, "days").format("YYYY-MM-DD");
+    const made = await as(co.a)("POST", "/admin/open-play/sessions", {
+      venueId: co.a.venueId,
+      title: "Paid Open Play",
+      date,
+      startTime: "18:00",
+      endTime: "21:00",
+      courtIds: courts.map((c) => c.courtId),
+      capacity: 8,
+      pricePerHead: 150,
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const playToken = made.data.shareUrl.split("/open-play/")[1];
+    const pub = await ctx.api("GET", `/public/open-play/${playToken}`);
+    assert.equal(pub.data.session.paymentMethods.length, 2);
+
+    const noMethod = await ctx.api("POST", `/player/play/sessions/${playToken}/join`, { player: (await newPlayer()).token });
+    assert.equal(noMethod.status, 400);
+    assert.equal(noMethod.body.code, "PAYMENT_METHOD");
+
+    const joined = await ctx.api("POST", `/player/play/sessions/${playToken}/join`, {
+      player: (await newPlayer()).token,
+      body: { paymentMethod: "CREDIT_DEBIT_CARD" },
+    });
+    assert.equal(joined.status, 201, JSON.stringify(joined.body));
+    const transactionId = joined.data.checkoutUrl.split("/").pop();
+    assert.equal(tlpe.transactions.get(transactionId).option, "Credit / debit card");
+    assert.equal(tlpe.transactions.get(transactionId).amount, 150);
+    tlpe.pay(transactionId);
+    const paid = await notify(co.a, tlpe.notification(transactionId, TLPE.a.secret));
+    assert.equal(paid.data.outcome, "CONFIRMED");
+    const [[spot]] = await ctx.sql.query(`SELECT status, paymentStatus FROM play_signups WHERE signupCode = ?`, [
+      joined.data.signupCode,
+    ]);
+    assert.deepEqual([spot.status, spot.paymentStatus], ["Confirmed", "Paid"]);
+    const post = await postOf(transactionId);
+    assert.equal(post.merchantReference, `play-${joined.data.signupCode}`);
+    assert.equal(post.status, "Posted");
+  });
+
+  it("a tournament entry is paid through TLPE and refunded in full on withdrawal", async () => {
+    const [courts] = await ctx.sql.query(`SELECT courtId FROM courts WHERE venueId = ? ORDER BY name`, [co.a.venueId]);
+    const day = (n) => moment().tz("Asia/Manila").add(n, "days").format("YYYY-MM-DD");
+    const made = await as(co.a)("POST", "/admin/tournaments", {
+      venueId: co.a.venueId,
+      name: "TLPE Open",
+      startDate: day(12),
+      endDate: day(12),
+      dailyStart: "08:00",
+      dailyEnd: "18:00",
+      registrationClosesAt: `${day(11)} 20:00`,
+      courtIds: courts.map((c) => c.courtId),
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const id = made.data.tournamentId;
+    const publicToken = made.data.shareUrl.split("/events/")[1];
+    const division = await as(co.a)("POST", `/admin/tournaments/${id}/divisions`, {
+      name: "Paid Doubles",
+      format: "SingleElimination",
+      teamSize: 2,
+      capacity: 8,
+      entryFee: 500,
+      pointsToWin: 11,
+      winBy: 2,
+    });
+    assert.equal(division.status, 201, JSON.stringify(division.body));
+    assert.equal((await as(co.a)("POST", `/admin/tournaments/${id}/status`, { status: "Open" })).status, 200);
+    const pub = await ctx.api("GET", `/public/tournaments/${publicToken}`);
+    assert.equal(pub.data.tournament.paymentMethods.length, 2);
+    const key = pub.data.divisions.find((d) => d.name === "Paid Doubles").key;
+
+    const captain = await newPlayer();
+    const reg = await ctx.api("POST", `/player/tournaments/${publicToken}/divisions/${key}/register`, {
+      player: captain.token,
+      body: { name: "TLPE Team", paymentMethod: "GCASH" },
+    });
+    assert.equal(reg.status, 201, JSON.stringify(reg.body));
+    const transactionId = reg.data.checkoutUrl.split("/").pop();
+    tlpe.pay(transactionId);
+    assert.equal((await notify(co.a, tlpe.notification(transactionId, TLPE.a.secret))).data.outcome, "CONFIRMED");
+
+    const out = await ctx.api("POST", `/player/tournaments/teams/${reg.data.teamCode}/withdraw`, { player: captain.token });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.equal(out.data.refunded, 500);
+    const refund = tlpe.refunds.find((r) => r.transactionId === transactionId);
+    assert.equal(refund.partial, false);
+  });
+
+  it("disconnecting TLPE stops online booking for the company", async () => {
+    const res = await as(co.b)("DELETE", "/admin/company-payments");
+    assert.equal(res.status, 200);
+    assert.equal(res.data.payment.connected, false);
+    assert.equal(res.data.payment.provider, "xendit");
+    const page = await ctx.api("GET", `/public/book/${co.b.token}`);
+    assert.equal(page.status, 200);
+    assert.equal(page.data.payOnline, false);
+    assert.deepEqual(page.data.paymentMethods, []);
+  });
+});

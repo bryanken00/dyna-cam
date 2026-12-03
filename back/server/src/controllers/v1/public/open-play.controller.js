@@ -3,7 +3,7 @@ import { catchAsync, validateParams, validateQuery } from "../../../utils/catchA
 import { getCurrentTimestampLocal, moment } from "../../../utils/dateUtils.js";
 import { signUploadUrl } from "../../../utils/file/signedUrl.js";
 import { directionsUrl } from "../../../utils/maps.js";
-import { venuePaysOnline } from "../../../utils/companyPayments.js";
+import { venuePaymentMethods, venuePaysOnline } from "../../../utils/companyPayments.js";
 import { venueKey } from "../../../utils/venueFacts.js";
 import { firstName, LIVE_SIGNUP, sessionState } from "../../../utils/openPlay.js";
 import { playTokenParamsSchema, publicPlaySessionsQuerySchema } from "../../../validators/open-play.validator.js";
@@ -147,6 +147,9 @@ router.get(
         ...sessionView(session, now),
         cancelled: session.status === "Cancelled",
         payOnline,
+        // PLAN-012: the methods to pick from before paying (TLPE); empty otherwise
+        paymentMethods:
+          !session.hostName && Number(session.pricePerHead) > 0 ? await venuePaymentMethods(req.db, session.venueId) : [],
         players: going.map((g) => ({ firstName: firstName(g.name), level: g.skillLevel || null })),
       },
     });

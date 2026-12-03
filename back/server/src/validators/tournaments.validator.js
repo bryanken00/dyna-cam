@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { atMostTwoDecimals, emptyToUndefined, optionalString, queryEnum, queryInt } from "./_helpers.js";
 import { SKILL_LEVELS } from "../utils/venueFacts.js";
+import { paymentMethodField } from "./public.validator.js";
 
 /** PLAN-009 phase E: tournaments (controllers/v1/admin/tournaments, public/tournaments, player/tournaments). */
 
@@ -120,6 +121,8 @@ export const teamCodeParamsSchema = z.object({
 });
 export const registerTeamSchema = z.object({
   name: optionalString(60),
+  // PLAN-012: the method picked on our page (a TLPE company's checkout needs one)
+  paymentMethod: paymentMethodField(),
 });
 export const publicTournamentsQuerySchema = z.object({
   page: queryInt(1),

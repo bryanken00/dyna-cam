@@ -8,7 +8,7 @@ import { bookingManageUrl } from "../../../utils/clips.js";
 import { checkInBooking } from "../../../utils/bookingCheckIn.js";
 import { advanceSessions } from "../../../utils/sessions.js";
 import { runPaymentFollowUps } from "../../../utils/bookingPayments.js";
-import { isOnlinePaymentOn } from "../../../lib/payments/xendit.js";
+import { isOnlinePaymentOn } from "../../../lib/payments/index.js";
 import { paymentAccountForCompany } from "../../../utils/companyPayments.js";
 import { callerCompany, courtInCompany, inCompanyVenues } from "../../../utils/companyScope.js";
 import {
@@ -92,7 +92,7 @@ const peso = (amount) => `₱${amount.toLocaleString("en-PH")}`;
 const cancelMessage = (cash, online) => {
   const parts = [];
   if (cash > 0) parts.push(`refund ${peso(cash)} cash to the player`);
-  if (online.refunded > 0) parts.push(`${peso(online.refunded)} refunded online through Xendit`);
+  if (online.refunded > 0) parts.push(`${peso(online.refunded)} refunded online`);
   if (online.failed > 0) {
     parts.push(`the online refund of ${peso(online.failed)} failed — try it again or repay by hand`);
   }
@@ -464,7 +464,7 @@ router.post(
     // PLAN-008: the company's own Xendit pays the link
     if (payment === "Hold" && !isOnlinePaymentOn(await paymentAccountForCompany(req.db, callerCompany(req)))) {
       return res.sendError(
-        "Online payment isn't connected, so the player can't pay a link — make it Free, or connect Xendit (Payments → Online payment)",
+        "Online payment isn't connected, so the player can't pay a link — make it Free, or connect online payment (Payments → Online payment)",
         409
       );
     }

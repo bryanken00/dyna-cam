@@ -98,7 +98,7 @@ gets its doc when its work starts; the rest stay here.
 
 | # | Feature | New plan or CR on | Why |
 | --- | --- | --- | --- |
-| 1 | Subscription billing for companies (plans per venue / court / box, Xendit recurring) | Plan · back office → [PLAN-012](../PLAN-012-subscription-billing/plan.md) | DGSports' own revenue; the convenience fee is still an open question in PLAN-009 |
+| 1 | Subscription billing for companies (plans per venue / court / box, Xendit recurring) | Plan · back office → [PLAN-013](../PLAN-013-subscription-billing/plan.md) | DGSports' own revenue; the convenience fee is still an open question in PLAN-009 |
 | 2 | Occupancy and revenue reports, end-of-day close-out, CSV export | CR · Admin dashboard, Payments → [CR-061](../../change-requests/CR-061-owner-reports/request.md) | What venue owners pay for |
 | 3 | Highlight reels from a game's saves, with a share card | CR · CR-025 saves + box clipper → [CR-062](../../change-requests/CR-062-highlight-reels/request.md) | The product's clearest edge over a plain booking app |
 | 4 | Push and SMS/Viber notifications | Plan · player notifications | Reminders and Open Play changes reach players off-app. Also PLAN-009-player-community phase C (never built): Expo push to the app (`player_devices` tokens) for a new Open Play at a followed venue, a venue announcement, "starts in 1 hour" and a waitlist spot; in-app notifications exist only for hosted Open Play (`player_notifications`) |

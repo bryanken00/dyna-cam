@@ -1,4 +1,4 @@
-# PLAN-012 · Subscription billing for companies — Checklist
+# PLAN-013 · Subscription billing for companies — Checklist
 
 > Tick items as they land. Plan: [plan.md](plan.md)
 
@@ -200,5 +200,5 @@
 - [ ] Tried in the browser: onboard a company on a plan → trial ends → statement → Owner pays in
       Admin → overdue → suspended → pays → reactivated
 - [ ] PLAN-009's convenience-fee question closed with the decision made here
-- [ ] Changelog entry added in `docs/changelog/unpublished/` (`ref: PLAN-012`), one per shipped phase
+- [ ] Changelog entry added in `docs/changelog/unpublished/` (`ref: PLAN-013`), one per shipped phase
 - [ ] `plan.md` status set to `Done`

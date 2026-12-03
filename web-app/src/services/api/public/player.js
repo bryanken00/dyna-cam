@@ -255,9 +255,14 @@ export const getRecentVenuesApi = async () => {
 
 // ── PLAN-009 phase C: Open Play spots ────────────────────────────────────────
 
-// Take a spot → { signupCode, status: "Confirmed"|"Pending", checkoutUrl } (pay at checkoutUrl)
-export const joinOpenPlayApi = async (playToken) => {
-  const response = await playerAxios.post(`/api/v1/player/play/sessions/${playToken}/join`);
+// PLAN-012: a pay call's body — the method picked on our page (TLPE venues), else empty
+const payBody = (paymentMethod) => (paymentMethod ? { paymentMethod } : {});
+
+// Take a spot → { signupCode, status: "Confirmed"|"Pending", checkoutUrl } (pay at checkoutUrl).
+// Takes the playToken, or { playToken, paymentMethod } (PLAN-012)
+export const joinOpenPlayApi = async (arg) => {
+  const { playToken, paymentMethod } = typeof arg === "string" ? { playToken: arg } : arg;
+  const response = await playerAxios.post(`/api/v1/player/play/sessions/${playToken}/join`, payBody(paymentMethod));
   return response.data;
 };
 
@@ -268,9 +273,11 @@ export const getMyPlaySpotsApi = async (when = "upcoming") => {
   return response.data;
 };
 
-// The spot's checkout (again) → { paid, checkoutUrl }
-export const payPlaySpotApi = async (signupCode) => {
-  const response = await playerAxios.post(`/api/v1/player/play/signups/${signupCode}/pay`);
+// The spot's checkout (again) → { paid, checkoutUrl }. Takes the signupCode, or
+// { signupCode, paymentMethod } (PLAN-012)
+export const payPlaySpotApi = async (arg) => {
+  const { signupCode, paymentMethod } = typeof arg === "string" ? { signupCode: arg } : arg;
+  const response = await playerAxios.post(`/api/v1/player/play/signups/${signupCode}/pay`, payBody(paymentMethod));
   return response.data;
 };
 
@@ -291,10 +298,10 @@ export const getMyPlayQueueApi = async (signupCode) => {
 // ── PLAN-009 phase E: tournaments ────────────────────────────────────────────
 
 // Register a team (the caller is captain) → { teamCode, status, inviteUrl, checkoutUrl }
-export const registerTeamApi = async ({ tournamentKey, divisionKey, name }) => {
+export const registerTeamApi = async ({ tournamentKey, divisionKey, name, paymentMethod }) => {
   const response = await playerAxios.post(
     `/api/v1/player/tournaments/${tournamentKey}/divisions/${divisionKey}/register`,
-    name ? { name } : {},
+    { ...(name ? { name } : {}), ...payBody(paymentMethod) },
   );
   return response.data;
 };
@@ -308,8 +315,12 @@ export const joinTeamApi = async (inviteToken) => {
 // My teams → { teams: [{ teamCode, name, status, paymentStatus, captain, inviteUrl, canWithdraw, tournament, matches }] }
 export const getMyTeamsApi = async () => (await playerAxios.get("/api/v1/player/tournaments/mine")).data;
 
-// The entry's checkout (again), captain only → { paid, checkoutUrl }
-export const payTeamApi = async (teamCode) => (await playerAxios.post(`/api/v1/player/tournaments/teams/${teamCode}/pay`, {})).data;
+// The entry's checkout (again), captain only → { paid, checkoutUrl }. Takes the teamCode, or
+// { teamCode, paymentMethod } (PLAN-012)
+export const payTeamApi = async (arg) => {
+  const { teamCode, paymentMethod } = typeof arg === "string" ? { teamCode: arg } : arg;
+  return (await playerAxios.post(`/api/v1/player/tournaments/teams/${teamCode}/pay`, payBody(paymentMethod))).data;
+};
 
 // Withdraw before the draw, captain only → { refunded, refundFailed }
 export const withdrawTeamApi = async (teamCode) =>

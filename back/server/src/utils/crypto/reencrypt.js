@@ -17,7 +17,14 @@ export const ENCRYPTED_COLUMNS = [
   {
     table: "companies",
     id: "companyId",
-    columns: ["xenditSecretKeyEnc", "xenditCallbackTokenEnc"],
+    // PLAN-012: TLPE's Authorization / Secret and the Billeroo token too
+    columns: [
+      "xenditSecretKeyEnc",
+      "xenditCallbackTokenEnc",
+      "tlpeAuthorizationEnc",
+      "tlpeSecretEnc",
+      "billerooTokenEnc",
+    ],
   },
   // CR-056: super admins' authenticator secrets
   { table: "platform_admins", id: "platformAdminId", columns: ["totpSecret"] },
@@ -28,7 +35,7 @@ export const ENCRYPTED_COLUMNS = [
  * transaction per table; each row is locked and re-read, so a value saved
  * meanwhile isn't overwritten with an older one. A value no key can read is
  * left as it is and counted as `unreadable` (those cameras / Drive sign-ins /
- * Xendit keys have to be entered again).
+ * Xendit / TLPE / Billeroo keys have to be entered again).
  *
  * @param {import("mysql2/promise").Pool | import("mysql2/promise").Connection} sql -
  *   a mysql2 pool or connection (not the app's `Database` wrapper)

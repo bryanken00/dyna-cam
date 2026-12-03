@@ -31,6 +31,7 @@ import SectionLabel from "../../../components/SectionLabel";
 import Spinner from "../../../components/Spinner";
 import BookingDatePicker from "../../../components/BookingDatePicker";
 import CourtSlotPicker from "../../../components/CourtSlotPicker";
+import PaymentMethodPicker from "../../../components/PaymentMethodPicker";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 import PayHoldButton from "../../../components/player/PayHoldButton";
 import { getImageUrl } from "../../../utils/upload";
@@ -100,6 +101,10 @@ const BookPage = () => {
     handleBook,
     payOnline,
     paymentSandbox,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    needsPaymentMethod,
     isBooking,
     bookError,
     hold,
@@ -445,19 +450,28 @@ const BookPage = () => {
                             style={{ color: "var(--color-text-secondary)" }}
                           />
                           <span>
-                            {paymentSandbox
-                              ? `Pay ${formatPeso(picked.total)} on a test checkout — no real money moves.`
-                              : `Pay ${formatPeso(picked.total)} with GCash, Maya or a card on Xendit's secure page.`}{" "}
+                            {paymentMethods.length > 0
+                              ? `Pay ${formatPeso(picked.total)} on TLPE's secure page with the method you pick below.`
+                              : paymentSandbox
+                                ? `Pay ${formatPeso(picked.total)} on a test checkout — no real money moves.`
+                                : `Pay ${formatPeso(picked.total)} with GCash, Maya or a card on Xendit's secure page.`}{" "}
                             The court is yours once it&apos;s paid — we hold it for {page.rules.onlineHoldMinutes} minutes
                             while you pay. Cancel up to {page.rules.cancelCutoffHours} hours before for a full refund.
                           </span>
                         </div>
 
+                        <PaymentMethodPicker
+                          methods={paymentMethods}
+                          value={paymentMethod}
+                          onChange={setPaymentMethod}
+                          disabled={isBooking}
+                        />
+
                         <Button
                           type="submit"
                           size="lg"
                           className="w-full mt-5 h-12"
-                          disabled={isBooking || playerLoading || !player}
+                          disabled={isBooking || playerLoading || !player || needsPaymentMethod}
                         >
                           {isBooking ? <Loader2 className="animate-spin" /> : <CalendarCheck />}
                           {picked.runs.length === 1

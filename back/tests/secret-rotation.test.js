@@ -136,8 +136,16 @@ describe("re-encrypt script (CR-054)", () => {
   it("moves every value to the current key, leaves unreadable ones, and is safe to re-run", async () => {
     const oldBox = createSecretBox({ current: OLD });
     await ctx.sql.query(
-      `UPDATE companies SET xenditSecretKeyEnc = ?, xenditCallbackTokenEnc = ? WHERE companyId = ?`,
-      [encryptV1(OLD, "xnd_development_abc"), oldBox.encrypt("callback-token"), companyId]
+      `UPDATE companies SET xenditSecretKeyEnc = ?, xenditCallbackTokenEnc = ?,
+         tlpeAuthorizationEnc = ?, tlpeSecretEnc = ?, billerooTokenEnc = ? WHERE companyId = ?`,
+      [
+        encryptV1(OLD, "xnd_development_abc"),
+        oldBox.encrypt("callback-token"),
+        oldBox.encrypt("tlpe-authorization"),
+        oldBox.encrypt("tlpe-secret"),
+        oldBox.encrypt("billeroo-token"),
+        companyId,
+      ]
     );
     const [[device]] = await ctx.sql.query(`SELECT COUNT(*) AS n FROM devices`);
     assert.equal(device.n, 0, "no boxes in a fresh database");
@@ -153,7 +161,15 @@ describe("re-encrypt script (CR-054)", () => {
     assert.match(untouched.xenditSecretKeyEnc, /^v1:/, "a dry run writes nothing");
 
     const report = await reencryptSecrets(ctx.sql, { box: rotated });
-    for (const column of ["xenditSecretKeyEnc", "xenditCallbackTokenEnc"]) {
+    // PLAN-012: TLPE's and Billeroo's keys move too
+    const companyColumns = [
+      "xenditSecretKeyEnc",
+      "xenditCallbackTokenEnc",
+      "tlpeAuthorizationEnc",
+      "tlpeSecretEnc",
+      "billerooTokenEnc",
+    ];
+    for (const column of companyColumns) {
       const row = report.find((entry) => entry.column === column);
       assert.equal(row.reencrypted, 1, column);
       assert.equal(row.unreadable, 0, column);
@@ -166,6 +182,13 @@ describe("re-encrypt script (CR-054)", () => {
     const newOnly = createSecretBox({ current: NEW });
     assert.equal(newOnly.decrypt(saved.xenditSecretKeyEnc), "xnd_development_abc");
     assert.equal(newOnly.decrypt(saved.xenditCallbackTokenEnc), "callback-token");
+    const [[tlpe]] = await ctx.sql.query(
+      `SELECT tlpeAuthorizationEnc, tlpeSecretEnc, billerooTokenEnc FROM companies WHERE companyId = ?`,
+      [companyId]
+    );
+    assert.equal(newOnly.decrypt(tlpe.tlpeAuthorizationEnc), "tlpe-authorization");
+    assert.equal(newOnly.decrypt(tlpe.tlpeSecretEnc), "tlpe-secret");
+    assert.equal(newOnly.decrypt(tlpe.billerooTokenEnc), "billeroo-token");
 
     const again = await reencryptSecrets(ctx.sql, { box: rotated });
     assert.equal(

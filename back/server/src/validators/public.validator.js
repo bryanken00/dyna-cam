@@ -9,6 +9,22 @@ import { bookingDate, bookingLength, startTime } from "./bookings.validator.js";
 // up front keeps junk out of the queries and the logs.
 const token = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, "Invalid link");
 
+/**
+ * PLAN-012: the payment method a player picked on our page (a TLPE company's
+ * options; Xendit companies send none). Checked against the company's list later.
+ */
+export const paymentMethodField = () =>
+  emptyToUndefined(
+    z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_.-]{1,60}$/, "Choose a payment method")
+      .optional()
+  );
+
+/** PLAN-012: a pay call's body — `{ paymentMethod? }`, and an empty body is fine. */
+export const payBodySchema = z.preprocess((body) => body ?? {}, z.object({ paymentMethod: paymentMethodField() }));
+
 // /courts/:qrToken
 export const courtTokenParamsSchema = z.object({ qrToken: token });
 
@@ -134,6 +150,8 @@ export const publicBookingSchema = z
     .enum(["Online"], { message: "Booking online is paid online — pay at the counter is no longer offered" })
     .optional()
     .default("Online"),
+  // PLAN-012: the method picked on our page (a TLPE company's checkout needs one)
+  paymentMethod: paymentMethodField(),
   })
   .refine((b) => b.slots || (b.courtKey && b.startTime && b.durationMinutes), {
     message: "Pick a court and a time",

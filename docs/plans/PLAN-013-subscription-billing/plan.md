@@ -1,4 +1,4 @@
-# PLAN-012 · Subscription billing for companies
+# PLAN-013 · Subscription billing for companies
 
 > **Status:** Draft · **Created:** 2026-12-03 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [PLAN-011](../PLAN-011-system-review-fixes/plan.md) (Backlog #1) · [PLAN-008](../PLAN-008-multi-company-saas/plan.md) (companies, back office, each company's own Xendit) · [PLAN-009](../PLAN-009-player-app-pickleball/plan.md) (the convenience-fee question) · [CR-055](../../change-requests/CR-055-monitoring-and-job-safety/request.md) (job runner) · [CR-056](../../change-requests/CR-056-account-security-hardening/request.md) (what a suspended company's boxes do)
@@ -458,3 +458,4 @@ Business decisions. Each has a recommended default, and none of them blocks phas
 ## Revisions
 
 - 2026-12-03: Created (PLAN-011 Backlog #1).
+- 2026-12-03: Renumbered from PLAN-012, which [TLPE online payments and Billeroo](../PLAN-012-tlpe-billeroo-payments/plan.md) (built 2026-12-02 on its own branch) already had. Companies can now take payments through TLPE as well as Xendit. Check whether subscription charges should also go through a company's chosen provider, or always through DGSports' own Xendit.

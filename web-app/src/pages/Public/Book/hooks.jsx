@@ -159,6 +159,8 @@ export const useBookPageHooks = () => {
     leavingOnPurpose = true;
   }, []);
   const [bookError, setBookError] = useState("");
+  // PLAN-012: the method picked on this page (a TLPE venue); none for Xendit
+  const [paymentMethod, setPaymentMethod] = useState("");
   const [isRedirecting, setIsRedirecting] = useState(false);
   // BUG-027: back from the checkout through the browser's back button (the page restored
   // from its cache): the Book button mustn't stay spinning, and leaving warns again
@@ -180,6 +182,8 @@ export const useBookPageHooks = () => {
   const payOnline = !!pageData?.payOnline;
   // CR-033: online payment is the built-in test checkout, not Xendit
   const paymentSandbox = !!pageData?.paymentSandbox;
+  const paymentMethods = useMemo(() => pageData?.paymentMethods || [], [pageData]);
+  const needsPaymentMethod = paymentMethods.length > 0 && !paymentMethod;
 
   // The picks shown: the chosen date's only
   const picks = useMemo(() => new Set((date && picksByDate[date]) || []), [picksByDate, date]);
@@ -309,7 +313,13 @@ export const useBookPageHooks = () => {
       bookMutation.mutate(
         {
           bookingToken,
-          body: { date, slots, phone: values.phone.trim() || null, payMethod: "Online" },
+          body: {
+            date,
+            slots,
+            phone: values.phone.trim() || null,
+            payMethod: "Online",
+            ...(paymentMethod ? { paymentMethod } : {}),
+          },
         },
         {
           onSuccess: (response) => {
@@ -345,7 +355,7 @@ export const useBookPageHooks = () => {
         },
       );
     },
-    [picked, bookMutation, bookingToken, date, navigate, refetchAvailability, refetch, refetchHold],
+    [picked, bookMutation, bookingToken, date, paymentMethod, navigate, refetchAvailability, refetch, refetchHold],
   );
 
   // Where Google brings a signed-out player back to: this page with their picks
@@ -399,6 +409,10 @@ export const useBookPageHooks = () => {
     handleBook: form.handleSubmit(handleBook),
     payOnline,
     paymentSandbox,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    needsPaymentMethod,
     isBooking: bookMutation.isPending || isRedirecting,
     bookError,
   };
