@@ -191,9 +191,18 @@ export const removePlayerPhotoApi = async () => {
 
 // The game log → { upcoming: [booking], past: [booking], pagination }
 // booking: { bookingCode, venueName, courtName, startAt, endAt, status, paymentStatus, price,
-//            bookingUrl, games: [{ startAt, endAt, status, gameUrl, driveUrl }] }
+//            bookingUrl, pay, games: [{ startAt, endAt, status, gameUrl, driveUrl }] }
+// pay (CR-057): { total, payBy, bookings, manageToken } while it waits for payment, else null —
+//   the whole order's total (one checkout pays it all)
 export const getPlayerGamesApi = async ({ page = 1, limit = 10 } = {}) => {
   const response = await playerAxios.get("/api/v1/player/games", { params: { page, limit } });
+  return response.data;
+};
+
+// CR-057: the player's booking still waiting for payment (one order at most, BUG-042)
+// → { hold: { venueName, startAt, bookingUrl, total, payBy, bookings, manageToken } | null }
+export const getOpenHoldApi = async () => {
+  const response = await playerAxios.get("/api/v1/player/bookings/open-hold");
   return response.data;
 };
 

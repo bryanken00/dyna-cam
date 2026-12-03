@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import dayjs from "dayjs";
 
 import { usePlayerSignedIn } from "../../../store/playerStore";
+import { usePayHold } from "../../../hooks/usePayHold";
 import {
   useGetPlayerFollows,
   useGetPlayerGames,
@@ -139,9 +140,15 @@ export const useMyGamesHooks = () => {
   const handleOlder = useCallback(() => setPage((p) => p + 1), []);
   const handleNewer = useCallback(() => setPage((p) => Math.max(1, p - 1)), []);
 
+  // CR-057: "Pay ₱X by h:mm" on a booking still waiting for payment (the whole order)
+  const { payHold, isPayingHold, payError } = usePayHold();
+
   return {
     signedIn,
     player: meData?.data?.player || null,
+    payHold,
+    isPayingHold,
+    payError,
     // Upcoming ones come with page 1 only
     upcoming: page === 1 ? log?.upcoming || [] : [],
     past: log?.past || [],

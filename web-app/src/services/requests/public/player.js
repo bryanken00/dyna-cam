@@ -9,6 +9,7 @@ import {
   getRecentVenuesApi,
   savePlayerSportApi,
   unfollowVenueApi,
+  getOpenHoldApi,
   getPlayerGamesApi,
   getPlayerMeApi,
   logoutPlayerApi,
@@ -44,6 +45,19 @@ export const useGetPlayerGames = (page) => {
     enabled: signedIn,
     staleTime: 30 * 1000,
     placeholderData: keepPreviousData,
+    retry: retryUnless401,
+  });
+};
+
+// Query: CR-057 — the player's booking still waiting for payment, for Book's banner
+export const useGetOpenHold = () => {
+  const signedIn = usePlayerSignedIn();
+  return useQuery({
+    queryKey: ["player", "openHold"],
+    queryFn: getOpenHoldApi,
+    enabled: signedIn,
+    staleTime: 15 * 1000,
+    refetchInterval: 60 * 1000,
     retry: retryUnless401,
   });
 };

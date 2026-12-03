@@ -44,8 +44,7 @@ const CourtSlotPicker = ({
         className="m-0"
         style={{ fontSize: 13.5, color: "var(--color-error)" }}
       >
-        {apiErrorMessage(error) ||
-          "Couldn't load the free times. Try again."}
+        {apiErrorMessage(error) || "Couldn't load the free times. Try again."}
       </p>
     );
   }
@@ -74,8 +73,11 @@ const CourtSlotPicker = ({
   }
 
   // CR-049: "12 AM · Fri" for an hour past midnight
-  const nextWeekday = availability.date ? dayjs(availability.date).add(1, "day").format("ddd") : "next day";
-  const hourLabel = (s) => `${formatSlotHour(s.startTime)}${s.nextDay ? ` · ${nextWeekday}` : ""}`;
+  const nextWeekday = availability.date
+    ? dayjs(availability.date).add(1, "day").format("ddd")
+    : "next day";
+  const hourLabel = (s) =>
+    `${formatSlotHour(s.startTime)}${s.nextDay ? ` · ${nextWeekday}` : ""}`;
   const whyNot = (s) => REASON_LABEL[s.reason] || unavailableLabel;
 
   return (
@@ -94,51 +96,64 @@ const CourtSlotPicker = ({
           </div>
           {court.slots.some((s) => s.available || s.current) ? (
             <div className={`grid ${columnsClassName} gap-2`}>
-              {court.slots.map((s) => (
-                <PickChip
-                  key={s.startTime}
-                  selected={
-                    s.current ||
-                    (isPicked
-                      ? isPicked(court.key, s.startTime)
-                      : slot?.courtKey === court.key &&
-                        slot?.startTime === s.startTime)
-                  }
-                  disabled={!s.available}
-                  onClick={() => onPick(court.key, s.startTime)}
-                  label={`${decodeHTML(court.name)} at ${hourLabel(s)}${
-                    s.current
-                      ? ", your booking"
-                      : s.available
-                        ? ""
-                        : `, ${whyNot(s).toLowerCase()}`
-                  }`}
-                  className="py-2 flex flex-col items-center"
-                >
-                  <span
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 500,
-                      // Struck through only when something's on it (taken / closed)
-                      textDecoration:
-                        s.available || s.current || s.reason === "past" || s.reason === "noPrice"
-                          ? "none"
-                          : "line-through",
-                    }}
+              {court.slots.map((s) => {
+                const selected =
+                  s.current ||
+                  (isPicked
+                    ? isPicked(court.key, s.startTime)
+                    : slot?.courtKey === court.key &&
+                      slot?.startTime === s.startTime);
+                return (
+                  <PickChip
+                    key={s.startTime}
+                    selected={selected}
+                    strong
+                    disabled={!s.available}
+                    onClick={() => onPick(court.key, s.startTime)}
+                    label={`${decodeHTML(court.name)} at ${hourLabel(s)}${
+                      s.current
+                        ? ", your booking"
+                        : s.available
+                          ? ""
+                          : `, ${whyNot(s).toLowerCase()}`
+                    }`}
+                    className="py-2 flex flex-col items-center"
                   >
-                    {hourLabel(s)}
-                  </span>
-                  <span
-                    style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}
-                  >
-                    {s.current
-                      ? "Yours"
-                      : s.available
-                        ? `${s.now ? "Now · " : ""}${formatPeso(s.price)}`
-                        : whyNot(s)}
-                  </span>
-                </PickChip>
-              ))}
+                    <span
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 500,
+                        // Struck through only when something's on it (taken / closed)
+                        textDecoration:
+                          s.available ||
+                          s.current ||
+                          s.reason === "past" ||
+                          s.reason === "noPrice"
+                            ? "none"
+                            : "line-through",
+                      }}
+                    >
+                      {hourLabel(s)}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        // CR-057: on a picked (filled) hour the chip's own text colour
+                        color: selected
+                          ? "currentColor"
+                          : "var(--color-text-muted)",
+                        opacity: selected ? 0.9 : 1,
+                      }}
+                    >
+                      {s.current
+                        ? "Yours"
+                        : s.available
+                          ? `${s.now ? "Now · " : ""}${formatPeso(s.price)}`
+                          : whyNot(s)}
+                    </span>
+                  </PickChip>
+                );
+              })}
             </div>
           ) : (
             <p

@@ -12,9 +12,11 @@ import { zPhone } from "../../../utils/phoneFormat";
 import { useGetAvailability, useGetBookingPage } from "../../../services/requests/public/bookings";
 import {
   useCreatePlayerBooking,
+  useGetOpenHold,
   useGetPlayerMe,
   useProfileRedirect,
 } from "../../../services/requests/public/player";
+import { usePayHold } from "../../../hooks/usePayHold";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 
 // Mirrors publicBookingSchema — PLAN-006: the name and email are the signed-in
@@ -259,6 +261,36 @@ export const useBookPageHooks = () => {
     };
   }, [runs]);
 
+  // ─── CR-057: a booking still waiting for payment (BUG-042: none new until it's paid) ───
+  const { data: holdData, refetch: refetchHold } = useGetOpenHold();
+  const hold = holdData?.data?.hold || null;
+  const markLeaving = useCallback(() => {
+    leavingOnPurpose = true; // off to its checkout — not "leaving with unsaved picks"
+  }, []);
+  const { payHold, isPayingHold, payError: holdPayError } = usePayHold({ beforeLeave: markLeaving });
+  const handlePayHold = useCallback(() => payHold(hold?.manageToken), [payHold, hold]);
+
+  // ─── CR-057: on a phone the summary sits below the whole grid — a bar keeps the
+  // total and Review in view until the summary itself is on screen ───
+  // The bar goes only once the summary's total row is wholly on screen ABOVE the tab bar
+  // (4rem + the safe area; 96 px covers both) — a sliver of the card's empty top peeking
+  // out under the grid doesn't count.
+  const [summaryEl, setSummaryEl] = useState(null);
+  const [totalEl, setTotalEl] = useState(null);
+  const [summaryInView, setSummaryInView] = useState(false);
+  useEffect(() => {
+    if (!totalEl || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver(([entry]) => setSummaryInView(entry.isIntersecting), {
+      rootMargin: "0px 0px -96px 0px",
+      threshold: 1,
+    });
+    observer.observe(totalEl);
+    return () => observer.disconnect();
+  }, [totalEl]);
+  const handleReview = useCallback(() => {
+    summaryEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [summaryEl]);
+
   const handleBook = useCallback(
     (values) => {
       if (!picked) return;
@@ -302,6 +334,8 @@ export const useBookPageHooks = () => {
           },
           onError: (err) => {
             setBookError(bookErrorMessage(err));
+            // BUG-042: another booking is waiting for payment — its banner shows up top
+            if (err?.response?.data?.code === "UNPAID_BOOKING") refetchHold();
             // Taken meanwhile, or the page is out of date: show the real state
             if ([400, 409].includes(err?.response?.status)) refetchAvailability();
             if (err?.response?.status === 404) refetch();
@@ -309,7 +343,7 @@ export const useBookPageHooks = () => {
         },
       );
     },
-    [picked, bookMutation, bookingToken, date, navigate, refetchAvailability, refetch],
+    [picked, bookMutation, bookingToken, date, navigate, refetchAvailability, refetch, refetchHold],
   );
 
   // Where Google brings a signed-out player back to: this page with their picks
@@ -348,6 +382,16 @@ export const useBookPageHooks = () => {
     picked,
     handlePickDate,
     handleTogglePick,
+    // CR-057
+    hold,
+    handlePayHold,
+    isPayingHold,
+    holdPayError,
+    refetchHold,
+    summaryRef: setSummaryEl,
+    summaryTotalRef: setTotalEl,
+    showReviewBar: Boolean(picked) && !summaryInView,
+    handleReview,
     handleClearPicks,
     form,
     handleBook: form.handleSubmit(handleBook),

@@ -299,10 +299,72 @@ const MINE = `b.status NOT IN ('Deleted', 'Expired')
   AND (b.playerId = ? OR (b.playerId IS NULL AND b.email = ?))`;
 
 const BOOKING_SELECT = `SELECT b.bookingId, b.bookingCode, b.manageToken, b.startAt, b.endAt,
-         b.status, b.paymentStatus, b.price, c.name AS courtName, v.name AS venueName
+         b.status, b.paymentStatus, b.price, b.orderId, b.holdExpiresAt,
+         c.name AS courtName, v.name AS venueName
   FROM bookings b
   JOIN courts c ON c.courtId = b.courtId
   JOIN venues v ON v.venueId = b.venueId`;
+
+/** A booking still waiting for payment whose hold hasn't run out. */
+const isOpenHold = (b, now) =>
+  b.status === "Pending" && b.paymentStatus === "Unpaid" && Boolean(b.holdExpiresAt) && b.holdExpiresAt > now;
+
+/**
+ * CR-057: what paying an open hold costs and by when. Pay charges the whole order (CR-047:
+ * one invoice), so a booking of an order is paid with its order's total and earliest hold.
+ * → Map of orderId → { total, payBy, bookings }
+ */
+const openOrderTotals = async (db, rows, now) => {
+  const orderIds = [...new Set(rows.filter((b) => b.orderId && isOpenHold(b, now)).map((b) => b.orderId))];
+  if (orderIds.length === 0) return new Map();
+  const totals = await db.query(
+    `SELECT orderId, SUM(price) AS total, MIN(holdExpiresAt) AS payBy, COUNT(*) AS bookings
+     FROM bookings
+     WHERE orderId IN (${orderIds.map(() => "?").join(", ")})
+       AND status = 'Pending' AND paymentStatus = 'Unpaid' AND holdExpiresAt > ?
+     GROUP BY orderId`,
+    [...orderIds, now]
+  );
+  return new Map(totals.map((t) => [t.orderId, t]));
+};
+
+/** CR-057: `{ total, payBy, bookings, manageToken }` for an open hold, else null. */
+const payView = (b, orders, now) => {
+  if (!isOpenHold(b, now)) return null;
+  const order = b.orderId ? orders.get(b.orderId) : null;
+  return {
+    total: Number(order ? order.total : b.price),
+    payBy: order ? order.payBy : b.holdExpiresAt,
+    bookings: order ? Number(order.bookings) : 1,
+    // the booking's own link is the credential its page pays with (the player's own data)
+    manageToken: b.manageToken,
+  };
+};
+
+/**
+ * CR-057: the signed-in player's open unpaid booking (BUG-042: at most one order, at any
+ * venue) for the Book page's banner — or null. No business IDs.
+ */
+export const openHold = async (db, playerId) => {
+  const now = getCurrentTimestampLocal();
+  const rows = await db.query(
+    `${BOOKING_SELECT}
+     WHERE b.playerId = ? AND b.status = 'Pending' AND b.paymentStatus = 'Unpaid'
+       AND b.holdExpiresAt IS NOT NULL AND b.holdExpiresAt > ?
+     ORDER BY b.startAt ASC
+     LIMIT 1`,
+    [playerId, now]
+  );
+  if (rows.length === 0) return null;
+  const b = rows[0];
+  const pay = payView(b, await openOrderTotals(db, rows, now), now);
+  return {
+    venueName: b.venueName,
+    startAt: b.startAt,
+    bookingUrl: bookingManageUrl(b.manageToken),
+    ...pay,
+  };
+};
 
 /**
  * Upcoming bookings (all, soonest first) and one page of past ones (latest
@@ -343,6 +405,7 @@ export const gameLog = async (db, player, { page = 1, limit = 10 } = {}) => {
       )
     : [];
 
+  const orders = await openOrderTotals(db, upcoming, now);
   const view = (b) => ({
     bookingCode: b.bookingCode,
     venueName: b.venueName,
@@ -353,6 +416,8 @@ export const gameLog = async (db, player, { page = 1, limit = 10 } = {}) => {
     paymentStatus: b.paymentStatus,
     price: Number(b.price),
     bookingUrl: bookingManageUrl(b.manageToken),
+    // CR-057: Play's "Pay ₱X by h:mm" — null unless it's waiting for payment
+    pay: payView(b, orders, now),
     games: games
       .filter((g) => g.bookingId === b.bookingId)
       .map((g) => ({

@@ -501,4 +501,81 @@ describe("booking settings and closures (PLAN-003 Phase A)", () => {
       assert.equal(await findConflict(ctx.sql, { ...on(5, 60), checkHours: false }), null);
     });
   });
+
+  // CR-060: the card says whether players can book the venue online, and what's missing
+  describe("online booking checks (CR-060)", () => {
+    const GOOGLE = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_LOGIN_REDIRECT_URI"];
+    const saved = {};
+    before(() => {
+      for (const k of [...GOOGLE, "PAYMENT_SANDBOX"]) saved[k] = process.env[k];
+      Object.assign(process.env, {
+        GOOGLE_CLIENT_ID: "test-client",
+        GOOGLE_CLIENT_SECRET: "test-secret",
+        GOOGLE_LOGIN_REDIRECT_URI: "http://api.test/api/v1/auth/google/callback",
+      });
+    });
+    after(() => {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    });
+
+    const missing = async (venueId) => {
+      const res = await getSettings(venueId);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      const { ready, checks } = res.data.settings.onlineBooking;
+      assert.deepEqual(
+        checks.map((c) => c.key),
+        ["venueActive", "bookingLink", "activeCourt", "openingHours", "prices", "onlinePayment", "playerSignIn"]
+      );
+      const off = checks.filter((c) => !c.ok).map((c) => c.key);
+      assert.equal(ready, off.length === 0);
+      return off;
+    };
+
+    it("lists what a new venue lacks, and nothing once it's all set up", async () => {
+      const venueId = await newVenue("Ready Check Courts");
+      assert.deepEqual(await missing(venueId), ["bookingLink", "activeCourt", "openingHours", "prices"]);
+
+      await newCourt(venueId);
+      const put = await putSettings(
+        {
+          hours: EVERY_DAY.map((dayOfWeek) => ({ dayOfWeek, opensAt: "06:00", closesAt: "22:00" })),
+          rates: [{ name: "Normal", daysOfWeek: EVERY_DAY, startTime: "06:00", endTime: "22:00", pricePerHour: 600 }],
+        },
+        venueId
+      );
+      assert.equal(put.status, 200, JSON.stringify(put.body));
+      assert.equal((await call("POST", `/admin/booking-settings/${venueId}/link`)).status, 200);
+      assert.deepEqual(await missing(venueId), []);
+
+      // The link turned off, or the venue made Inactive, shows up again
+      assert.equal((await call("DELETE", `/admin/booking-settings/${venueId}/link`)).status, 200);
+      assert.deepEqual(await missing(venueId), ["bookingLink"]);
+      await call("POST", `/admin/booking-settings/${venueId}/link`);
+      await ctx.sql.query(`UPDATE venues SET status = 'Inactive' WHERE venueId = ?`, [venueId]);
+      assert.deepEqual(await missing(venueId), ["venueActive"]);
+      await ctx.sql.query(`UPDATE venues SET status = 'Active' WHERE venueId = ?`, [venueId]);
+    });
+
+    it("names online payment when the company has no Xendit (and no sandbox), and sign-in when it's off", async () => {
+      const venueId = await newVenue("No Payment Courts");
+      process.env.PAYMENT_SANDBOX = "";
+      try {
+        assert.ok((await missing(venueId)).includes("onlinePayment"));
+      } finally {
+        process.env.PAYMENT_SANDBOX = saved.PAYMENT_SANDBOX;
+      }
+      process.env.GOOGLE_CLIENT_ID = "";
+      try {
+        assert.ok((await missing(venueId)).includes("playerSignIn"));
+      } finally {
+        process.env.GOOGLE_CLIENT_ID = "test-client";
+      }
+      // Yes / no only — nothing about the account
+      const res = await getSettings(venueId);
+      assert.doesNotMatch(JSON.stringify(res.data.settings.onlineBooking), /xnd_|secret|token/i);
+    });
+  });
 });

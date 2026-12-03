@@ -42,9 +42,9 @@
 
 ## Phase 5 · Player booking on phones (branch `cr/review-2026-12-03-player`)
 
-- [ ] CR-057: sticky Book bar, clear picked hours, unpaid-hold Pay button and banner, 44px targets
-- [ ] BUG-050: every line of its `fix.md` ticked
-- [ ] Tried on a phone at 360 px: pick hours on two courts → pay (sandbox) → back out of Xendit → Pay again from Play
+- [ ] CR-057: sticky Book bar, clear picked hours, unpaid-hold Pay button and banner, 44px targets — built, tested and tried at 360 px 2026-12-03; only the requester's sign-off is left
+- [x] BUG-050: every line of its `fix.md` ticked
+- [x] Tried on a phone at 360 px: pick hours on two courts → pay (sandbox) → back out of Xendit → Pay again from Play — 2026-12-03 in a 360 px phone browser (Android Chrome emulation), not a physical phone; the dev venue has one court, so two separate stretches on it (still one two-game order)
 
 ## Phase 6 · Admin desk (branch `cr/review-2026-12-03-admin`)
 

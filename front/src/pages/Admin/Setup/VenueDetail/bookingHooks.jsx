@@ -32,6 +32,8 @@ export const useVenueBookingHooks = (venueId, { isDeleted = false } = {}) => {
   const { hasPermission } = usePermissions();
   const canReadBookings = hasPermission("bookings", null, "read");
   const canWriteBookings = hasPermission("bookings", null, "write") && !isDeleted;
+  // CR-060: the "set up online payment" hint links to Payments only for staff who can open it
+  const canOpenPayments = hasPermission("payments", null, "read");
 
   // ─── State ─────────────────────────────────────────────────────────
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
@@ -233,6 +235,7 @@ export const useVenueBookingHooks = (venueId, { isDeleted = false } = {}) => {
   return {
     canReadBookings,
     canWriteBookings,
+    canOpenPayments,
     // settings
     settings,
     settingsLoading,

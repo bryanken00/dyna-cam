@@ -7,6 +7,7 @@ import { requirePlayer } from "../../../middlewares/playerAuth.middleware.js";
 import { sessionReply } from "../../../utils/playerTokens.js";
 import {
   gameLog,
+  openHold,
   playerView,
   redeemSignInCode,
   revokeRefreshToken,
@@ -147,6 +148,20 @@ router.get(
   catchAsync(async (req, res) => {
     const log = await gameLog(req.db, req.player, req.query);
     return res.sendSuccess("Game log", log);
+  })
+);
+
+/**
+ * GET /bookings/open-hold — CR-057: the player's booking still waiting for payment (one
+ * order at most, BUG-042), for the "pay by h:mm" banner on every venue's Book page.
+ * → { hold: { venueName, startAt, bookingUrl, total, payBy, bookings, manageToken } | null }
+ */
+router.get(
+  "/bookings/open-hold",
+  requirePlayer,
+  catchAsync(async (req, res) => {
+    const hold = await openHold(req.db, req.player.playerId);
+    return res.sendSuccess(hold ? "Waiting for payment" : "Nothing waiting for payment", { hold });
   })
 );
 

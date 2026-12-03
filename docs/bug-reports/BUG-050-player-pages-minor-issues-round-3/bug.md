@@ -1,6 +1,6 @@
 # BUG-050 · Player app: minor issues found in the 2026-12-03 review
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI) — system review 2026-12-03
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI) — system review 2026-12-03
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -46,4 +46,13 @@ As listed above.
 
 ## Resolution
 
-—
+Fixed 2026-12-03 on `cr/review-2026-12-03-player` (all in `web-app/`):
+
+1. `SignInPrompt.jsx`: "Pick your hours at any venue near you and pay online."
+2. `decodeHTML` on the notification title and body (`NotificationBell.jsx`) and on the signed-in
+   player's name on Book, in the account menu, the sidebar and Settings. Every page's own text
+   (sessions, clubs, tournaments, teams, venues, courts) was already decoded in its `hooks.jsx`.
+3. `site.webmanifest`: `id` and `scope` `/`, `theme_color` `#F4F7FB` (the light `theme-color` in
+   `index.html`). `background_color` stays the brand blue of the splash.
+
+Checked with `npm run lint && npm run build`.

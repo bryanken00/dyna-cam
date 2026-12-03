@@ -1,6 +1,6 @@
 # CR-057 · Booking on phones: summary in view, clear picks, unpaid holds you can't miss
 
-> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
+> **Status:** In progress (built and tried at 360 px 2026-12-03 on `cr/review-2026-12-03-player`; sign-off left) · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** CR-047 (pick slots on any courts), CR-046 (pay online to reserve), [system review 2026-12-03](../../system-review-2026-12-03.md)
 
 ## Requested change
@@ -78,3 +78,8 @@ for other players until the hold runs out.
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011 |
+
+## Revisions
+
+- 2026-12-03 — tried in a 360 px phone browser with the payment sandbox; fixed the Review bar hiding too early, the banner's See booking spacing and the countdown's colour.
+- 2026-12-03 — requester: the date strip is cramped on a phone. Added: arrows beside Calendar, roomier days, the picked day filled.

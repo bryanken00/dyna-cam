@@ -13,6 +13,7 @@ import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
 import { APP_NAME } from "../../../components/brand/appName";
 import { initials } from "../../../utils/playerName";
 import { getImageUrl } from "../../../utils/upload";
+import { decodeHTML } from "../../../utils/decode-html";
 
 const cardStyle = {
   background: "var(--color-surface)",
@@ -74,7 +75,7 @@ const ProfileCard = ({ signedIn, player, phone, isLoading }) => {
       </Avatar>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="truncate" style={{ fontSize: 16, fontWeight: 600, color: "var(--color-text-dark)" }}>
-          {player.name}
+          {decodeHTML(player.name)}
         </div>
         <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
           <Fact icon={Mail}>{player.email}</Fact>
