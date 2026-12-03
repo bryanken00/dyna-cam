@@ -48,8 +48,8 @@
 
 ## Phase 6 · Admin desk (branch `cr/review-2026-12-03-admin`)
 
-- [ ] CR-059: Bookings remembers its view; login returns to the page; search and filters; tablet targets; smaller address chunk
-- [ ] BUG-049: every line of its `fix.md` ticked
+- [ ] CR-059: Bookings remembers its view; login returns to the page; search and filters; tablet targets; smaller address chunk — built and tested 2026-12-03; the browser acceptance check and the requester's sign-off are left
+- [ ] BUG-049: every line of its `fix.md` ticked — fixes built 2026-12-03; only the sidebar 991/992/993 px browser check is left
 
 ## Phase 7 · Monitoring and hardening
 

@@ -1,6 +1,6 @@
 # CR-059 · Admin desk workflow: remember where I was, find things faster, tablet-friendly
 
-> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
+> **Status:** In progress · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** PLAN-003 (bookings), PLAN-009 phases E–F (tournaments, clubs), [system review 2026-12-03](../../system-review-2026-12-03.md)
 
 ## Requested change
@@ -83,3 +83,15 @@ re-picking the venue, costs time on every action. Tablets are the main desk devi
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011 |
+
+## Revisions
+
+- 2026-12-03 — created.
+- 2026-12-03 — built on `cr/review-2026-12-03-admin`. Barangays: one **city** at a time
+  (`GET /admin/address/barangays?city=`), the file moved to `back/server/data/address/`.
+  Text decoding: `decodeHTML` now decodes **once**, so a literal `&amp;` stays as typed, and skips
+  text with no `&` without touching the page. The ~220 per-cell calls stay where they are: with
+  that skip they cost a string scan. Moving them into the queries would mean tracing every row
+  into the drawers that decode it again, or names would be decoded twice. The same decoder fix
+  went into `web-app/`. `chunkSizeWarningLimit` is 600, not removed: hls.js (~580 kB, loaded only
+  with a video player) is the one chunk over Vite's 500 kB default.

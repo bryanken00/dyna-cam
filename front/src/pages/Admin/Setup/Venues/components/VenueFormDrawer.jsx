@@ -45,11 +45,11 @@ import { decodeHTML } from "../../../../../utils/decode-html";
 import {
   buildAddress,
   cityOptions,
-  loadBarangays,
   loadPsgc,
   provinceOptions,
   regionOptions,
 } from "../../../../../utils/psgc";
+import { useGetBarangays } from "../../../../../services/requests/admin/address";
 import {
   PHONE_MAX_LENGTH,
   PHONE_PLACEHOLDER,
@@ -178,12 +178,12 @@ const VenueFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
     staleTime: Infinity,
     enabled: open,
   });
-  const { data: barangays = [], isFetching: barangaysLoading } = useQuery({
-    queryKey: ["psgc", "barangays", cityMunCode],
-    queryFn: () => loadBarangays(cityMunCode),
-    staleTime: Infinity,
-    enabled: open && !!cityMunCode,
-  });
+  const {
+    data: barangays = [],
+    isFetching: barangaysLoading,
+    isError: barangaysFailed,
+    refetch: refetchBarangays,
+  } = useGetBarangays(cityMunCode, { enabled: open });
   const regions = useMemo(() => regionOptions(psgc), [psgc]);
   const provinces = useMemo(() => provinceOptions(psgc, regionCode), [psgc, regionCode]);
   const cities = useMemo(() => cityOptions(psgc, provinceCode), [psgc, provinceCode]);
@@ -567,11 +567,21 @@ const VenueFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                             value={field.value || undefined}
                             onValueChange={(v) => pickLevel("barangayCode", v)}
                             options={barangays}
-                            placeholder="Select barangay"
+                            placeholder={barangaysFailed ? "Couldn't load barangays" : "Select barangay"}
                             searchPlaceholder="Type to search…"
-                            disabled={!cityMunCode || barangaysLoading}
+                            disabled={!cityMunCode || barangaysLoading || barangaysFailed}
                           />
                         </FormControl>
+                        {barangaysFailed && (
+                          <button
+                            type="button"
+                            onClick={() => refetchBarangays()}
+                            className="cursor-pointer text-left hover:underline"
+                            style={{ fontSize: 12.5, color: "var(--color-link)" }}
+                          >
+                            Try again
+                          </button>
+                        )}
                         <FormMessage />
                       </FormItem>
                     )}

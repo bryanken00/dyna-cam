@@ -1,5 +1,4 @@
-import { CircleAlert, CirclePause, Plus, ShieldCheck } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CirclePause, Plus, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import DataTable from "../../../components/DataTable";
@@ -9,6 +8,7 @@ import StatCard from "../../../components/StatCard";
 import TemporaryPasswordDialog from "../Companies/components/TemporaryPasswordDialog";
 import AdminFormDrawer from "./components/AdminFormDrawer";
 import { useAdminsPage } from "./hooks";
+import QueryErrorAlert from "../../../components/QueryErrorAlert";
 
 const ICON = { className: "w-4.25 h-4.25", strokeWidth: 1.8 };
 
@@ -34,11 +34,7 @@ const AdminsPage = () => {
   if (error) {
     return (
       <div className="p-4 sm:p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading super admins</AlertTitle>
-          <AlertDescription>{error.response?.data?.message || error.message}</AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load super admins" onRetry={refetch} />
       </div>
     );
   }

@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { CheckCircle, CircleAlert, Filter, Key, Plus, Shield } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CheckCircle, Filter, Key, Plus, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -18,6 +17,7 @@ import StatCard from "../../../../components/StatCard";
 import RefreshButton from "../../../../components/RefreshButton";
 import SearchInput from "../../../../components/SearchInput";
 import DataTable from "../../../../components/DataTable";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 const RolesPage = () => {
   const {
@@ -55,13 +55,7 @@ const RolesPage = () => {
   if (error) {
     return (
       <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading roles</AlertTitle>
-          <AlertDescription>
-            {error.message || "Failed to load roles data. Please try again."}
-          </AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load roles" onRetry={refetch} />
       </div>
     );
   }

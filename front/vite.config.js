@@ -85,8 +85,9 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
-      // Chunk size warnings
-      chunkSizeWarningLimit: 1000,
+      // Chunk size warnings — CR-059: the barangays (4.9 MB) left the app, so the limit is
+      // just above the one big chunk left, hls.js (~580 kB, loaded only with a video player)
+      chunkSizeWarningLimit: 600,
       // "hidden" emits .map files WITHOUT the //# sourceMappingURL comment, so
       // production stack traces are resolvable after uploading the maps to
       // Sentry, but the maps are never advertised to (or fetched by) browsers.

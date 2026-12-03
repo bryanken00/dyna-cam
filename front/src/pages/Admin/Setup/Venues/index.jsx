@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { CircleAlert, Filter, MapPin, Plus, Server, Video } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Filter, MapPin, Plus, Server, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -19,6 +18,7 @@ import RefreshButton from "../../../../components/RefreshButton";
 import SearchInput from "../../../../components/SearchInput";
 import DataTable from "../../../../components/DataTable";
 import FilterField from "../../../../components/FilterField";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 const VenuesPage = () => {
   const {
@@ -164,15 +164,7 @@ const VenuesPage = () => {
         {/* Table + custom pagination footer — an error keeps the toolbar (BUG-035) */}
         {error ? (
           <div className="p-4.5">
-            <Alert variant="destructive">
-              <CircleAlert />
-              <AlertTitle>Error loading venues</AlertTitle>
-              <AlertDescription>
-                {error.response?.data?.message ||
-                  error.message ||
-                  "Failed to load venues. Please try again."}
-              </AlertDescription>
-            </Alert>
+            <QueryErrorAlert error={error} title="Couldn't load venues" onRetry={refetch} />
           </div>
         ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">

@@ -70,4 +70,19 @@ As listed above.
 
 ## Resolution
 
-—
+Fixed 2026-12-03 on `cr/review-2026-12-03-admin`:
+
+1. Error panels: `components/QueryErrorAlert.jsx` (title, message, Try again) with
+   `utils/queryError.js` `queryErrorMessage()`: the API's `message`, else "Couldn't reach the
+   server…" when there was no response, else the page's fallback. Used on every page listed, on the
+   club members sheet and on the four back-office pages. No `error.message` is left in `front/src/pages`.
+2. Sidebar: `MOBILE_NAV_BELOW = 992` (exported by `Sidebar.jsx`) — both `BasicLayout` and `Sidebar`
+   use `width < MOBILE_NAV_BELOW`. `useWindowSize` updates at most once per animation frame.
+3. Account Settings: `NotificationSection` removed; the page is the profile and password panels.
+4. `/components` (and its lazy import) only when `import.meta.env.DEV` — not in a release build.
+5. `RowActions` trigger: `aria-label="Row actions"`.
+6. Tournament Start and Finish ask first (`STATUS_CONFIRM` in `TournamentDetail/hooks.jsx`):
+   Start says registration closes for good, Finish that the results are final and the courts are
+   freed.
+
+Checked with `npm run lint && npm run build`; the 991 / 992 / 993 px browser check is still to run.

@@ -1,4 +1,4 @@
-import { Bell, KeyRound, Lock, User } from "lucide-react";
+import { KeyRound, Lock, User } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
@@ -6,7 +6,6 @@ import PageHeader from "../../../components/PageHeader";
 import { useAdminAuthStore } from "../../../store/authStore";
 import ProfileSection from "./components/ProfileSection";
 import PasswordSection from "./components/PasswordSection";
-import NotificationSection from "./components/NotificationSection";
 
 /**
  * Flat settings panel — hairline border, radius 14, no shadow. The heading row
@@ -112,31 +111,20 @@ const AccountSettings = () => {
         </Alert>
       )}
 
-      {/* 2. SETTINGS PANELS */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-        {/* While a change is pending, the password panel comes first */}
-        <div className="lg:col-span-2 space-y-3.5">
-          {mustChangePassword ? (
-            <>
-              {passwordPanel}
-              {profilePanel}
-            </>
-          ) : (
-            <>
-              {profilePanel}
-              {passwordPanel}
-            </>
-          )}
-        </div>
-
-        <SettingsPanel
-          title="Notifications"
-          description="Choose what you get told about."
-          icon={<Bell className="w-4.25 h-4.25" strokeWidth={1.8} />}
-          className="h-full"
-        >
-          <NotificationSection />
-        </SettingsPanel>
+      {/* 2. SETTINGS PANELS — while a change is pending, the password panel comes first.
+          BUG-049: no Notifications panel until there's something behind it. */}
+      <div className="max-w-3xl space-y-3.5">
+        {mustChangePassword ? (
+          <>
+            {passwordPanel}
+            {profilePanel}
+          </>
+        ) : (
+          <>
+            {profilePanel}
+            {passwordPanel}
+          </>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emptyToUndefined, optionalString, queryEnum } from "./_helpers.js";
+import { emptyToUndefined, optionalString, queryEnum, queryInt } from "./_helpers.js";
 
 /** PLAN-009 phase F: clubs (controllers/v1/admin/clubs, public/clubs, player/clubs). */
 
@@ -15,6 +15,10 @@ export const updateClubSchema = z.object({ ...clubFields, status: z.enum(["Activ
 export const listClubsQuerySchema = z.object({
   venueId: emptyToUndefined(z.string().max(50).optional()),
   status: queryEnum(["Active", "Inactive"]),
+  // CR-059: paged, and searchable by the club's name
+  page: queryInt(1),
+  pageSize: queryInt(20, { max: 100 }),
+  search: z.string().trim().max(100).optional().default(""),
 });
 
 // PUT /admin/clubs/members/:clubMemberId — approve, make admin, take out

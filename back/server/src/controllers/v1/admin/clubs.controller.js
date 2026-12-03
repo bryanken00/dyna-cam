@@ -18,7 +18,8 @@ import {
  * company's club or member is a 404.
  *
  *   GET /options   the company's venues (the form)
- *   GET /          the company's clubs with their member counts
+ *   GET /          the company's clubs with their member counts (CR-059: paged,
+ *                  ?venueId, ?status, ?search by name)
  *   GET /:clubId   one club and its members (Pending first)
  *   POST / · PUT /:clubId · DELETE /:clubId (soft)
  *   PUT /members/:clubMemberId   { status?: Active|Removed, role?: Member|Admin }
@@ -62,15 +63,28 @@ router.get(
       where += " AND c.status = ?";
       params.push(req.query.status);
     }
-    const rows = await req.db.query(
-      `SELECT c.clubId, c.venueId, v.name AS venueName, c.publicToken, c.name, c.description, c.joinPolicy, c.status,
-              c.dateCreated,
-              (SELECT COUNT(*) FROM club_members m WHERE m.clubId = c.clubId AND m.status = 'Active') AS members,
-              (SELECT COUNT(*) FROM club_members m WHERE m.clubId = c.clubId AND m.status = 'Pending') AS pending
-       ${FROM} ${where} ORDER BY c.name ASC`,
-      params
-    );
-    return res.sendSuccess("Clubs", { clubs: rows.map(clubView) });
+    if (req.query.search) {
+      where += " AND c.name LIKE ?";
+      params.push(`%${req.query.search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`);
+    }
+    const { page = 1, pageSize = 20 } = req.query;
+    const [countRows, rows] = await Promise.all([
+      req.db.query(`SELECT COUNT(*) AS total ${FROM} ${where}`, params),
+      req.db.query(
+        `SELECT c.clubId, c.venueId, v.name AS venueName, c.publicToken, c.name, c.description, c.joinPolicy, c.status,
+                c.dateCreated,
+                (SELECT COUNT(*) FROM club_members m WHERE m.clubId = c.clubId AND m.status = 'Active') AS members,
+                (SELECT COUNT(*) FROM club_members m WHERE m.clubId = c.clubId AND m.status = 'Pending') AS pending
+         ${FROM} ${where} ORDER BY c.name ASC, c.id ASC
+         LIMIT ? OFFSET ?`,
+        [...params, Number(pageSize), Number((page - 1) * pageSize)]
+      ),
+    ]);
+    const total = Number(countRows[0]?.total || 0);
+    return res.sendSuccess("Clubs", {
+      clubs: rows.map(clubView),
+      pagination: { page: Number(page), pageSize: Number(pageSize), total, totalPages: Math.ceil(total / pageSize) },
+    });
   })
 );
 

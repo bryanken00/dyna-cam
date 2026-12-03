@@ -21,6 +21,7 @@ const RowActions = ({ items = [] }) => {
         <Button
           variant="ghost"
           size="icon-sm"
+          aria-label="Row actions"
           className="hover:bg-(--color-surface-sunken)"
         >
           <MoreVertical className="w-4 h-4" />

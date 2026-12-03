@@ -32,6 +32,27 @@ import {
 } from "../../../../services/requests/admin/bookingSettings";
 
 const EMPTY_FILTERS = { search: "", status: "", dateFrom: "", dateTo: "" };
+
+// CR-059: the page's place lives in its address (?view, ?venue, ?date), so a reload,
+// Back or a copied link opens the same venue, day and view; the venue is also kept
+// in the browser for the next visit from the sidebar.
+const VIEWS = ["Day", "List"];
+const LAST_VENUE_KEY = "dg-bookings-venue";
+const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "") && dayjs(value).isValid();
+const readLastVenue = () => {
+  try {
+    return localStorage.getItem(LAST_VENUE_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+const rememberVenue = (venueId) => {
+  try {
+    localStorage.setItem(LAST_VENUE_KEY, venueId);
+  } catch {
+    // private mode: just not remembered
+  }
+};
 // BUG-035: the list opens "from today" — that default isn't an active filter, and Clear all returns to it
 const defaultFilters = () => ({ ...EMPTY_FILTERS, dateFrom: manilaNow().date });
 
@@ -47,10 +68,28 @@ export const useBookingHooks = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // ─── View / Filter State ───────────────────────────────────────────
-  const [view, setView] = useState("Day");
-  // null = the first venue, once the options load
-  const [pickedVenueId, setPickedVenueId] = useState(null);
-  const [date, setDate] = useState(() => manilaNow().date);
+  /** Set or clear some of the page's query parameters, replacing this history entry. */
+  const setParams = useCallback(
+    (updates) =>
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(updates)) {
+            if (value) next.set(key, value);
+            else next.delete(key);
+          }
+          return next;
+        },
+        { replace: true },
+      ),
+    [setSearchParams],
+  );
+  const view = VIEWS.includes(searchParams.get("view")) ? searchParams.get("view") : "Day";
+  const setView = useCallback((next) => setParams({ view: next === "Day" ? "" : next }), [setParams]);
+  // The address's venue, else the last one used here, else the first (once the options load)
+  const pickedVenueId = searchParams.get("venue") || readLastVenue();
+  const date = isDate(searchParams.get("date")) ? searchParams.get("date") : manilaNow().date;
+  const setDate = useCallback((next) => setParams({ date: next }), [setParams]);
   const [filters, setFilters] = useState(defaultFilters);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 20 });
   const debouncedSearch = useDebounce(filters.search, 500);
@@ -70,7 +109,10 @@ export const useBookingHooks = () => {
   } = useGetBookingOptions();
   const venues = useMemo(() => optionsData?.data?.venues || [], [optionsData]);
   const allCourts = useMemo(() => optionsData?.data?.courts || [], [optionsData]);
-  const venueId = pickedVenueId || venues[0]?.venueId || "";
+  // A venue that's gone (or another company's, from an old link) falls back to the first
+  const venueId = venues.some((v) => v.venueId === pickedVenueId)
+    ? pickedVenueId
+    : venues[0]?.venueId || "";
 
   const venueOptions = useMemo(
     () => venues.map((v) => ({ value: v.venueId, label: decodeHTML(v.name) })),
@@ -154,20 +196,28 @@ export const useBookingHooks = () => {
   }, [displayUrl]);
 
   // ─── Handlers ──────────────────────────────────────────────────────
-  const handleVenueChange = useCallback((value) => {
-    setPickedVenueId(value);
-    setPagination((prev) => ({ ...prev, current: 1 }));
-  }, []);
+  const handleVenueChange = useCallback(
+    (value) => {
+      setParams({ venue: value });
+      if (value) rememberVenue(value);
+      setPagination((prev) => ({ ...prev, current: 1 }));
+    },
+    [setParams],
+  );
 
-  const handleDateChange = useCallback((value) => {
-    if (value) setDate(value);
-  }, []);
+  const handleDateChange = useCallback(
+    (value) => {
+      if (value) setDate(value);
+    },
+    [setDate],
+  );
 
-  const handleShiftDate = useCallback((days) => {
-    setDate((prev) => dayjs(prev).add(days, "day").format("YYYY-MM-DD"));
-  }, []);
+  const handleShiftDate = useCallback(
+    (days) => setDate(dayjs(date).add(days, "day").format("YYYY-MM-DD")),
+    [date, setDate],
+  );
 
-  const handleToday = useCallback(() => setDate(manilaNow().date), []);
+  const handleToday = useCallback(() => setDate(manilaNow().date), [setDate]);
 
   const handleFilterChange = useCallback((key, value) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -203,20 +253,9 @@ export const useBookingHooks = () => {
     setFormPrefill(null);
   }, []);
 
-  const handleOpenDetail = useCallback(
-    (bookingId) => {
-      const next = new URLSearchParams(searchParams);
-      next.set("booking", bookingId);
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
+  const handleOpenDetail = useCallback((bookingId) => setParams({ booking: bookingId }), [setParams]);
 
-  const handleCloseDetail = useCallback(() => {
-    const next = new URLSearchParams(searchParams);
-    next.delete("booking");
-    setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
+  const handleCloseDetail = useCallback(() => setParams({ booking: "" }), [setParams]);
 
   // After a booking is made, show it
   const handleFormSuccess = useCallback(

@@ -1,6 +1,5 @@
-import { CircleAlert, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -17,6 +16,8 @@ import FilterField from "../../../../components/FilterField";
 import PageHeader from "../../../../components/PageHeader";
 import PaginationFooter from "../../../../components/PaginationFooter";
 import RefreshButton from "../../../../components/RefreshButton";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
+import { decodeHTML } from "../../../../utils/decode-html";
 
 const ALL = "all";
 const STATUSES = ["Draft", "Open", "Closed", "Live", "Finished", "Cancelled"];
@@ -30,6 +31,10 @@ const TournamentsPage = () => {
     canWrite,
     status,
     handleStatus,
+    venues,
+    venueId,
+    handleVenue,
+    filtered,
     tournaments,
     columns,
     pagination,
@@ -47,11 +52,7 @@ const TournamentsPage = () => {
   if (error) {
     return (
       <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading tournaments</AlertTitle>
-          <AlertDescription>{error.message || "Please try again."}</AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load tournaments" onRetry={refetch} />
       </div>
     );
   }
@@ -72,26 +73,45 @@ const TournamentsPage = () => {
       />
       <div className="bg-surface overflow-hidden" style={{ border: "1px solid var(--color-line)", borderRadius: "var(--radius-card)" }}>
         <div className="flex items-end justify-between gap-3 flex-wrap px-4.5 py-3.5" style={{ borderBottom: "1px solid var(--color-line)" }}>
-          <FilterField label="Status">
-            <Select value={status || ALL} onValueChange={(v) => handleStatus(v === ALL ? "" : v)}>
-              <SelectTrigger className="h-10 w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All</SelectItem>
-                {STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FilterField>
+          <div className="flex items-end gap-3 flex-wrap">
+            <FilterField label="Status">
+              <Select value={status || ALL} onValueChange={(v) => handleStatus(v === ALL ? "" : v)}>
+                <SelectTrigger className="h-10 w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>All</SelectItem>
+                  {STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+            {venues.length > 1 && (
+              <FilterField label="Venue">
+                <Select value={venueId || ALL} onValueChange={(v) => handleVenue(v === ALL ? "" : v)}>
+                  <SelectTrigger className="h-10 w-48">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>All venues</SelectItem>
+                    {venues.map((v) => (
+                      <SelectItem key={v.venueId} value={v.venueId}>
+                        {decodeHTML(v.name)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+            )}
+          </div>
           <RefreshButton onRefresh={refetch} isFetching={isFetching} />
         </div>
         {!isLoading && tournaments.length === 0 ? (
           <p className="m-0 py-20 text-center" style={{ fontSize: 13.5, color: "var(--color-text-muted)" }}>
-            No tournaments yet
+            {filtered ? "No tournaments match" : "No tournaments yet"}
           </p>
         ) : (
           <>

@@ -1,12 +1,10 @@
 import { useState } from "react";
 import {
   CalendarRange,
-  CircleAlert,
   Filter,
   Receipt,
   Wallet,
 } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -20,6 +18,7 @@ import PageHeader from "../../../../components/PageHeader";
 import PaginationFooter from "../../../../components/PaginationFooter";
 import StatCard from "../../../../components/StatCard";
 import RefreshButton from "../../../../components/RefreshButton";
+import SearchInput from "../../../../components/SearchInput";
 import SearchableSelect from "../../../../components/SearchableSelect";
 import DatePicker from "../../../../components/DatePicker";
 import DataTable from "../../../../components/DataTable";
@@ -27,6 +26,7 @@ import FilterField from "../../../../components/FilterField";
 import { formatPeso } from "../../../../utils/dynaCam";
 import OnlinePaymentCard from "./components/OnlinePaymentCard";
 import OnlinePaymentFormDrawer from "./components/OnlinePaymentFormDrawer";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 const ALL = "all";
 
@@ -58,7 +58,10 @@ const PaymentsPage = () => {
 
   const [isFilterVisible, setIsFilterVisible] = useState(false);
 
-  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  // The search box sits in the toolbar; Filters counts the rest
+  const activeFilterCount = Object.entries(filters).filter(
+    ([key, value]) => key !== "search" && value,
+  ).length;
   const hasActiveFilters = activeFilterCount > 0;
   const isEmpty = !isLoading && (data?.length || 0) === 0;
   // Totals follow the venue filter only (not status or dates)
@@ -67,13 +70,7 @@ const PaymentsPage = () => {
   if (error) {
     return (
       <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading payments</AlertTitle>
-          <AlertDescription>
-            {error.message || "Failed to load payments. Please try again."}
-          </AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load payments" onRetry={refetch} />
       </div>
     );
   }
@@ -137,10 +134,19 @@ const PaymentsPage = () => {
           className="flex items-center justify-between gap-3 flex-wrap px-4.5 py-3.5"
           style={{ borderBottom: "1px solid var(--color-line)" }}
         >
-          <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-            Newest first
-          </span>
+          {/* CR-059: find a payment by its code, or by who it was for */}
+          <SearchInput
+            value={filters.search}
+            onChange={(v) => handleFilterChange("search", v)}
+            placeholder="Code, player or email…"
+          />
           <div className="flex items-center gap-2">
+            <span
+              className="hidden md:inline"
+              style={{ fontSize: 13, color: "var(--color-text-muted)" }}
+            >
+              Newest first
+            </span>
             <RefreshButton onRefresh={refetch} isFetching={isFetching} />
             <Button
               variant={isFilterVisible || hasActiveFilters ? "default" : "outline"}

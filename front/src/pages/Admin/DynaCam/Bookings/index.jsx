@@ -4,14 +4,12 @@ import {
   CalendarCheck,
   ChevronLeft,
   ChevronRight,
-  CircleAlert,
   Filter,
   Plus,
   UserX,
   Wallet,
 } from "lucide-react";
 import dayjs from "dayjs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -37,6 +35,7 @@ import FilterField from "../../../../components/FilterField";
 import Spinner from "../../../../components/Spinner";
 import StatusToggle from "../../../../components/StatusToggle";
 import { BOOKING_STATUS_LABEL, formatHour, formatPeso, manilaNow } from "../../../../utils/dynaCam";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 const ALL = "all";
 const VIEW_OPTIONS = [{ v: "Day" }, { v: "List" }];
@@ -125,16 +124,7 @@ const BookingsPage = () => {
 
       {/* BUG-026: a failed load is not "no venues" */}
       {optionsError ? (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Couldn&apos;t load your venues</AlertTitle>
-          <AlertDescription>
-            {optionsError.response?.data?.message || optionsError.message || "Please try again."}
-            <Button variant="outline" size="sm" className="mt-2" onClick={() => refetchOptions()}>
-              Try again
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={optionsError} title="Couldn't load your venues" onRetry={refetchOptions} />
       ) : !hasVenues ? (
         <div
           className="bg-surface flex flex-col items-center justify-center gap-2 py-20 text-center"
@@ -306,11 +296,11 @@ const BookingsPage = () => {
 
             {error ? (
               <div className="p-4.5">
-                <Alert variant="destructive">
-                  <CircleAlert />
-                  <AlertTitle>Error loading bookings</AlertTitle>
-                  <AlertDescription>{error.message || "Please try again."}</AlertDescription>
-                </Alert>
+                <QueryErrorAlert
+                  error={error}
+                  title="Couldn't load bookings"
+                  onRetry={view === "Day" ? refetchDay : refetchList}
+                />
               </div>
             ) : view === "Day" ? (
               dayLoading || !day ? (

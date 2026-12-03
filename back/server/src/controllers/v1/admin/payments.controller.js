@@ -23,6 +23,27 @@ import { callerCompany, inCompanyVenues } from "../../../utils/companyScope.js";
  */
 const router = express.Router();
 
+/** What a payment is for — the list and its count share it (CR-059: search reads them). */
+const PAYMENT_JOINS = `FROM payments p
+         JOIN venues v ON v.venueId = p.venueId
+         LEFT JOIN clips cl ON cl.clipId = p.clipId
+         LEFT JOIN recording_sessions s ON s.sessionId = p.sessionId
+         LEFT JOIN bookings bk ON bk.bookingId = p.bookingId
+         -- PLAN-009: an Open Play spot's payment names its session, not one court
+         LEFT JOIN play_signups psu ON psu.playSignupId = p.playSignupId
+         LEFT JOIN players psp ON psp.playerId = psu.playerId
+         LEFT JOIN play_sessions pss ON pss.playSessionId = psu.playSessionId
+         -- …and a tournament entry's, its tournament
+         LEFT JOIN tournament_teams tt ON tt.tournamentTeamId = p.tournamentTeamId
+         LEFT JOIN tournament_divisions tdv ON tdv.divisionId = tt.divisionId
+         LEFT JOIN tournaments trn ON trn.tournamentId = tdv.tournamentId
+         LEFT JOIN courts c ON c.courtId = COALESCE(cl.courtId, s.courtId, bk.courtId)
+         LEFT JOIN users u ON u.accountId = p.receivedByAccountId
+         LEFT JOIN paired_apps pa ON pa.pairedAppId = p.pairedAppId`;
+
+/** `%text%` for LIKE, with the user's own % and _ taken literally. */
+const likeOf = (text) => `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+
 /**
  * GET /
  * Payments, newest first, with totals for the filter and for today.
@@ -32,7 +53,7 @@ router.get(
   checkPermission("payments", null, "read"),
   validateQuery(listPaymentsQuerySchema),
   catchAsync(async (req, res) => {
-    const { page = 1, pageSize = 20, venueId, status, dateFrom, dateTo } = req.query;
+    const { page = 1, pageSize = 20, venueId, status, dateFrom, dateTo, search } = req.query;
     const offset = (page - 1) * pageSize;
     const companyId = callerCompany(req);
     // PLAN-008: only the caller's company's venues
@@ -54,13 +75,25 @@ router.get(
       whereClause += " AND p.paidAt <= ?";
       params.push(`${dateTo} 23:59:59`);
     }
+    if (search) {
+      // CR-059: any payment's code (spaces ignored, any case), or who it was for
+      const code = `%${search.replace(/[^A-Za-z0-9]/g, "").toUpperCase()}%`;
+      const like = likeOf(search);
+      whereClause += ` AND (
+        COALESCE(cl.payCode, s.payCode, bk.bookingCode, psu.signupCode, tt.teamCode) LIKE ?
+        OR bk.playerName LIKE ? OR bk.email LIKE ?
+        OR psu.walkInName LIKE ? OR psu.email LIKE ? OR psp.name LIKE ? OR psp.email LIKE ?
+        OR tt.name LIKE ? OR tt.email LIKE ?
+      )`;
+      params.push(code.length > 2 ? code : like, like, like, like, like, like, like, like, like);
+    }
 
     const today = getTodayDateLocal();
     const venueScope = `${venueId ? " AND venueId = ?" : ""} AND ${inCompanyVenues("payments")}`;
     const venueParams = venueId ? [venueId, companyId] : [companyId];
 
     const [countRows, payments, totals] = await Promise.all([
-      req.db.query(`SELECT COUNT(*) AS total FROM payments p ${whereClause}`, params),
+      req.db.query(`SELECT COUNT(*) AS total ${PAYMENT_JOINS} ${whereClause}`, params),
       req.db.query(
         `SELECT p.paymentId, p.clipId, p.sessionId, p.bookingId, p.playSignupId, p.tournamentTeamId,
                 CASE WHEN p.sessionId IS NOT NULL THEN 'Game'
@@ -75,21 +108,7 @@ router.get(
                 p.amount, p.method, p.status, p.note, p.paidAt, p.refundedAt, p.refundError,
                 COALESCE(CONCAT(u.firstName, ' ', u.lastName), CONCAT(pa.name, ' (phone)'))
                   AS receivedBy
-         FROM payments p
-         JOIN venues v ON v.venueId = p.venueId
-         LEFT JOIN clips cl ON cl.clipId = p.clipId
-         LEFT JOIN recording_sessions s ON s.sessionId = p.sessionId
-         LEFT JOIN bookings bk ON bk.bookingId = p.bookingId
-         -- PLAN-009: an Open Play spot's payment names its session, not one court
-         LEFT JOIN play_signups psu ON psu.playSignupId = p.playSignupId
-         LEFT JOIN play_sessions pss ON pss.playSessionId = psu.playSessionId
-         -- …and a tournament entry's, its tournament
-         LEFT JOIN tournament_teams tt ON tt.tournamentTeamId = p.tournamentTeamId
-         LEFT JOIN tournament_divisions tdv ON tdv.divisionId = tt.divisionId
-         LEFT JOIN tournaments trn ON trn.tournamentId = tdv.tournamentId
-         LEFT JOIN courts c ON c.courtId = COALESCE(cl.courtId, s.courtId, bk.courtId)
-         LEFT JOIN users u ON u.accountId = p.receivedByAccountId
-         LEFT JOIN paired_apps pa ON pa.pairedAppId = p.pairedAppId
+         ${PAYMENT_JOINS}
          ${whereClause}
          ORDER BY p.paidAt DESC, p.id DESC
          LIMIT ? OFFSET ?`,

@@ -15,6 +15,7 @@ import clipsController from "../../../controllers/v1/admin/clips.controller.js";
 import sessionsController from "../../../controllers/v1/admin/sessions.controller.js";
 import paymentsController from "../../../controllers/v1/admin/payments.controller.js";
 import bookingSettingsController from "../../../controllers/v1/admin/booking-settings.controller.js";
+import addressController from "../../../controllers/v1/admin/address.controller.js";
 import closuresController from "../../../controllers/v1/admin/closures.controller.js";
 import bookingsController from "../../../controllers/v1/admin/bookings.controller.js";
 import companyPaymentsController from "../../../controllers/v1/admin/company-payments.controller.js";
@@ -51,6 +52,8 @@ router.use("/dashboard", requireAuth, dashboardController);
 
 // Dyna Cam (PLAN-001)
 router.use("/venues", requireAuth, auditTrail("venues"), venuesController);
+// CR-059: the venue form's barangays, one city at a time (read only — no audit)
+router.use("/address", requireAuth, addressController);
 router.use("/courts", requireAuth, auditTrail("courts"), courtsController);
 router.use("/clips", requireAuth, auditTrail("clips"), clipsController);
 router.use("/sessions", requireAuth, auditTrail("sessions"), sessionsController);

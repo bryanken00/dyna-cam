@@ -1,7 +1,6 @@
 import { useState } from "react";
 import dayjs from "dayjs";
-import { Activity, CircleAlert, Download, Filter, Loader2, Trash2, Users } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Activity, Download, Filter, Loader2, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,6 +18,7 @@ import StatCard from "../../../components/StatCard";
 import RefreshButton from "../../../components/RefreshButton";
 import SearchInput from "../../../components/SearchInput";
 import DataTable from "../../../components/DataTable";
+import QueryErrorAlert from "../../../components/QueryErrorAlert";
 
 // Uppercase micro-label above a filter control.
 const FilterLabel = ({ children }) => (
@@ -86,13 +86,7 @@ const AuditTrailPage = () => {
   if (error) {
     return (
       <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading audit trail</AlertTitle>
-          <AlertDescription>
-            {error.message || "Failed to load audit logs. Please try again."}
-          </AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load the audit trail" onRetry={refetch} />
       </div>
     );
   }

@@ -13,6 +13,20 @@ import {
 } from "../../../../services/requests/admin/tournaments";
 
 /** The next statuses staff can move a tournament to, with their button words. */
+/** What happens next, for the steps that can't be taken back. */
+const STATUS_CONFIRM = {
+  Live: {
+    title: "Start the tournament?",
+    description: "Registration closes for good — no more teams can join or be added — and you can't reopen it.",
+    confirmText: "Start",
+  },
+  Finished: {
+    title: "Finish the tournament?",
+    description: "The results are final and the tournament can't be started again. Its courts are freed for booking.",
+    confirmText: "Finish",
+  },
+};
+
 const NEXT = {
   Draft: [{ status: "Open", label: "Open registration" }],
   Open: [
@@ -54,8 +68,13 @@ export const useTournamentDetailHooks = () => {
     else toast.error("Couldn't copy the link");
   }, [tournament]);
 
+  // BUG-049: Start and Finish can't be undone, so they ask first
   const handleStatus = useCallback(
-    (status) => statusMutation.mutate({ tournamentId, data: { status } }),
+    async (status) => {
+      const ask = STATUS_CONFIRM[status];
+      if (ask && !(await confirm({ ...ask, cancelText: "Not yet" }))) return;
+      statusMutation.mutate({ tournamentId, data: { status } });
+    },
     [statusMutation, tournamentId],
   );
 

@@ -1,6 +1,5 @@
 import dayjs from "dayjs";
-import { CircleAlert, CircleCheck, Clock, Server, TriangleAlert } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CircleCheck, Clock, Server, TriangleAlert } from "lucide-react";
 
 import Spinner from "../../../components/Spinner";
 import PageHeader from "../../../components/PageHeader";
@@ -11,6 +10,8 @@ import InsightsSection from "./components/InsightsSection";
 import { durationText, useDashboardHooks } from "./hooks";
 import RefreshButton from "../../../components/RefreshButton";
 import { manilaNow } from "../../../utils/dynaCam";
+import QueryErrorAlert from "../../../components/QueryErrorAlert";
+import { queryErrorMessage } from "../../../utils/queryError";
 
 const PANEL = {
   background: "var(--color-surface)",
@@ -69,7 +70,7 @@ const OpenProblems = ({ problems, isLoading, error }) => {
           <Spinner />
         </div>
       ) : error ? (
-        <EmptyRow>Couldn't load the problems: {error.message}</EmptyRow>
+        <EmptyRow>Couldn't load the problems: {queryErrorMessage(error)}</EmptyRow>
       ) : problems.length === 0 ? (
         <div className="flex items-center justify-center gap-2 px-4.5 py-10">
           <CircleCheck
@@ -201,11 +202,7 @@ const Dashboard = () => {
   if (error) {
     return (
       <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading dashboard</AlertTitle>
-          <AlertDescription>{error.message}</AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load the dashboard" onRetry={refetch} />
       </div>
     );
   }

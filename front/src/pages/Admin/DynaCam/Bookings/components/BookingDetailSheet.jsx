@@ -51,6 +51,7 @@ import {
   useResendBookingEmail,
   useRetryBookingRefund,
 } from "../../../../../services/requests/admin/bookings";
+import { queryErrorMessage } from "../../../../../utils/queryError";
 
 const OPEN_STATUSES = ["Pending", "Confirmed"];
 
@@ -218,7 +219,7 @@ const BookingDetailSheet = ({ open, bookingId, courts = [], onClose }) => {
                 <AlertDescription>
                   {error.response?.status === 404
                     ? "It may have been deleted."
-                    : error.message || "Please try again."}
+                    : queryErrorMessage(error)}
                 </AlertDescription>
               </Alert>
             )}

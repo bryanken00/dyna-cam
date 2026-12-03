@@ -1,14 +1,12 @@
 import { useState } from "react";
 import {
   CheckCircle,
-  CircleAlert,
   Filter,
   Plus,
   Trash2,
   Users,
   UserX,
 } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -28,6 +26,7 @@ import StatCard from "../../../../components/StatCard";
 import RefreshButton from "../../../../components/RefreshButton";
 import SearchInput from "../../../../components/SearchInput";
 import DataTable from "../../../../components/DataTable";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 const UsersPage = () => {
   const {
@@ -87,13 +86,7 @@ const UsersPage = () => {
   if (error) {
     return (
       <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading users</AlertTitle>
-          <AlertDescription>
-            {error.message || "Failed to load users data. Please try again."}
-          </AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load users" onRetry={refetch} />
       </div>
     );
   }
