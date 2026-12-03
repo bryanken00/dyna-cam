@@ -1,6 +1,6 @@
 # BUG-044 · Old game codes still hand out the game's page
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
 > **Fix checklist:** [fix.md](fix.md)
 > **Source:** [system review 2026-12-03](../../system-review-2026-12-03.md) · [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md)
 
@@ -47,4 +47,18 @@ The reply has `paid: true` and `shareUrl` for the game.
 
 ## Resolution
 
-—
+Fixed 2026-12-03 on `fix/review-2026-12-03-security`. **Decided 2026-12-03: Find a game is retired.**
+
+1. `GET /public/games/:payCode` looks nothing up and always answers 410 `FIND_GAME_RETIRED`
+   ("Find a game is gone — open your game from your booking's page or the link you were sent"), so
+   an older app shows that. Its limiter, `RATE_LIMIT_FIND_GAME_POINTS` and `gameCodeParamsSchema`
+   are gone.
+2. Migration `059_clear_old_game_codes.sql` clears the code of every game that isn't `Unpaid` and
+   has no recorded payment. A game with a payment keeps its code: it is the reference shown on that
+   payment in Admin → Payments, and Admin → Sessions still finds it by code. Clip codes never
+   resolved publicly and are left alone.
+3. The app's Pair screen no longer has Find a game (`FindGameSheet`, `useFindGameSheet`,
+   `findGameApi`, `useFindGame`, `demoFindGame` removed) — JavaScript only, an over-the-air update.
+
+Tests: `back/tests/session-payments.test.js` (410 for any code, paid or cancelled; the migration
+on unpaid / free / paid / cancelled games).

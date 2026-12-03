@@ -1,6 +1,6 @@
 # BUG-043 · Rate limits can be dodged, and anyone can pause pairing for every company
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
 > **Fix checklist:** [fix.md](fix.md)
 > **Source:** [system review 2026-12-03](../../system-review-2026-12-03.md) · [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md)
 
@@ -54,4 +54,19 @@ As in the steps.
 
 ## Resolution
 
-—
+Fixed 2026-12-03 on `fix/review-2026-12-03-security`:
+
+1. `trust proxy` comes from `TRUST_PROXY` (`server/src/utils/trustProxy.js`): unset → one hop, or
+   none when `certPath` is set (the API is then the edge); `true` → one hop, never "everyone"; a
+   number or a list (`loopback`, CIDRs). Documented in `back/.env.example` and runbook §4
+   (`TRUST_PROXY=loopback`).
+2. `getClientKey(req)` uses `req.ip` only and groups IPv6 by /64 (`ipKey`); every `keyGenerator`
+   that used `req.ip` now uses it.
+3. Pairing counts wrong keys per client and per kind (`/pair/app` and `/pair/enroll` apart):
+   `PAIR_CLIENT_MAX_FAILURES` (10) in 10 minutes pauses only that client (429). `PAIR_MAX_FAILURES`
+   is an alarm in the log, not a stop. Memory is capped (10,000 clients).
+4. `PUT /me/password` (Admin and back office) runs `authLimiter` first, refuses a locked account
+   (423) and counts a wrong current password with the sign-in counter (audit
+   `PASSWORD_CHANGE_FAILED`, then `ACCOUNT_LOCKED`).
+
+Tests: `back/tests/client-ip.test.js`, `pairing-limits.test.js`, `pairing-pause.test.js`.

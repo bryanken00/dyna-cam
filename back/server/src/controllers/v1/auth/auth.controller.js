@@ -727,6 +727,7 @@ router.put(
  */
 router.put(
   "/me/password",
+  authLimiter, // BUG-043: guessing the current password is limited like sign-in
   requireAuth,
   csrfProtection,
   validateBody(changePasswordSchema),
@@ -736,7 +737,7 @@ router.put(
     const now = getCurrentTimestampLocal();
 
     const creds = await req.db.query(
-      `SELECT accountId, email, type, password FROM credentials
+      `SELECT accountId, email, type, password, failedLoginAttempts, lockedUntil FROM credentials
        WHERE accountId = ? AND status = 'Active' LIMIT 1`,
       [accountId]
     );
@@ -744,8 +745,25 @@ router.put(
       throw new APIError("Account not found", 404, ERROR_CODES.USER_NOT_FOUND);
     }
 
+    // BUG-043: a wrong current password counts toward the account's lockout, as at sign-in
+    const lockedMessage =
+      `Too many wrong passwords. Try again in ${LOCKOUT.lockMinutes} minutes, ` +
+      "or reset your password.";
+    if (isLocked(creds[0])) {
+      throw new APIError(lockedMessage, 423, ERROR_CODES.ACCOUNT_LOCKED);
+    }
     const valid = await verifyPassword(req.db, currentPassword, creds[0]);
     if (!valid) {
+      const nowLocked = await recordFailedLogin(req.db, creds[0]);
+      await auditAuth(
+        req,
+        nowLocked ? "ACCOUNT_LOCKED" : "PASSWORD_CHANGE_FAILED",
+        accountId,
+        nowLocked
+          ? `Locked for ${LOCKOUT.lockMinutes} minutes after ${LOCKOUT.maxAttempts} wrong passwords`
+          : "Wrong current password on a password change"
+      );
+      if (nowLocked) throw new APIError(lockedMessage, 423, ERROR_CODES.ACCOUNT_LOCKED);
       throw new APIError("Current password is incorrect", 401, ERROR_CODES.INVALID_CREDENTIALS);
     }
 

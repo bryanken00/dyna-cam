@@ -1,4 +1,10 @@
 import * as Sentry from "@sentry/react";
+import {
+  scrubBreadcrumb,
+  scrubEvent,
+  scrubRecordingEvent,
+  scrubUrl,
+} from "./sentryScrub";
 
 export const initSentry = () => {
   // Only initialize Sentry in production or if DSN is provided
@@ -13,6 +19,8 @@ export const initSentry = () => {
         Sentry.replayIntegration({
           maskAllText: true,
           blockAllMedia: true,
+          // BUG-046: replays keep page and request URLs — no link tokens in them
+          beforeAddRecordingEvent: scrubRecordingEvent,
         }),
       ],
       // Performance Monitoring
@@ -55,8 +63,25 @@ export const initSentry = () => {
           }
         }
 
-        return event;
+        // BUG-046: no link tokens in the page URL, the error text or breadcrumbs
+        return scrubEvent(event);
+      },
+
+      // BUG-046: transaction names are the page path — `/booking/:token`, not the link
+      beforeSendTransaction(event) {
+        return scrubEvent(event);
+      },
+
+      beforeBreadcrumb(breadcrumb) {
+        return scrubBreadcrumb(breadcrumb);
       },
     });
+
+    // Replay events skip beforeSend; their list of visited URLs is cleaned here
+    Sentry.addEventProcessor((event) =>
+      event.type === "replay_event"
+        ? { ...event, urls: event.urls?.map(scrubUrl) }
+        : event,
+    );
   }
 };

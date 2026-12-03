@@ -30,6 +30,7 @@ import {
   savePlayerSport,
   setFollow,
 } from "../../../utils/playerProfile.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * PLAN-006: a signed-in player — mounted at /api/v1/player.
@@ -58,7 +59,7 @@ const router = express.Router();
 const sessionLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PLAYER_SESSION_POINTS || "30", 10),
   duration: 60,
-  keyGenerator: (req) => `player-session:${req.ip}`,
+  keyGenerator: (req) => `player-session:${getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
 

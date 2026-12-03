@@ -27,6 +27,7 @@ Context: PLAN-001 ("Recorder box"); server half: `back/server/src/controllers/v1
 | `queue.js` | `data/queue.json`: atomic, ordered writes |
 | `hardening.js` | CR-044: `PRIVATE_UMASK` (077, set first in `index.js`), `makePrivate` (`.env` 600, `DATA_DIR` 700; not on Windows), `setupWarnings` (root, live view without `CERT_PATH`, Linux `/proc` without `hidepid`) → `security: …` log lines, never a stop |
 | `restream.js` | Every live stream (`Restreams`): venue court streams + players' own, one ffmpeg each reading the box's live HLS on 127.0.0.1; CAM1/CAM2 copied, STACKED encoded; backoff, status, caps, heartbeat `sessionStreams` + camera 1's `streamStatus` |
+| `streamHost.js` | BUG-045: a player's own stream address — `streamAddressProblem` (ports 1935/443/none, no credentials, no private IP or local / number-only name) and `resolvedStreamProblem` (every resolved address public; Facebook/YouTube never looked up). `Restreams` checks before ffmpeg starts and every minute while it runs; a player stream to its own server reports one generic failure. Staff court streams aren't checked |
 | `live.js` | LAN live view (HTTP, or HTTPS with `CERT_PATH`) `GET\|HEAD /live/:courtId/[cam2/]{index.m3u8,<epoch>.ts}?exp&sig`: signed HLS of the newest closed segments, timestamp shift, `live-key`, LAN address, heartbeat `live` |
 | `stream.js` | Stream-key masking (`maskStreamKey`, `maskStreamUrl`) and `parseLogLine` |
 | `camera.js` | Setup: `video`/`audio` for the heartbeat (`MediaProbe`) + preview JPEGs (`PreviewSender`) from the latest CLOSED segment |

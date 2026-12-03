@@ -27,12 +27,12 @@
 
 ## Phase 3 · Security (branch `fix/review-2026-12-03-security`)
 
-- [ ] BUG-043: real client IP only behind the proxy; IPv6 grouped by /64; pairing pause not platform-wide; password change limited
-- [ ] BUG-042: a player with any unpaid order can't book again until it's paid or expires; per-player limiter (ships with CR-057's banner)
-- [ ] BUG-046: tokens stripped from logged URLs and from Sentry in both web apps
-- [ ] BUG-044: old game codes no longer reveal share links
-- [ ] BUG-045: private / loopback stream hosts refused by the API and the box (box half in the next box release)
-- [ ] `cd back && npm run lint && npm test` passes
+- [x] BUG-043: real client IP only behind the proxy; IPv6 grouped by /64; pairing pause not platform-wide; password change limited
+- [x] BUG-042: a player with any unpaid order can't book again until it's paid or expires; per-player limiter (ships with CR-057's banner)
+- [x] BUG-046: tokens stripped from logged URLs and from Sentry in both web apps
+- [x] BUG-044: old game codes no longer reveal share links
+- [x] BUG-045: private / loopback stream hosts refused by the API and the box (box half in the next box release — box update not rolled out yet)
+- [x] `cd back && npm run lint && npm test` passes (708 tests); also `edge` lint + test, `front` / `web-app` lint + build, `app` export
 
 ## Phase 4 · Broken flows (branch `fix/review-2026-12-03-flows`)
 

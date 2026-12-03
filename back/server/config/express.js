@@ -19,15 +19,16 @@ import APIError from "../src/utils/APIError.js"; // your custom error class
 import { error } from "../src/utils/responses.js"; // your custom error handling function
 import Database from "./database.js";
 import { httpLogger, logger, maskSensitiveData } from "./logger.js"; // your winston logger setup
-import { redactSecrets } from "../src/utils/redact.js";
+import { redactSecrets, scrubUrl } from "../src/utils/redact.js";
 import { loggerMiddleware } from "../src/middlewares/logger.middleware.js"; // Global logger middleware
+import { trustProxySetting } from "../src/utils/trustProxy.js";
 
 const app = express();
-// Configure trust proxy to get real client IP behind reverse proxy
-// Trust loopback, linklocal, and uniquelocal addresses
-// Adjust based on your infrastructure (nginx, load balancer, etc.)
-// app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
-app.set("trust proxy", 1);
+// Which proxies may tell Express the client's address (X-Forwarded-For) — BUG-043.
+// req.ip is what every rate limit, audit row and login log counts, so a proxy we don't
+// have must never be trusted: with `certPath` the API serves HTTPS itself and a client
+// could otherwise write its own X-Forwarded-For.
+app.set("trust proxy", trustProxySetting(process.env));
 
 // Initialize database instance (single source of truth)
 const db = new Database();
@@ -46,7 +47,7 @@ if (process.env.NODE_ENV === "development") {
         return [
           `[${tokens.status(req, res)}]`,
           tokens.method(req, res),
-          tokens.url(req, res),
+          scrubUrl(req.originalUrl || req.url), // BUG-046: no link tokens or query
           "-",
           tokens["response-time"](req, res),
           "ms",
@@ -111,7 +112,7 @@ app.use((req, res, next) => {
     logger.warn(`Blocked suspicious bot from ${req.ip}`, {
       userAgent: userAgent,
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
     });
 
     return res.status(403).json({
@@ -125,7 +126,7 @@ app.use((req, res, next) => {
   if (!userAgent || userAgent.trim().length === 0) {
     logger.warn(`Blocked request with no User-Agent from ${req.ip}`, {
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
     });
 
     return res.status(403).json({
@@ -252,7 +253,7 @@ app.use((err, req, res, next) => {
       message: err.message,
       stack: err.stack,
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
       body: maskedBody, // Be cautious about logging sensitive data in production
       query: maskedQuery,
       params: maskedParams,
@@ -319,7 +320,7 @@ app.use((err, req, res, _next) => {
       statusCode,
       stack: err.stack,
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
       ip: req.ip,
       userAgent: req.get("User-Agent"),
     });
@@ -330,7 +331,7 @@ app.use((err, req, res, _next) => {
       message: err.message,
       statusCode,
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
       ip: req.ip,
     });
   }

@@ -174,3 +174,6 @@ gets its doc when its work starts; the rest stay here.
 - 2026-12-03: Approved with all 7 CRs; open questions answered by the owner. CR-054 drops all
   backups (rollback relies on backward-compatible migrations); CR-055 uses log files + Discord
   instead of Sentry; BUG-042 cap is one unpaid order overall; backlog #1–3 chosen.
+- 2026-12-03: Phase 3 decisions (owner): Find a game is retired (BUG-044 — 410, codes that gate
+  nothing cleared by migration 059, removed from the app); the stream-address rule covers players'
+  own streams only, not staff court streams (BUG-045).

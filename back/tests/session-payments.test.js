@@ -3,9 +3,11 @@
 // code (no download link), the player's page shows nothing to play. Staff
 // record the payment from the game in Sessions (they type the amount); the
 // device gets its link and the page opens. A refund locks it again. After the
-// device unpairs, Find a game (/public/games/:payCode) gives the link once paid.
+// device unpairs, Find a game (/public/games/:payCode) gave the link once paid —
+// BUG-044 retired it (410) and migration 059 clears codes that gate nothing.
 
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 
 import { startTestApp } from "./helpers/testApp.js";
@@ -105,14 +107,12 @@ describe("game payments", () => {
       assert.equal(session.driveUrl, null);
     });
 
-    it("Find a game says not paid yet, with no link", async () => {
+    it("BUG-044: Find a game is retired — its code tells nothing", async () => {
       const res = await ctx.api("GET", `/public/games/${game.payCode.toLowerCase()}`);
-      assert.equal(res.status, 200, JSON.stringify(res.body));
-      assert.equal(res.data.game.paid, false);
-      assert.equal(res.data.game.shareUrl, null);
-      assert.equal(res.data.game.courtName, `Court ${courtCount}`);
-      assert.equal(res.data.game.venueName, "Pay Courts");
-      assert.equal(res.data.game.sessionId, undefined, "no IDs on a public route");
+      assert.equal(res.status, 410, JSON.stringify(res.body));
+      assert.equal(res.body.code, "FIND_GAME_RETIRED");
+      assert.equal(res.body.data, undefined);
+      assert.ok(!JSON.stringify(res.body).includes("Court"), "nothing about the game");
     });
 
     it("CR-046: takes no cash for it — no Record payment, no Take payment lookup", async () => {
@@ -122,7 +122,7 @@ describe("game payments", () => {
       assert.equal(one.data.session.paymentStatus, "Unpaid", "nothing recorded");
     });
 
-    it("one paid at the desk before CR-046 opens the device, the page and Find a game", async () => {
+    it("one paid at the desk before CR-046 opens the device and the page", async () => {
       await ctx.markGamePaid(game.sessionId, 350.5);
 
       const onDevice = await device.app("GET", "/app/session");
@@ -134,8 +134,8 @@ describe("game payments", () => {
       assert.equal(session.payCode, null);
 
       const found = await ctx.api("GET", `/public/games/${game.payCode}`);
-      assert.equal(found.data.game.paid, true);
-      assert.equal(found.data.game.shareUrl, game.shareUrl);
+      assert.equal(found.status, 410, "no link from a code, paid or not");
+      assert.ok(!JSON.stringify(found.body).includes(game.shareUrl.split("/").pop()));
 
       const one = await call("GET", `/admin/sessions/${game.sessionId}`);
       assert.equal(one.data.session.paymentStatus, "Paid");
@@ -170,10 +170,10 @@ describe("game payments", () => {
   });
 
   describe("free games", () => {
-    it("a cancelled game: Find a game doesn't know it", async () => {
+    it("a cancelled game: Find a game says the same as for any code", async () => {
       const game = await newGame();
       assert.equal((await call("POST", `/admin/sessions/${game.sessionId}/cancel`)).status, 200);
-      assert.equal((await ctx.api("GET", `/public/games/${game.payCode}`)).status, 404);
+      assert.equal((await ctx.api("GET", `/public/games/${game.payCode}`)).status, 410);
     });
 
     it("a Free game stays open", async () => {
@@ -224,10 +224,52 @@ describe("game payments", () => {
     });
   });
 
-  describe("Find a game", () => {
-    it("an unknown code is 404; a malformed one 400", async () => {
-      assert.equal((await ctx.api("GET", "/public/games/ZZZZZZ")).status, 404);
-      assert.equal((await ctx.api("GET", "/public/games/no!")).status, 400);
+  describe("Find a game (retired, BUG-044)", () => {
+    it("answers every code alike: 410 with a message an old app can show", async () => {
+      for (const code of ["ZZZZZZ", "no!", "abc123"]) {
+        const res = await ctx.api("GET", `/public/games/${encodeURIComponent(code)}`);
+        assert.equal(res.status, 410, code);
+        assert.match(res.body.message, /Find a game is gone/);
+      }
+    });
+
+    it("migration 059 clears the codes that gate nothing, and keeps a paid game's", async () => {
+      const unpaid = await newGame();
+      const free = await newGame();
+      const paid = await newGame();
+      const cancelled = await newGame();
+      await ctx.sql.query(
+        `UPDATE recording_sessions SET paymentStatus = 'Free' WHERE sessionId IN (?, ?)`,
+        [free.sessionId, cancelled.sessionId]
+      );
+      assert.equal((await call("POST", `/admin/sessions/${cancelled.sessionId}/cancel`)).status, 200);
+      await ctx.markGamePaid(paid.sessionId, 200);
+
+      const file = new URL("../database/migrations/059_clear_old_game_codes.sql", import.meta.url);
+      const statement = (await fs.readFile(file, "utf8"))
+        .split("\n")
+        .filter((line) => !line.startsWith("--"))
+        .join("\n");
+      await ctx.sql.query(statement);
+
+      const codeOf = async (sessionId) => {
+        const [[row]] = await ctx.sql.query(
+          `SELECT payCode FROM recording_sessions WHERE sessionId = ?`,
+          [sessionId]
+        );
+        return row.payCode;
+      };
+      assert.equal(await codeOf(free.sessionId), null, "a Free game's code is gone");
+      assert.equal(await codeOf(cancelled.sessionId), null);
+      assert.equal(await codeOf(unpaid.sessionId), unpaid.payCode, "still gates a payment");
+      assert.equal(await codeOf(paid.sessionId), paid.payCode, "Admin → Payments still shows it");
+
+      // Admin → Sessions still finds a game by a code it keeps
+      const found = await call("GET", `/admin/sessions?search=${paid.payCode}`);
+      assert.deepEqual(
+        found.data.sessions.map((s) => s.sessionId),
+        [paid.sessionId]
+      );
     });
   });
 });

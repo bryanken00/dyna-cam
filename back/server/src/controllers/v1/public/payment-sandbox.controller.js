@@ -4,6 +4,7 @@ import { dynamicLimiter } from "../../../middlewares/rateLimiter.js";
 import { isPaymentSandbox } from "../../../lib/payments/xendit.js";
 import { checkoutView, payCheckout } from "../../../lib/payments/sandbox.js";
 import { paymentSandboxParamsSchema } from "../../../validators/public.validator.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * CR-033 — the payment sandbox's test checkout, mounted at
@@ -26,7 +27,7 @@ const sandboxOnly = (req, res, next) =>
 const payLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_PAY_POINTS || "10", 10),
   duration: 60,
-  keyGenerator: (req) => `public-sandbox-pay:${req.ip}`,
+  keyGenerator: (req) => `public-sandbox-pay:${getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
 

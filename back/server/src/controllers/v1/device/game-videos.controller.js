@@ -22,6 +22,7 @@ import {
 import { courtFolder, sessionFolder, sessionVideoFileName } from "../../../utils/driveFolders.js";
 import { clipUploadFolder } from "../../../utils/file/clipFiles.js";
 import { settleSessions } from "../../../utils/sessions.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * A game's whole video (CR-006), and each save (CR-013) — mounted at
@@ -348,7 +349,7 @@ const requireDriveUpload = (video) => {
 const progressLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_DEVICE_PROGRESS_POINTS || "240", 10),
   duration: 60,
-  keyGenerator: (req) => `device-progress:${req.device?.deviceId || req.ip}`,
+  keyGenerator: (req) => `device-progress:${req.device?.deviceId || getClientKey(req)}`,
   message: "Too many progress reports — slow down.",
 });
 

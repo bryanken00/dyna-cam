@@ -280,7 +280,8 @@ describe("booking orders (CR-047)", () => {
     assert.equal(checkout.data.checkout.amount, order.total);
 
     // A booking paid on its own has no order block
-    const single = await book(player, { date: day(9), slots: [{ courtKey: home.courts["Court A"], startTime: "18:00" }] });
+    // (another player — BUG-042: this one still owes the order above)
+    const single = await book(await newPlayer(), { date: day(9), slots: [{ courtKey: home.courts["Court A"], startTime: "18:00" }] });
     const [one] = await rows([single.data.bookings[0].bookingCode]);
     assert.equal((await ctx.api("GET", `/public/bookings/${one.manageToken}`)).data.booking.order, null);
   });
@@ -346,5 +347,71 @@ describe("booking orders (CR-047)", () => {
     await payCheckout(res.data.checkoutUrl);
     const checkIn = await ctx.api("POST", `/public/bookings/${b.manageToken}/check-in`);
     assert.equal(checkIn.status, 201, JSON.stringify(checkIn.body));
+  });
+
+  describe("one unpaid order at a time (BUG-042)", () => {
+    it("refuses a second order while the first is unpaid, and points to it", async () => {
+      const player = await newPlayer();
+      const first = await book(player, {
+        date: day(11),
+        slots: [{ courtKey: home.courts["Court A"], startTime: "09:00" }],
+      });
+      assert.equal(first.status, 201, JSON.stringify(first.body));
+
+      const [[{ n: before }]] = await ctx.sql.query(`SELECT COUNT(*) AS n FROM bookings`);
+      const second = await book(player, {
+        date: day(11),
+        slots: [{ courtKey: home.courts["Court B"], startTime: "09:00" }],
+      });
+      assert.equal(second.status, 409);
+      assert.equal(second.body.code, "UNPAID_BOOKING");
+      assert.match(second.body.message, /Finish paying your other booking first/);
+      assert.equal(second.body.error.manageUrl, first.data.manageUrl, "a link to the unpaid one");
+      const [[{ n: after }]] = await ctx.sql.query(`SELECT COUNT(*) AS n FROM bookings`);
+      assert.equal(after, before, "nothing inserted");
+
+      // Another player behind the same address books as usual
+      const other = await book(await newPlayer(), {
+        date: day(11),
+        slots: [{ courtKey: home.courts["Court B"], startTime: "09:00" }],
+      });
+      assert.equal(other.status, 201, JSON.stringify(other.body));
+
+      // Paid → the player can book again
+      await payCheckout(first.data.checkoutUrl);
+      const third = await book(player, {
+        date: day(11),
+        slots: [{ courtKey: home.courts["Court A"], startTime: "10:00" }],
+      });
+      assert.equal(third.status, 201, JSON.stringify(third.body));
+    });
+
+    it("an expired hold no longer counts", async () => {
+      const player = await newPlayer();
+      const first = await book(player, {
+        date: day(12),
+        slots: [{ courtKey: home.courts["Court A"], startTime: "09:00" }],
+      });
+      assert.equal(first.status, 201, JSON.stringify(first.body));
+      await ctx.sql.query(
+        `UPDATE bookings SET holdExpiresAt = '2000-01-01 00:00:00' WHERE bookingCode = ?`,
+        [first.data.bookingCode]
+      );
+      const again = await book(player, {
+        date: day(12),
+        slots: [{ courtKey: home.courts["Court B"], startTime: "09:00" }],
+      });
+      assert.equal(again.status, 201, JSON.stringify(again.body));
+    });
+
+    it("takes at most 24 hours in one order", async () => {
+      const slots = Array.from({ length: 25 }, (_, i) => ({
+        courtKey: home.courts[i % 2 ? "Court B" : "Court A"],
+        startTime: `${String(Math.floor(i / 2)).padStart(2, "0")}:00`,
+      }));
+      const res = await book(await newPlayer(), { date: day(13), slots });
+      assert.equal(res.status, 400);
+      assert.match(JSON.stringify(res.body), /at most 24 hours/);
+    });
   });
 });

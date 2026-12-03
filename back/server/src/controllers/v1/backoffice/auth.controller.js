@@ -249,6 +249,7 @@ router.get(
  */
 router.put(
   "/me/password",
+  authLimiter, // BUG-043: guessing the current password is limited like sign-in
   requirePlatformAdmin,
   csrfProtection,
   validateBody(changePasswordSchema),
@@ -256,10 +257,25 @@ router.put(
     const { platformAdminId, email } = req.platformAdmin;
     const { currentPassword, newPassword } = req.body;
     const rows = await req.db.query(
-      `SELECT password FROM platform_admins WHERE platformAdminId = ? AND status = 'Active' LIMIT 1`,
+      `SELECT platformAdminId, password, failedLoginAttempts, lockedUntil
+       FROM platform_admins WHERE platformAdminId = ? AND status = 'Active' LIMIT 1`,
       [platformAdminId]
     );
-    if (rows.length === 0 || !(await comparePassword(currentPassword, rows[0].password))) {
+    if (rows.length === 0) {
+      throw new APIError("Current password is incorrect", 401, ERROR_CODES.INVALID_CREDENTIALS);
+    }
+    // BUG-043: a wrong current password counts toward the lockout, as at sign-in
+    const lockedMessage = `Too many wrong passwords. Try again in ${LOCKOUT.lockMinutes} minutes.`;
+    if (isLocked(rows[0])) throw new APIError(lockedMessage, 423, ERROR_CODES.ACCOUNT_LOCKED);
+    if (!(await comparePassword(currentPassword, rows[0].password))) {
+      const nowLocked = await recordFailedLogin(req.db, rows[0]);
+      await recordPlatformAudit(req, {
+        action: nowLocked ? "ACCOUNT_LOCKED" : "PASSWORD_CHANGE_FAILED",
+        description: nowLocked
+          ? `Locked for ${LOCKOUT.lockMinutes} minutes after ${LOCKOUT.maxAttempts} wrong passwords`
+          : "Wrong current password on a password change",
+      });
+      if (nowLocked) throw new APIError(lockedMessage, 423, ERROR_CODES.ACCOUNT_LOCKED);
       throw new APIError("Current password is incorrect", 401, ERROR_CODES.INVALID_CREDENTIALS);
     }
     if (newPassword === currentPassword) {

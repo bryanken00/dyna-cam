@@ -28,6 +28,7 @@ import {
   registerTeamSchema,
   teamCodeParamsSchema,
 } from "../../../validators/tournaments.validator.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * PLAN-009 phase E — a signed-in player's tournaments (/api/v1/player/tournaments,
@@ -45,7 +46,7 @@ const router = express.Router();
 const limiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_BOOK_POINTS || "5", 10),
   duration: 60,
-  keyGenerator: (req) => `tournament:${req.player?.playerId || req.ip}`,
+  keyGenerator: (req) => `tournament:${req.player?.playerId || getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
 

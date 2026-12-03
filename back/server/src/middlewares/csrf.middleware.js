@@ -2,6 +2,7 @@ import { doubleCsrf } from "csrf-csrf";
 import crypto from "node:crypto";
 import { logger } from "../../config/logger.js";
 import APIError from "../utils/APIError.js";
+import { scrubUrl } from "../utils/redact.js";
 /**
  * Double CSRF Protection
  * Implements double-submit cookie pattern for CSRF protection
@@ -190,7 +191,7 @@ export const csrfProtection = (req, res, next) => {
       req.logger?.info("Skipping CSRF validation for browser extension in development", {
         origin,
         method: req.method,
-        url: req.originalUrl,
+        url: scrubUrl(req.originalUrl),
       });
       return next();
     }
@@ -209,7 +210,7 @@ export const csrfProtection = (req, res, next) => {
           (req.cookies?.["csrf-token"] || req.cookies?.["__Host-csrf"])?.substring(0, 20) + "...",
         cookies: Object.keys(req.cookies || {}),
         method: req.method,
-        url: req.originalUrl,
+        url: scrubUrl(req.originalUrl),
         sessionId: req.session?.id || req.sessionID || "no-session",
       });
     }
@@ -261,7 +262,7 @@ export const csrfErrorHandler = (err, req, res, next) => {
   if (isCsrfError) {
     req.logger?.warn("CSRF validation failed", {
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
       ip: req.ip,
       errorMessage: err.message,
     });
@@ -356,7 +357,7 @@ export const validateOrigin = (req, res, next) => {
         {
           origin,
           method: req.method,
-          url: req.originalUrl,
+          url: scrubUrl(req.originalUrl),
         }
       );
       return res.status(403).json({
@@ -388,7 +389,7 @@ export const validateOrigin = (req, res, next) => {
           {
             host,
             method: req.method,
-            url: req.originalUrl,
+            url: scrubUrl(req.originalUrl),
           }
         );
         return next();
@@ -397,7 +398,7 @@ export const validateOrigin = (req, res, next) => {
 
     req.logger?.warn("Request missing origin/referer header", {
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
       ip: req.ip,
       host,
       userAgent: req.get("user-agent"),
@@ -426,7 +427,7 @@ export const validateOrigin = (req, res, next) => {
       req.logger?.info("Allowing browser extension origin in development", {
         origin,
         method: req.method,
-        url: req.originalUrl,
+        url: scrubUrl(req.originalUrl),
       });
       return next();
     }
@@ -449,7 +450,7 @@ export const validateOrigin = (req, res, next) => {
         origin,
         allowedOrigins,
         method: req.method,
-        url: req.originalUrl,
+        url: scrubUrl(req.originalUrl),
         ip: req.ip,
       });
 

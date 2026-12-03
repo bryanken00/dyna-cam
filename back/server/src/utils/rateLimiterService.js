@@ -26,6 +26,7 @@
  * - RATE_LIMIT_AUTH_DURATION: Window duration in seconds for Auth limiter
  */
 
+import net from "node:net";
 import {
   BurstyRateLimiter,
   RateLimiterMemory,
@@ -305,22 +306,50 @@ async function createBurstyLimiter(profileName, burstPoints = 5, burstDuration =
 }
 
 /**
- * Get client identifier from request
- * Respects trust proxy settings
+ * BUG-043: the address a rate limit counts. IPv4 as is (also when written as
+ * `::ffff:1.2.3.4`); IPv6 grouped by its /64 — one home or phone connection gets
+ * a whole /64 and can pick a new address for every request.
+ *
+ * @param {string} ip
+ * @returns {string}
+ */
+export function ipKey(ip) {
+  if (!ip) return "unknown";
+  let address = String(ip).trim().split("%")[0]; // drop an IPv6 zone ("fe80::1%eth0")
+  const v4 = address.toLowerCase().startsWith("::ffff:") ? address.slice(7) : "";
+  if (net.isIPv4(v4)) return v4;
+  if (!net.isIPv6(address)) return address;
+
+  // Expand "::" and an embedded IPv4 tail, then keep the first four groups
+  if (address.includes(".")) {
+    const tail = address.slice(address.lastIndexOf(":") + 1);
+    const [a, b, c, d] = tail.split(".").map(Number);
+    address = `${address.slice(0, address.lastIndexOf(":") + 1)}${((a << 8) | b).toString(16)}:${(
+      (c << 8) |
+      d
+    ).toString(16)}`;
+  }
+  const [head, rest] = address.split("::");
+  const headGroups = head ? head.split(":") : [];
+  const restGroups = rest === undefined ? [] : rest ? rest.split(":") : [];
+  const missing = 8 - headGroups.length - restGroups.length;
+  const groups = [...headGroups, ...Array(rest === undefined ? 0 : missing).fill("0"), ...restGroups];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => parseInt(group || "0", 16).toString(16))
+    .join(":")}::/64`;
+}
+
+/**
+ * The client a rate limit counts: Express's `req.ip` only (it follows the
+ * `trust proxy` setting — BUG-043: never the raw X-Forwarded-For / X-Real-IP
+ * headers, which a client can write), IPv6 grouped by /64.
  *
  * @param {Object} req - Express request object
- * @returns {string} Client identifier (IP address)
+ * @returns {string}
  */
 function getClientKey(req) {
-  // Express's req.ip respects trust proxy setting
-  const ip =
-    req.ip ||
-    req.headers["x-real-ip"] ||
-    req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
-    req.socket?.remoteAddress ||
-    "unknown";
-
-  return ip;
+  return ipKey(req.ip || req.socket?.remoteAddress);
 }
 
 /**

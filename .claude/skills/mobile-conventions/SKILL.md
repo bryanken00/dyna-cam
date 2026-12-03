@@ -24,8 +24,9 @@ launch (`Screens/Welcome`, `store/useAppModeStore.js`):
   to THAT session with a 6-digit key. It shows the session — live video from the
   venue's recorder box, the download QR, a timer, Stop recording — then the QR
   with saving progress, and unpairs itself. CR-015: until a game is paid the QR
-  is replaced by its **pay code**; Pair's **Find a game** looks a code up
-  (`GET /api/v1/public/games/:payCode`). API: `/api/v1/pair/app`, `/api/v1/app/*`.
+  is replaced by its **pay code** (games are free since CR-039; BUG-044 retired
+  Pair's Find a game — `GET /api/v1/public/games/:payCode` answers 410).
+  API: `/api/v1/pair/app`, `/api/v1/app/*`.
 
 There is **no staff sign-in**: staff work happens on the web.
 Every path below is relative to `app/` unless it says otherwise.

@@ -1,4 +1,4 @@
-import { FlaskConical, Info, Link2, Search } from "lucide-react-native";
+import { FlaskConical, Info, Link2 } from "lucide-react-native";
 import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import DotsLoader from "@/components/Loading/DotsLoader";
 import LogoMark from "@/components/LogoMark";
@@ -7,9 +7,7 @@ import { Text } from "@/components/ui/text";
 import { IS_DEMO } from "@/constants";
 import { APP_MODE, useAppModeStore } from "@/store/useAppModeStore";
 import { useThemeColors } from "@/hooks/useTheme";
-import FindGameSheet from "./FindGameSheet";
 import PairKeyInput from "./PairKeyInput";
-import { useFindGameSheet } from "./useFindGameSheet";
 import { KEY_LENGTH, usePairScreen } from "./usePairScreen";
 
 /**
@@ -21,8 +19,8 @@ import { KEY_LENGTH, usePairScreen } from "./usePairScreen";
  *
  * There is no sign-in: staff work happens on the web.
  *
- * CR-015: "Find a game by its code" opens FindGameSheet — a paid game's
- * download QR, after its device unpaired.
+ * BUG-044: CR-015's "Find a game by its code" is gone — games are free and a
+ * player opens theirs from the booking's page or the link they were sent.
  *
  * Centred card with a navy brand panel (LogoMark, CR-012) on top, max-w-[440px],
  * keyboard avoidance. App.js provides the safe area and the status bar.
@@ -30,7 +28,6 @@ import { KEY_LENGTH, usePairScreen } from "./usePairScreen";
 const PairScreen = () => {
   const colors = useThemeColors();
   const m = usePairScreen();
-  const find = useFindGameSheet();
   const setMode = useAppModeStore((s) => s.setMode);
 
   return (
@@ -122,22 +119,12 @@ const PairScreen = () => {
               )}
             </Button>
 
-            {/* CR-015: a player back with their game's code, after this device unpaired */}
             <View className="border-border mt-5 border-t pt-4">
-              <Button
-                variant="outline"
-                onPress={find.show}
-                className="h-12 flex-row gap-2"
-                accessibilityHint="Shows a paid game's download QR from its code"
-              >
-                <Search size={17} color={colors.foreground} />
-                <Text className="font-sans-semibold text-[15px]">Find a game by its code</Text>
-              </Button>
               {/* PLAN-009: the same app is the player app */}
               <Button
                 variant="ghost"
                 onPress={() => setMode(APP_MODE.player)}
-                className="mt-2 h-11"
+                className="h-11"
               >
                 <Text className="text-muted-foreground font-sans-medium text-[14px]">
                   Use DGSports as a player instead
@@ -149,7 +136,6 @@ const PairScreen = () => {
 
         </ScrollView>
       </KeyboardAvoidingView>
-      <FindGameSheet f={find} />
     </View>
   );
 };

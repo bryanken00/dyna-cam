@@ -146,6 +146,7 @@ Copy `back/.env.example` to `back/.env`, then set at least these. Generate secre
 | `GOOGLE_LOGIN_REDIRECT_URI` | `https://api.dgsports.ph/api/v1/auth/google/callback` | PLAN-006: players sign in with Google to book online. **Required for online booking** — without it the booking page says "call the venue". Also an authorised redirect URI in Google Cloud. |
 | `ALERT_DISCORD_WEBHOOK_URL` | optional | Box offline / disk full / uploads piling up / box needs updating. |
 | `certPath` | **empty** | nginx handles HTTPS for the API. |
+| `TRUST_PROXY` | `loopback` | BUG-043: only nginx on this server may report the client's address, so rate limits and the audit trail count real clients. |
 | `RATE_LIMIT_STORE` | `memory` | Fine for one API process (the pm2 file runs one). |
 | `TIMEZONE` | `Asia/Manila` | |
 

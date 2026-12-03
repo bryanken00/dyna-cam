@@ -470,7 +470,9 @@ describe("player sign-in with Google (PLAN-006)", () => {
         phone: "0917 1234 567",
         googleSub: "google-sub-gia",
       });
-      // No phone on the booking: the profile's
+      // No phone on the booking: the profile's (BUG-042: the first, unpaid, is let go first)
+      const cancelled = await ctx.api("POST", `/public/bookings/${res.data.manageToken}/cancel`);
+      assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
       const second = await ctx.api("POST", `/public/book/${home.token}/bookings`, {
         player: gia.token,
         body: { courtKey: home.courtKey, ...slot(32), durationMinutes: 60 },

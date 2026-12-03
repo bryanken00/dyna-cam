@@ -1,4 +1,5 @@
 import DevLogger from '../utils/devLogger.js';
+import { scrubUrl } from '../utils/redact.js';
 
 /**
  * Middleware to attach DevLogger to request object
@@ -11,7 +12,7 @@ export const loggerMiddleware = (req, res, next) => {
   // Also attach request context for convenience
   req.logContext = () => ({
     method: req.method,
-    url: req.originalUrl,
+    url: scrubUrl(req.originalUrl),
     ip: req.ip,
     userAgent: req.get('User-Agent'),
   });

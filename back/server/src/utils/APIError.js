@@ -85,6 +85,9 @@ export const ERROR_CODES = {
   PLAYER_SIGN_IN_OFF: 'PLAYER_SIGN_IN_OFF',
   // PLAN-006: a player must complete their profile (name, phone) before booking
   PROFILE_INCOMPLETE: 'PROFILE_INCOMPLETE',
+  // BUG-042: the player still has an unpaid online booking (order) — pay it first
+  UNPAID_BOOKING: 'UNPAID_BOOKING',
+  FIND_GAME_RETIRED: 'FIND_GAME_RETIRED',
 
   // Server Errors (500)
   INTERNAL_ERROR: 'INTERNAL_ERROR',

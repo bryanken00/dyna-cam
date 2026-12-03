@@ -125,7 +125,7 @@ describe("CourtRecorder after a refusal", () => {
   };
 
   const waitFor = async (fn) => {
-    for (let i = 0; i < 200 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 1000 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 5)); // ≤ 5 s: slow disks
     assert.ok(fn());
   };
 

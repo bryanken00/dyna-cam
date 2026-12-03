@@ -23,9 +23,8 @@
  * percent for DEMO_CAPTURE_MS, then "Ready". Saves can be deleted.
  *
  * CR-015 payment: the game is Unpaid (code DEMO_PAY_CODE, no download link)
- * until "staff record the payment" DEMO_PAID_MS after End game. Find a game:
- * DEMO_PAY_CODE finds the demo game (paid once that has happened); any other
- * code answers "No game has that code".
+ * until "staff record the payment" DEMO_PAID_MS after End game. (Find a game
+ * was retired by BUG-044.)
  */
 
 /** Fake latency, so loading states are actually visible while developing. */
@@ -101,28 +100,6 @@ const demoStream = (ended) => {
 /** CR-015: has "staff" recorded the demo game's payment yet? */
 const demoPaid = () =>
   Boolean(demoGame?.endedMs) && Date.now() - demoGame.endedMs >= DEMO_PAID_MS;
-
-/**
- * CR-015: GET /public/games/:payCode's `data` (Find a game), or null when no
- * game has that code.
- */
-export const demoFindGame = (payCode) => {
-  if (payCode !== DEMO_PAY_CODE) return null;
-  const paid = demoPaid();
-  const startMs = demoGame?.startMs ?? Date.now() - 45 * 60000;
-  return {
-    game: {
-      courtName: "Court 1",
-      venueName: "Dink City Pickleball",
-      startAt: stampAt(startMs),
-      endAt: stampAt(demoGame?.endedMs ?? startMs + 40 * 60000),
-      status: "Ready",
-      paymentStatus: paid ? "Paid" : "Unpaid",
-      paid,
-      shareUrl: paid ? `${DEMO_APP_URL}/session/demo-share-1` : null,
-    },
-  };
-};
 
 /** The demo session as the API's AppSession. */
 const demoSession = () => {

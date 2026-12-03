@@ -1,6 +1,6 @@
 # BUG-042 · One player can keep a venue's courts blocked with unpaid holds
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
 > **Fix checklist:** [fix.md](fix.md)
 > **Source:** [system review 2026-12-03](../../system-review-2026-12-03.md) · [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md)
 
@@ -57,4 +57,16 @@ court — lower risk, fixed in the same pass only if cheap.
 
 ## Resolution
 
-—
+Fixed 2026-12-03 on `fix/review-2026-12-03-security`:
+
+1. `POST /public/book/:bookingToken/bookings` locks the player's row and refuses with 409
+   `UNPAID_BOOKING` ("Finish paying your other booking first — or let it go — before booking
+   again", `error.manageUrl` = that booking's page) while the player has any `Pending` / `Unpaid`
+   booking whose hold hasn't expired, at any venue. Nothing is inserted. A paid or expired hold no
+   longer counts. Staff pay links, Open Play and tournament entries aren't counted (decided).
+2. A per-player limiter (`public-book-player:<playerId>`) runs after `requirePlayer`, next to the
+   per-IP one.
+3. `slots` is at most 24.
+
+Tests: `back/tests/booking-orders.test.js` → "one unpaid order at a time (BUG-042)". Older tests that
+booked twice as one player now use a player per booking or cancel the first.

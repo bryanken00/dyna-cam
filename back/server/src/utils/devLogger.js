@@ -1,5 +1,6 @@
 import { logger } from '../../config/logger.js';
 import PIISanitizer from './piiSanitizer.js';
+import { scrubUrl } from './redact.js';
 
 /**
  * Development-only logger wrapper
@@ -84,7 +85,7 @@ class DevLogger {
 
       logger.debug('[Request Params]', {
         method: req.method,
-        url: req.originalUrl,
+        url: scrubUrl(req.originalUrl),
         params: sanitizedParams,
         query: sanitizedQuery,
         body: sanitizedBody,
