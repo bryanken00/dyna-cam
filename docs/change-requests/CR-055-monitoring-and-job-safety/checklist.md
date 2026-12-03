@@ -4,16 +4,16 @@
 
 ## Before starting
 
-- [ ] Approved (see request.md → Approval)
-- [ ] Open questions answered
+- [x] Approved (see request.md → Approval)
+- [x] Open questions answered
 - [ ] BUG-046's `scrubUrl` / `redact` changes landed (used by every piece below)
 
 ## Build
 
-### Error reporting
-- [ ] `back/`: add `@sentry/node`, init in `bin/www.js` before the app when `SENTRY_DSN` is set; `beforeSend` / `beforeSendTransaction` / `beforeBreadcrumb` run `scrubUrl` and `redact`; capture in the global error handler (`config/express.js`) and in each job's `.catch`
-- [ ] `edge/`: error reporting from the box (Sentry or an API `POST /device/errors` the API forwards) — masked with the box's existing masking helpers; no new runtime dependency if the API route is chosen
-- [ ] Alert rules: new 5xx issue, job failure, box error spike
+### Error alerts (no Sentry)
+- [ ] `back/`: one `utils/errorAlerts.js` that sends an API 5xx or a job failure to the existing Discord webhook (`lib/discord/webhook.js`, `ALERT_DISCORD_WEBHOOK_URL`), with `scrubUrl` / `redact` applied, the request ID, and at most one alert per error kind per 10 minutes
+- [ ] Call it from the global error handler (`config/express.js`) and each job's `.catch`
+- [ ] `edge/`: the box reports serious errors through an API `POST /device/errors` (masked with the box's helpers, rate-limited); the API logs it and raises the same Discord alert — no new box dependency
 
 ### Logs
 - [ ] `back/server/config/logger.js`: JSON format in production (keep the coloured printf in development)
@@ -27,7 +27,7 @@
 - [ ] `/health`: include `jobs: { <name>: { lastSuccessAt, ok } }`; `degraded` (503) when a job's last success is older than 5× its interval
 
 ### Rate limits
-- [ ] Remove the `redis` option from `utils/rateLimiterService.js` (or add the dependency — per the open question)
+- [ ] Remove the unused `redis` option from `utils/rateLimiterService.js`
 - [ ] Production `.env.example` and runbook: `RATE_LIMIT_STORE=mysql`
 
 ### Booking emails
@@ -44,7 +44,7 @@
 
 ## Acceptance
 
-- [ ] A deliberate API error and a box error reach the tracker, with no tokens in them
+- [ ] A deliberate API error and a box error reach Discord and the log file, with no tokens in them; a burst sends one alert
 - [ ] A request can be found by its request ID; a company's errors by `companyId`
 - [ ] Two API processes: each job runs once per interval
 - [ ] A stopped job turns `/health` degraded and the uptime monitor alerts
@@ -55,8 +55,9 @@
 
 - [ ] `cd back && npm run lint && npm test` passes
 - [ ] `cd edge && npm run lint && npm test` passes
+- [ ] API test: `POST /device/errors` is accepted only from an enrolled box and is rate-limited
 - [ ] Migration applied, or noted as pending for deploy
-- [ ] Runbook (`docs/cloud-deployment-runbook.md`) updated: Sentry DSN, log format, `RATE_LIMIT_STORE`, uptime monitor
+- [ ] Runbook (`docs/cloud-deployment-runbook.md`) updated: Discord alert webhook, log format, `RATE_LIMIT_STORE`, uptime monitor
 - [ ] Changelog entry added (`ref: CR-055`)
 - [ ] Requester shown the result and signed off
 - [ ] `request.md` status set to `Done`

@@ -4,16 +4,16 @@
 
 ## Before starting
 
-- [ ] Approved (see request.md → Approval)
-- [ ] Open questions answered
+- [x] Approved (see request.md → Approval)
+- [x] Open questions answered
 
 ## Build
 
 - [ ] API (or server) route that returns `index.html` with `og:title`, `og:description`, `og:image`, `twitter:card` for `/book/:token`, `/events/:key`, `/open-play/:token` (public fields only; unknown token → generic tags); tests for each and for an unknown token
-- [ ] nginx: send those three paths to it; runbook updated
+- [ ] nginx: send those three paths to it only for link-preview bots (user-agent match); players get the normal app; runbook updated
 - [ ] `web-app/index.html`: default OG / Twitter tags
 - [ ] A small `usePageTitle(title)` hook used on every route (`"<Page> · DGSports"`)
-- [ ] Service worker (Workbox via `vite-plugin-pwa` or hand-written): precache the shell, offline fallback page with Try again, update flow per the open question; never cache `/api/*`
+- [ ] Service worker via `vite-plugin-pwa` (Workbox): precache the shell, offline fallback page with Try again, "New version — reload" prompt (no silent reload); never cache `/api/*`
 - [ ] `site.webmanifest`: `id`, `scope` (theme colour is in BUG-050)
 - [ ] Profile (`pages/Public/Profile/hooks.jsx:36, 118`): resize to ~1024 px JPEG/WebP in a canvas before the size check and upload
 - [ ] `VenueCard.jsx:71`: `width`/`height`, `loading="lazy"`, `decoding="async"`

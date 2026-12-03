@@ -1,25 +1,24 @@
-# CR-054 · Safe deploys with rollback, and real backups
+# CR-054 · Safe deploys with rollback
 
-> **Status:** Requested · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
-> **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), [BUG-041](../../bug-reports/BUG-041-deploy-ships-stale-or-dev/bug.md) (the minimal deploy fixes), CR-052 (player photos in uploads), [cloud deployment runbook](../../cloud-deployment-runbook.md)
+> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
+> **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), [BUG-041](../../bug-reports/BUG-041-deploy-ships-stale-or-dev/bug.md) (the minimal deploy fixes), [cloud deployment runbook](../../cloud-deployment-runbook.md)
 
 ## Requested change
 
 - A deploy that goes wrong can be undone with one command, back to the previous version.
-- The database is backed up automatically before every migration and every night, kept off the
-  server, encrypted, and we've proven we can restore it.
-- Uploaded files (logos, camera previews and, since CR-052, players' own photos) are backed up too.
 - The API refuses to start in development mode on a real server.
-- The master encryption key can be replaced without losing the data it protects.
+- The master encryption key can be replaced without losing the data it protects, and a copy of it
+  lives outside the server.
 - Log files on servers and boxes rotate by themselves.
+
+**Decided 2026-12-03: no database backups.** The owner chose not to back up the database — no
+nightly off-site backup and no copy before migrations. Game videos stay where they are today: on
+the recorder box and in each court's Google Drive (CR-040).
 
 ## Today
 
 - `back/push.sh` copies files over the running folder with `scp`, can run migrations, and reloads
-  pm2. There's no backup before migrating and no way back except redeploying an older commit by
-  hand (and a migration can't be undone).
-- Runbook §13 *recommends* a nightly `mysqldump`, but there's no script, schedule or restore test,
-  and it says uploads hold only logos and previews.
+  pm2. There's no way back except redeploying an older commit by hand.
 - The pm2 file defaults to development mode (BUG-041 fixes the default; nothing stops a wrong
   start).
 - One key, `DEVICE_SECRET_KEY`, encrypts camera passwords, Drive tokens and every company's Xendit
@@ -29,32 +28,32 @@
 
 ## Why
 
-The platform now holds paying companies' bookings, payments and Xendit keys. Losing the database or
-being stuck on a broken deploy would stop every venue. A backup nobody has restored isn't a backup.
+A broken deploy stops every venue. With no database backup, a deploy must never need the database
+put back: code has to roll back on its own.
 
 ## Scope
 
 **In**
 
-- Release folders with a `current` symlink, an rsync upload, a pre-migration database dump, and a
-  rollback command.
-- A scheduled, encrypted, off-site backup of the database and `public/uploads`, with a restore drill
-  in the runbook.
+- Release folders with a `current` symlink, an rsync upload, and a rollback command.
+- A rule that every migration is **backward compatible** (adds, never drops or renames in the same
+  release), so the previous code still runs on the migrated database.
 - A start-up guard against development mode on a real server.
-- A key id on encrypted values so `DEVICE_SECRET_KEY` can be rotated, plus a re-encrypt script.
+- A key id on encrypted values so `DEVICE_SECRET_KEY` can be rotated, plus a re-encrypt script;
+  `DEVICE_SECRET_KEY` kept in DGSI's password manager.
 - Log rotation set by the install steps for the API and the boxes.
 
 **Out**
 
-- Moving to a managed database or object storage (a later decision; the open questions note it).
+- Database backups of any kind, including a copy before migrating (owner's decision, 2026-12-03).
+- Uploads backups.
+- Moving to a managed database.
 - CI and monitoring (CR-055).
 
 ## Acceptance criteria
 
-- After a deploy, running the rollback command brings the previous version back within a minute.
-- Every deploy with migrations leaves a dated database dump on the server before it migrates.
-- Each night a database and uploads backup lands off the server, and the runbook shows the last
-  successful restore test date.
+- After a deploy, running the rollback command brings the previous version back within a minute,
+  even when the deploy ran a migration.
 - Starting the API on a server whose public address is https without production mode fails with a
   clear message.
 - After rotating the encryption key and running the re-encrypt script, cameras, Drive connections
@@ -67,20 +66,26 @@ being stuck on a broken deploy would stop every venue. A backup nobody has resto
 | --- | --- |
 | Screens | none |
 | Data | no schema change; encrypted values gain a key id (`v2:<keyId>:…`), old `v1:` values still readable; a one-off re-encrypt script |
-| Build / rollout | server folder layout changes once (`/srv/dgsports/releases/<commit>` + `current`); nginx/pm2 paths updated. Recorder box install script gains log rotation (new boxes; existing boxes by hand) |
+| Build / rollout | server folder layout changes once (`releases/<commit>` + `current`); nginx/pm2 paths updated. Recorder box install script gains log rotation (new boxes; existing boxes by hand) |
 | Permissions | none |
 | Existing users | none |
-| Size | L: deploy script rewrite, backup scripts and schedule, secretBox change with tests, runbook rewrite of §5, §12 and §13, a restore drill |
+| Size | M: deploy script rewrite, secretBox change with tests, migration rule in the backend conventions, runbook updates |
+
+## Risks accepted
+
+- **No database backup.** If the API server's disk or database is lost, every company, venue,
+  booking, payment record and stored Xendit key is lost with it, and a bad migration can't be
+  undone. The owner accepted this on 2026-12-03. Revisit when the first paying company goes live.
 
 ## Open questions
 
-- [ ] Where do off-site backups go (S3-compatible bucket, Google Drive, another server), and how long are they kept?
-- [ ] Who holds the backup encryption key and `DEVICE_SECRET_KEY` outside the server (password manager / secrets manager)?
-- [ ] Should we move to a managed MySQL with point-in-time recovery instead of self-run dumps?
-- [ ] Rollback after a migration: restore the pre-deploy dump (losing bookings made since), or require migrations to be backward compatible so code can roll back alone?
+- [x] Where do off-site backups go? **None — no database or uploads backups** (owner, 2026-12-03).
+- [x] Who holds `DEVICE_SECRET_KEY` outside the server? **DGSI's password manager** (1Password / Bitwarden), shared with one other trusted person.
+- [x] Managed MySQL with point-in-time recovery? **No.**
+- [x] Rollback after a migration? **Migrations must be backward compatible so code rolls back alone** (no dump to restore).
 
 ## Approval
 
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011; backups taken out of scope by the owner |

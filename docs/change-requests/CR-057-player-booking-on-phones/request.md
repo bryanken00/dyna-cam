@@ -1,6 +1,6 @@
 # CR-057 · Booking on phones: summary in view, clear picks, unpaid holds you can't miss
 
-> **Status:** Requested · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
+> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** CR-047 (pick slots on any courts), CR-046 (pay online to reserve), [system review 2026-12-03](../../system-review-2026-12-03.md)
 
 ## Requested change
@@ -70,11 +70,11 @@ for other players until the hold runs out.
 
 ## Open questions
 
-- [ ] Book page banner: new `GET /player/bookings/open-hold?venue=…`, or reuse the game log? (Pick whichever is simplest without adding business IDs to the public reply.)
-- [ ] Should an unpaid order's Pay button pay the whole order (CR-047) or just that booking? Today the invoice is per order.
+- [x] Book page banner? **New `GET /player/bookings/open-hold`** returning the player's one open unpaid order (its own page link, total, pay-by time; no business IDs). With BUG-042's rule — all must be paid before booking again — there is at most one, at any venue, so the banner shows on every venue's Book page (default taken 2026-12-03).
+- [x] Pay button? **Pays the whole order** — reopens the order's one invoice (owner, 2026-12-03).
 
 ## Approval
 
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011 |

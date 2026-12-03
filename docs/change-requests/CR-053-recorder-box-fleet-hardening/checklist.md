@@ -4,8 +4,8 @@
 
 ## Before starting
 
-- [ ] Approved (see request.md → Approval)
-- [ ] Open questions answered
+- [x] Approved (see request.md → Approval)
+- [x] Open questions answered
 
 ## Build
 

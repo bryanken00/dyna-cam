@@ -9,10 +9,10 @@
 
 ## Fix
 
-- [ ] `POST /public/book/:bookingToken/bookings`: before inserting, count the player's open orders (`bookings.playerId = ? AND status = 'Pending' AND paymentStatus = 'Unpaid' AND holdExpiresAt > now`); refuse with 409 and a clear message ("Finish paying your other booking first", with its link) when the cap is reached — cap from an env var, default 1 open order
+- [ ] `POST /public/book/:bookingToken/bookings`: before inserting, count the player's open orders (`bookings.playerId = ? AND status = 'Pending' AND paymentStatus = 'Unpaid' AND holdExpiresAt > now`); refuse with 409 `UNPAID_BOOKING` and a clear message ("Finish paying your other booking first", with its link) when the player has **any** open unpaid order, at any venue — **decided 2026-12-03 (owner): all must be paid before booking again**, so the cap is 1 overall, not configurable
 - [ ] Move `createBookingLimiter` after `requirePlayer` and key it on `req.player.playerId` (keep a per-IP limiter as well)
-- [ ] Lower the `slots` maximum in `publicBookingSchema` to a realistic number (e.g. 24) — agree the number under Open questions in PLAN-011
-- [ ] Decide whether a player's open Open Play spots / tournament team holds need the same cap (record the decision here)
+- [ ] Lower the `slots` maximum in `publicBookingSchema` to 24 (a full day on two courts; default taken 2026-12-03)
+- [ ] Open Play spots and tournament entries: not part of this cap (they hold a spot, not a court) — decided 2026-12-03; revisit if abused
 
 ## Check nothing else broke
 

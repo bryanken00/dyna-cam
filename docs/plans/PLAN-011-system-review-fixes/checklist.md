@@ -6,9 +6,9 @@
 
 ## Before starting
 
-- [ ] Plan approved
-- [ ] Open questions in plan.md answered (or deferred to the item they block)
-- [ ] CRs approved in their own `request.md` → Approval before each is built
+- [x] Plan approved
+- [x] Open questions in plan.md answered (or deferred to the item they block)
+- [x] CRs approved in their own `request.md` → Approval before each is built
 
 ## Phase 1 · Recorder box data safety (branch `fix/review-2026-12-03-box`)
 
@@ -22,12 +22,12 @@
 ## Phase 2 · Production safety (branch `fix/review-2026-12-03-deploy`)
 
 - [ ] BUG-041: deploy copies the lock file, removes deleted files, runs as production, ships no source maps
-- [ ] CR-054: release folders + rollback, backup before migrate, scheduled off-site backups, restore drill documented, key rotation
+- [ ] CR-054: release folders + rollback, backward-compatible migrations, start-up guard, key rotation (no backups, by decision)
 
 ## Phase 3 · Security (branch `fix/review-2026-12-03-security`)
 
 - [ ] BUG-043: real client IP only behind the proxy; IPv6 grouped by /64; pairing pause not platform-wide; password change limited
-- [ ] BUG-042: open unpaid holds capped per player; per-player limiter
+- [ ] BUG-042: a player with any unpaid order can't book again until it's paid or expires; per-player limiter (ships with CR-057's banner)
 - [ ] BUG-046: tokens stripped from logged URLs and from Sentry in both web apps
 - [ ] BUG-044: old game codes no longer reveal share links
 - [ ] BUG-045: private / loopback stream hosts refused by the API and the box (box half in the next box release)
@@ -51,7 +51,7 @@
 
 ## Phase 7 · Monitoring and hardening
 
-- [ ] CR-055: error monitoring on the API and box, JSON logs, job locks and health, email retries, CI workflow green
+- [ ] CR-055: error alerts to log files + Discord from the API and box, JSON logs, job locks and health, email retries, CI workflow green
 - [ ] CR-053: box disk-full handling, faster segment index, retry jitter, clock skew, richer heartbeat (its own box release)
 - [ ] CR-056: login lockout and messages, back-office 2FA, HttpOnly refresh cookies + CSP
 
@@ -69,6 +69,6 @@
 
 ## Wrap-up
 
-- [ ] Backlog reviewed with the owner; the chosen features have their own PLAN or CR
+- [ ] Backlog #1–3 (subscription billing, owner reports, highlight reels) have their own PLAN or CR
 - [ ] `plan.md` status set to `Done`
 - [ ] Changelog entry added only if this plan shipped something not already covered by a BUG/CR entry (`ref: PLAN-011`)

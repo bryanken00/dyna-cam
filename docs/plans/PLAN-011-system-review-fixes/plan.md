@@ -1,6 +1,6 @@
 # PLAN-011 · Fix and improve from the 2026-12-03 system review
 
-> **Status:** Draft · **Created:** 2026-12-03 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Approved · **Created:** 2026-12-03 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [System review 2026-12-03](../../system-review-2026-12-03.md) · BUG-037 – BUG-050 · CR-053 – CR-059 · [PLAN-010](../PLAN-010-qa-bug-fixes/plan.md) (previous review) · [PLAN-005](../PLAN-005-videos-local-drive-only/plan.md) (box → Drive) · [PLAN-008](../PLAN-008-multi-company-saas/plan.md)
 
 ## Goal
@@ -16,8 +16,8 @@ The review ([system-review-2026-12-03.md](../../system-review-2026-12-03.md)) re
 
 - the recorder box can **delete kept game videos** after a power cut or a failed write, and
   **un-enrols itself on any 401** — at a venue that means no recording until someone is on site;
-- deploys can ship the wrong dependencies or run in development mode, and backups exist only as
-  advice in the runbook;
+- deploys can ship the wrong dependencies or run in development mode, and a bad deploy can't be
+  rolled back;
 - a handful of abuse paths (unpaid holds, rate-limit bypass, a platform-wide pairing pause);
 - the phone booking flow buries the Book button, and several Admin pages go stale.
 
@@ -28,7 +28,7 @@ in those folders and are ticked there as work lands.
 | Phase | Items | Why this order |
 | --- | --- | --- |
 | 1 · Recorder box data safety | [BUG-038](../../bug-reports/BUG-038-box-loses-kept-videos/bug.md), [BUG-037](../../bug-reports/BUG-037-box-unenrols-on-any-401/bug.md), [BUG-039](../../bug-reports/BUG-039-live-link-serves-old-footage/bug.md), [BUG-040](../../bug-reports/BUG-040-recorder-box-minor-issues/bug.md) | Lost game videos and a box that stops recording are the product failing; one box release carries all four |
-| 2 · Production safety | [BUG-041](../../bug-reports/BUG-041-deploy-ships-stale-or-dev/bug.md), [CR-054](../../change-requests/CR-054-safe-deploys-and-backups/request.md) | Every later phase ships through the deploy script; a backup must exist before more migrations |
+| 2 · Production safety | [BUG-041](../../bug-reports/BUG-041-deploy-ships-stale-or-dev/bug.md), [CR-054](../../change-requests/CR-054-safe-deploys-and-backups/request.md) | Every later phase ships through the deploy script; with no database backup (owner's decision), rollback must work without one |
 | 3 · Security | [BUG-042](../../bug-reports/BUG-042-unpaid-holds-block-courts/bug.md), [BUG-043](../../bug-reports/BUG-043-rate-limits-bypassable/bug.md), [BUG-046](../../bug-reports/BUG-046-link-tokens-in-logs-and-sentry/bug.md), [BUG-044](../../bug-reports/BUG-044-old-game-codes-reveal-games/bug.md), [BUG-045](../../bug-reports/BUG-045-player-stream-reaches-venue-lan/bug.md) | Medium abuse paths, cheapest first; BUG-045's box half rides the next box release |
 | 4 · Broken flows | [BUG-047](../../bug-reports/BUG-047-admin-pages-go-stale/bug.md), [BUG-048](../../bug-reports/BUG-048-player-actions-on-slow-networks/bug.md) | Staff get 409s on "free" hours; players double-pay or lose their link on weak signal |
 | 5 · Player booking on phones | [CR-057](../../change-requests/CR-057-player-booking-on-phones/request.md), [BUG-050](../../bug-reports/BUG-050-player-pages-minor-issues-round-3/bug.md) | The core money flow on the device most players use |
@@ -70,25 +70,31 @@ in those folders and are ticked there as work lands.
 
 - **BUG-041.** `push.sh` copies `package-lock.json` and uses `rsync -a --delete`; pm2's default
   `env` is production; the web-app deploy deletes `*.map` after the Sentry upload.
-- **CR-054.** Release folders behind a symlink (rollback = one switch), `mysqldump` before
-  `--migrate`, a scheduled off-site encrypted backup of the database and `uploads/`, a documented
-  restore drill, and a key-version prefix so `DEVICE_SECRET_KEY` can be rotated.
+- **CR-054.** Release folders behind a symlink (rollback = one switch); every migration
+  backward compatible so code rolls back alone; a start-up guard against development mode; a
+  key-version prefix so `DEVICE_SECRET_KEY` can be rotated, with the key kept in DGSI's password
+  manager. **No database or uploads backups** — the owner's decision on 2026-12-03 (see Risks).
 
 ### Phases 3–8
 
 Each item's own folder holds its design. Cross-item notes:
 
-- BUG-046 (token scrubbing) and CR-055 (Sentry on the API and box) share one scrub helper for
-  credential path segments — build it once in BUG-046 and reuse it.
+- BUG-046 (token scrubbing) and CR-055 (error alerts from the API and box to the log files and
+  Discord — no Sentry for them) share one scrub helper for credential path segments — build it
+  once in BUG-046 and reuse it.
 - BUG-043's per-IP fix and BUG-042's per-player limiter both go through
   `utils/rateLimiterService.js`; do BUG-043 first.
 - CR-056's HttpOnly refresh cookie changes how all three web clients sign in — a breaking change
-  for open sessions (users sign in once more). It sets the release to `major`.
+  for open sessions (users sign in once more). It sets the release to `major`. It also adds a
+  box-side pause for a suspended company, so it rides a box release.
+- BUG-042's rule (a player must pay every open booking before booking again) and CR-057's unpaid
+  banner and Pay button ship together, so a refused player always sees what to pay.
 
 ## Backlog — new features to plan next
 
-Not built in this plan. Each becomes its own PLAN (fully new) or CR (extends a module) once chosen;
-the order below is a recommendation by business value.
+Not built in this plan. Each becomes its own PLAN (fully new) or CR (extends a module). **Chosen
+first (owner, 2026-12-03): #1 subscription billing, #2 owner reports, #3 highlight reels** — each
+gets its doc when its work starts; the rest stay here.
 
 | # | Feature | New plan or CR on | Why |
 | --- | --- | --- | --- |
@@ -134,6 +140,11 @@ the order below is a recommendation by business value.
 
 ## Risks
 
+- **No database backup (accepted by the owner, 2026-12-03).** If the API server's disk or database
+  is lost, every company, venue, booking, payment record and stored Xendit key goes with it, and a
+  bad migration can't be undone. Mitigation inside this plan: backward-compatible migrations (CR-054)
+  so a code rollback never needs the old database. Revisit when the first paying company goes live.
+
 - **A box release with a bug stops recording at venues.** Mitigation: `npm test` + `npm run smoke`,
   one pilot venue for a day before the rest, and the old agent kept on the box to roll back.
 - **Fsync on every write wears SD cards.** Mitigation: fsync only the small JSON state files, not
@@ -145,14 +156,21 @@ the order below is a recommendation by business value.
 
 ## Open questions
 
-- [ ] Is it intended that a suspended company's recorder boxes and paired phones keep working? (CR-056)
-- [ ] How many open unpaid orders may one player hold at once — one per venue, or one overall? (BUG-042)
-- [ ] Back-office second factor: TOTP app, or email code? (CR-056)
-- [ ] Production domains for the Admin portal, the player app and the API (affects cookies, CSP, OG tags). (CR-056, CR-058)
-- [ ] Backup target and retention: which off-site storage, how many days? (CR-054)
-- [ ] Sentry for the API and boxes — same Sentry org/plan as the web apps? (CR-055)
-- [ ] Which Backlog features come first, and is the DGSports convenience fee part of #1?
+- [x] Suspended company's recorder boxes and paired phones? **Finish what's in progress, then stop** — the game recording finishes and reaches Drive; no new game, jobs or pairing (CR-056).
+- [x] Open unpaid orders per player? **All must be paid before booking again** — one open unpaid order overall, any venue (BUG-042); Open Play and tournament entries aren't counted.
+- [x] Pay button on an unpaid booking? **Pays the whole order** (CR-057).
+- [x] Back-office second factor? **Authenticator app + 10 recovery codes**; another super admin can still reset it (CR-056).
+- [x] Production domains? **Same main domain** for the Admin portal, player app and API (CR-056, CR-058).
+- [x] Backups? **None** — no database or uploads backups, not even before migrations; videos stay on the box and in Drive as today (CR-054, Risks).
+- [x] `DEVICE_SECRET_KEY` outside the server? **DGSI's password manager** (CR-054).
+- [x] Error monitoring for the API and boxes? **Log files + Discord alerts only**, no Sentry (CR-055).
+- [x] Logs? **Files on the server for now** (CR-055).
+- [x] Backlog first? **Subscription billing, owner reports, highlight reels.**
+- [x] The CRs' technical questions took the recommended defaults; each is recorded in its `request.md`.
 
 ## Revisions
 
 - 2026-12-03: Created from the 2026-12-03 system review.
+- 2026-12-03: Approved with all 7 CRs; open questions answered by the owner. CR-054 drops all
+  backups (rollback relies on backward-compatible migrations); CR-055 uses log files + Discord
+  instead of Sentry; BUG-042 cap is one unpaid order overall; backlog #1–3 chosen.

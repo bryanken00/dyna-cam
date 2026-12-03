@@ -1,12 +1,12 @@
 # CR-055 · Error monitoring, searchable logs and safe background jobs
 
-> **Status:** Requested · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), [PLAN-010](../../plans/PLAN-010-qa-bug-fixes/plan.md) (Sentry left open), [BUG-046](../../bug-reports/BUG-046-link-tokens-in-logs-and-sentry/bug.md)
 
 ## Requested change
 
-Know about problems before venues call: errors from the API and the recorder boxes reach one
-place with an alert; logs can be searched by request, company and venue; the background jobs
+Know about problems before venues call: errors from the API and the recorder boxes are written to
+the log files and raise a Discord alert; logs can be searched by request, company and venue; the background jobs
 can't run twice or overlap; the health check says when a job has stopped; booking emails survive a
 short email-provider outage; and every change is checked automatically before it ships.
 
@@ -34,7 +34,7 @@ shared.
 
 **In**
 
-- Error reporting for the API and the recorder box, with tokens scrubbed (uses BUG-046's scrubber)
+- Error alerts for the API and the recorder box through the existing Discord webhook (`lib/discord/webhook.js`), rate-limited and with tokens scrubbed (uses BUG-046's scrubber); no Sentry for the API or boxes (owner, 2026-12-03)
 - Structured (JSON) logs with request, company and venue on every line
 - One-at-a-time jobs across processes, and no overlapping runs
 - Health check that includes each job's last successful run
@@ -44,13 +44,14 @@ shared.
 
 **Out**
 
-- Shipping logs to a hosted log service (choice of service is an open question; the JSON format makes it a config step)
+- Shipping logs to a hosted log service — logs stay in rotated files on the server for now (owner, 2026-12-03); the JSON format makes a later move a config step
+- Sentry (or another error tracker) for the API and boxes (owner, 2026-12-03)
 - Moving uploads to object storage (needed before scaling out; separate CR when scaling is planned)
 - Backups and deploy changes (BUG-041 / CR-054)
 
 ## Acceptance criteria
 
-- A deliberate error in the API or on a box shows up in the error tracker within a minute, with no player or booking link in it.
+- A deliberate error in the API or on a box shows up as a Discord alert within a minute and in the log file, with no player or booking link in it; a burst of the same error sends one alert, not hundreds.
 - A staff member's request can be found in the logs by its request ID, and all of a company's errors by the company.
 - With two API processes running, each job runs once per minute, never twice at the same time.
 - If the booking job stops, the health page reports it within a few minutes and the uptime monitor alerts.
@@ -63,21 +64,21 @@ shared.
 | --- | --- |
 | Screens | None (ops only) |
 | Data | Possibly a `job_runs` table (job name, last start, last success, last error) — migration; a retry count / next-try column for booking emails (migration) |
-| Build / rollout | API deploy; recorder box update for its error reporting (old boxes keep working); a GitHub Actions workflow file |
+| Build / rollout | API deploy; recorder box update for its error alerts (old boxes keep working); a GitHub Actions workflow file |
 | Permissions | None |
 | Existing users | No behaviour change |
 | Size | L — six independent pieces, each S–M |
 
 ## Open questions
 
-- [ ] Error tracker for the API and boxes: the same Sentry org as the web apps?
-- [ ] Log destination (Better Stack, Loki, CloudWatch, or files only for now)?
-- [ ] Rate-limit store: `mysql` (already supported) or add Redis? The `redis` option imports a package that isn't installed — remove the option or add the dependency.
-- [ ] Which SendGrid failures count as temporary (5xx / timeouts) vs permanent (4xx, bounce)?
-- [ ] CI host: GitHub Actions on the existing repo?
+- [x] Error tracker for the API and boxes? **No Sentry — log files + Discord alerts only** (owner, 2026-12-03).
+- [x] Log destination? **Files on the server for now** (JSON, rotated) (owner, 2026-12-03).
+- [x] Rate-limit store? **`mysql`; remove the unused `redis` option** (default taken 2026-12-03).
+- [x] Temporary vs permanent SendGrid failures? **Temporary: network error, timeout, 429, 5xx. Permanent: any other 4xx** (default taken 2026-12-03).
+- [x] CI host? **GitHub Actions on the existing repo** (default taken 2026-12-03).
 
 ## Approval
 
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011; error reporting via log files + Discord, no Sentry |

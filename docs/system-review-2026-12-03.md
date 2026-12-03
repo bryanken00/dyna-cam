@@ -34,8 +34,8 @@ stop recording), the production setup (deploys and backups), and the phone booki
 | ID | Size | Area | What |
 | --- | --- | --- | --- |
 | [CR-053](change-requests/CR-053-recorder-box-fleet-hardening/request.md) | L | edge | Disk-full handling, segment index speed, retry jitter, clock skew, richer heartbeat |
-| [CR-054](change-requests/CR-054-safe-deploys-and-backups/request.md) | L | ops | Release folders with rollback, backup before migrate, scheduled off-site backups, key rotation |
-| [CR-055](change-requests/CR-055-monitoring-and-job-safety/request.md) | L | back, edge, ops | Error monitoring, JSON logs, job locks, job health, email retries, CI |
+| [CR-054](change-requests/CR-054-safe-deploys-and-backups/request.md) | M | ops | Release folders with rollback, backward-compatible migrations, start-up guard, key rotation (no backups, by decision) |
+| [CR-055](change-requests/CR-055-monitoring-and-job-safety/request.md) | L | back, edge, ops | Error alerts to logs + Discord, JSON logs, job locks, job health, email retries, CI |
 | [CR-056](change-requests/CR-056-account-security-hardening/request.md) | L | back, front, web-app | Login lockout and messages, back-office 2FA, HttpOnly refresh cookies + CSP |
 | [CR-057](change-requests/CR-057-player-booking-on-phones/request.md) | M | web-app | Sticky Book bar, clearer picked hours, unpaid-hold reminders, tap targets |
 | [CR-058](change-requests/CR-058-player-app-sharing-and-offline/request.md) | M–L | web-app | Link previews, page titles, offline shell, photo resize |

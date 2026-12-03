@@ -1,6 +1,6 @@
 # CR-053 · Recorder box: keep up under load and report more
 
-> **Status:** Requested · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), CR-008 (box health), CR-040 (videos on the box), CR-044 (secure recorder box), [BUG-038](../../bug-reports/BUG-038-box-loses-kept-videos/bug.md)
 
 ## Requested change
@@ -74,12 +74,12 @@ find out when a player complains. As venues add courts and boxes, these limits a
 
 ## Open questions
 
-- [ ] Critical level: a fixed percentage of the disk, a write-rate estimate (e.g. 2 minutes of writing), or both?
-- [ ] Clock offset: correct windows above 2 s automatically, or refuse to cut and raise an alert above some limit (e.g. 30 s)?
-- [ ] Size pruning: may it ever delete segments inside a game's keep window, or only plain buffer?
+- [x] Critical level? **Both — whichever is larger: a percentage of the disk (default 5%) or about 2 minutes of writing at the box's measured rate** (default taken 2026-12-03).
+- [x] Clock offset? **Correct windows automatically up to 30 s; above 30 s refuse to cut and raise an alert** (default taken 2026-12-03).
+- [x] Size pruning? **Only plain buffer — never segments inside a game's keep window** (default taken 2026-12-03).
 
 ## Approval
 
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011 |

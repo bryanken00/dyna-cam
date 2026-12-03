@@ -1,6 +1,6 @@
 # CR-056 · Account security hardening
 
-> **Status:** Requested · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), [PLAN-008](../../plans/PLAN-008-multi-company-saas/plan.md), [PLAN-006](../../plans/PLAN-006-player-google-sign-in/plan.md), [qa-security-review-2026-11-30](../../qa-security-review-2026-11-30.md) (hardening left open)
 
 ## Requested change
@@ -14,8 +14,9 @@ Make staff, super admin and player accounts harder to attack:
 4. Sign-in sessions can't be stolen by a script running in the page: the long-lived part of the
    sign-in is kept where page scripts can't read it, and the web apps only run scripts from our
    own sites.
-5. When a company is suspended, its recorder boxes and paired courtside devices stop too — if
-   that's what we want (see Open questions).
+5. When a company is suspended, its recorder boxes **finish what's in progress, then stop**: a game
+   already recording finishes and its video still goes to the court's Drive, but no new game
+   starts and the box takes no new work; paired courtside devices can't be paired again.
 
 ## Today
 
@@ -41,9 +42,9 @@ platform.
 
 - Progressive delay instead of a hard lock; one generic sign-in failure message
 - A neutral message for a taken email when adding users
-- TOTP two-step sign-in for super admins (set up, sign in, reset by another super admin)
+- TOTP two-step sign-in for super admins (authenticator app; set up, sign in, 10 one-time recovery codes, reset by another super admin)
 - Refresh tokens in HttpOnly cookies for the Admin portal, the back office and the player app; a CSP for both web apps
-- Suspended company → boxes and paired devices refused (if confirmed)
+- Suspended company → boxes and paired devices finish what's in progress, then stop
 
 **Out**
 
@@ -59,7 +60,7 @@ platform.
 - A super admin can't open the back office without the code from their authenticator app; another super admin can reset it.
 - After signing in, the browser's local storage holds no refresh token for any of the three apps; signing in, staying signed in for days, and signing out still work in two tabs.
 - A script injected from another site is blocked by the browser (CSP).
-- (If confirmed) a suspended company's box stops getting jobs and its paired device is signed out.
+- A suspended company's box finishes the game it's recording and uploads it, then starts nothing new; no new device can be paired; reactivating the company brings everything back.
 
 ## Impact
 
@@ -67,20 +68,20 @@ platform.
 | --- | --- |
 | Screens | Admin and back-office login; back-office profile (set up / reset the authenticator); Admin → Users error text; player sign-in unchanged visually |
 | Data | `platform_admins` gains TOTP secret (encrypted) and recovery fields — migration; refresh tokens unchanged in the DB |
-| Build / rollout | API, `front/`, `web-app/` deploy together (cookie refresh needs both sides); web server (nginx) adds the CSP header; cookies need the API and apps on the same site or a proper `SameSite`/domain setup |
+| Build / rollout | Recorder box update so a box treats `COMPANY_SUSPENDED` as a pause (old boxes just see refusals and retry; none un-enrol); API, `front/`, `web-app/` deploy together (cookie refresh needs both sides); web server (nginx) adds the CSP header; the API and both apps are on the same main domain in production (confirmed), so `SameSite=Lax` cookies work |
 | Permissions | None |
-| Existing users | **Breaking:** everyone is signed out once when refresh tokens move to cookies; super admins must set up an authenticator on their next sign-in; a suspended company's boxes stop (if confirmed) → `major` |
+| Existing users | **Breaking:** everyone is signed out once when refresh tokens move to cookies; super admins must set up an authenticator on their next sign-in; a suspended company's boxes stop after the game in progress → `major` |
 | Size | L — five pieces; the cookie move is the largest (three apps, cross-tab refresh from BUG-015 must keep working) |
 
 ## Open questions
 
-- [ ] Should a suspended company's boxes and paired devices stop, or keep recording games already booked? (Today they keep working — possibly intended.)
-- [ ] Admin → Users taken email: generic "This email can't be used — ask the person for another" is enough?
-- [ ] Are the API and both web apps served from the same registrable domain in production (needed for `SameSite=Lax` cookies)?
-- [ ] Recovery codes for super admin TOTP, or reset only by another super admin?
+- [x] Suspended company's boxes and paired devices? **Finish what's in progress, then stop** — the game recording finishes and uploads to Drive; no new game, no new jobs, no new pairing (owner, 2026-12-03).
+- [x] Taken email message? **Generic: "This email can't be used — ask the person for another."** (default taken 2026-12-03).
+- [x] Same main domain in production? **Yes** — admin, player app and API are subdomains of one domain (owner, 2026-12-03).
+- [x] Super admin recovery? **Authenticator app + 10 one-time recovery codes**, and another super admin can still reset it (owner, 2026-12-03).
 
 ## Approval
 
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011; breaking change accepted (`major`) |

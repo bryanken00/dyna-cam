@@ -1,6 +1,6 @@
 # CR-058 · Player app: better shared links, works on weak signal, lighter pages
 
-> **Status:** Requested · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** PLAN-009 (player app), CR-052 (player photo), [system review 2026-12-03](../../system-review-2026-12-03.md)
 
 ## Requested change
@@ -72,12 +72,12 @@ court, where signal is often weak.
 
 ## Open questions
 
-- [ ] Where are OG tags filled in: an API route (`GET /og/book/:token` → HTML), or nginx with a small Node prerender? It must not reveal business IDs, and the reply names courts by hashed key only.
-- [ ] Service worker update: prompt "New version — reload", or update silently on the next open?
-- [ ] Is `vite-plugin-pwa` (Workbox) acceptable as a new dependency?
+- [x] Where are OG tags filled in? **An API route** (`GET /og/...` → small HTML with the tags, then the app), which nginx sends only link-preview bots to; no business IDs, courts by hashed key (default taken 2026-12-03).
+- [x] Service worker update? **Prompt "New version — reload"** so a player mid-booking isn't reloaded under them (default taken 2026-12-03).
+- [x] `vite-plugin-pwa`? **Yes** (default taken 2026-12-03).
 
 ## Approval
 
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011 |

@@ -4,17 +4,17 @@
 
 ## Before starting
 
-- [ ] Approved (see request.md → Approval)
-- [ ] Open questions answered
+- [x] Approved (see request.md → Approval)
+- [x] Open questions answered
 
 ## Build
 
 - [ ] API: player game log returns `holdExpiresAt` (and the order's pay link or order code) for `Pending` bookings (`utils/players.js`); test
-- [ ] API: the signed-in player's open hold at a venue (endpoint per the open question); test that another player's hold isn't returned
+- [ ] API: `GET /player/bookings/open-hold` — the signed-in player's one open unpaid order at any venue (page link, total, pay-by time, venue name; no business IDs); test that another player's hold isn't returned
 - [ ] Book (`web-app/src/pages/Public/Book/index.jsx`): sticky phone bar `md:hidden`, at `bottom: calc(4rem + env(safe-area-inset-bottom))`, showing games count, total and Review (scrolls to or opens the details); hidden when nothing is picked
 - [ ] `PickChip.jsx`: picked = primary fill + check icon; keep `aria-pressed`
-- [ ] Play (`MyGames/index.jsx` `BookingCard`): unpaid booking shows a "Pay ₱X by h:mm" button with a countdown; goes to the booking's page / checkout
-- [ ] Book: unpaid-hold banner with Pay
+- [ ] Play (`MyGames/index.jsx` `BookingCard`): unpaid booking shows a "Pay ₱X by h:mm" button with a countdown; pays the **whole order** (reopens the order's one invoice)
+- [ ] Book (every venue): "You have an unpaid booking — pay ₱X by h:mm" banner with Pay, matching BUG-042's rule that a player can't book again until it's paid or expires
 - [ ] Tap targets ≥ 44 px: `NotificationBell.jsx:63` (`w-9 h-9`), `PlayerAccountMenu.jsx:44` (`size-8`), Book "Clear" button, `PlayerTabs.jsx` labels (11.5 px)
 
 ## Acceptance

@@ -1,6 +1,6 @@
 # CR-059 · Admin desk workflow: remember where I was, find things faster, tablet-friendly
 
-> **Status:** Requested · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
+> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** PLAN-003 (bookings), PLAN-009 phases E–F (tournaments, clubs), [system review 2026-12-03](../../system-review-2026-12-03.md)
 
 ## Requested change
@@ -75,11 +75,11 @@ re-picking the venue, costs time on every action. Tablets are the main desk devi
 
 ## Open questions
 
-- [ ] Barangays: split the JSON per province at build time, or serve `GET /admin/address/barangays?city=` from the API?
-- [ ] 44 px everywhere, or only on touch devices (`@media (pointer: coarse)`)?
+- [x] Barangays? **Served from the API** (`GET /admin/address/barangays?city=`), so the 4.9 MB file never reaches the browser (default taken 2026-12-03).
+- [x] 44 px targets? **Only on touch devices** (`@media (pointer: coarse)`), so desktop tables stay compact (default taken 2026-12-03).
 
 ## Approval
 
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011 |
