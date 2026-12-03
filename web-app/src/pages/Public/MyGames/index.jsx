@@ -164,8 +164,12 @@ const MyGamesPage = () => {
     past,
     recent,
     following,
+    venuesRef,
+    venuesLoaded,
     playSpots,
     playHistory,
+    historyRef,
+    historyLoaded,
     tournamentTeams,
     hosting,
     canHost,
@@ -243,7 +247,10 @@ const MyGamesPage = () => {
         <HostingSessions hosting={hosting} canHost={canHost} />
         <PlaySpots spots={playSpots} />
         <MyTournaments teams={tournamentTeams} />
-        <VenueShortcuts recent={recent} following={following} />
+        {/* CR-058: loads when scrolled to; once loaded, an empty one takes no room */}
+        <div ref={venuesRef} className={venuesLoaded ? "space-y-6 empty:hidden" : "space-y-6"}>
+          <VenueShortcuts recent={recent} following={following} />
+        </div>
 
         {empty ? (
           <div className="p-6" style={cardStyle}>
@@ -310,7 +317,9 @@ const MyGamesPage = () => {
             )}
           </>
         )}
-        <PlayHistory sessions={playHistory} />
+        <div ref={historyRef} className={historyLoaded ? "empty:hidden" : undefined}>
+          <PlayHistory sessions={playHistory} />
+        </div>
       </div>
     </PublicLayout>
   );

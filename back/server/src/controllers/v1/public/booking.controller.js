@@ -122,8 +122,9 @@ const moveCourtKey = (manageToken, courtId) =>
 /**
  * The venue an online booking link belongs to (Active, online booking on), or null.
  * PLAN-008: a suspended company's venues take no online bookings — their link is a 404.
+ * CR-058: also the link preview's lookup (controllers/v1/og), so the two agree.
  */
-const findVenue = async (db, bookingToken) => {
+export const findVenue = async (db, bookingToken) => {
   const rows = await db.query(
     `SELECT v.venueId, v.name, v.address, v.latitude, v.longitude, v.phone, v.logoUrl,
             v.deskHoldMinutes, v.onlineHoldMinutes, v.cancelCutoffHours, v.checkInEarlyMinutes

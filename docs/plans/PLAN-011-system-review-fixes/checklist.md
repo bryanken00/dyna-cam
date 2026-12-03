@@ -59,7 +59,7 @@
 
 ## Phase 8 · Sharing and offline
 
-- [ ] CR-058: link previews, page titles, offline shell, photo resize
+- [ ] CR-058: link previews, page titles, offline shell, photo resize — built and tested 2026-12-03; titles and the offline page tried in the browser; Messenger previews (deployed nginx), the photo upload, logos on screen and sign-off are left
 
 ## Housekeeping (docs only)
 

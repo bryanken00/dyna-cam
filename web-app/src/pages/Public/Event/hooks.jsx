@@ -19,6 +19,7 @@ import {
   useWithdrawTeam,
 } from "../../../services/requests/public/tournaments";
 import { useProfileRedirect } from "../../../services/requests/public/player";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 const errorText = (err) =>
   apiErrorMessage(err) || (err?.response ? "Something went wrong — please try again." : "Couldn't reach DGSports — check your connection.");
@@ -49,6 +50,7 @@ export const useEventHooks = () => {
   );
 
   const raw = data?.data || null;
+  usePageTitle(raw?.tournament?.name ? decodeHTML(raw.tournament.name) : "", "Tournament");
   const myTeams = (teamsData?.data?.teams || []).filter(
     (t) => t.tournament.key === tournamentKey && ["Pending", "Registered"].includes(t.status),
   );

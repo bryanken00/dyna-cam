@@ -11,6 +11,7 @@ import { MAX_HOSTED_PLAYERS, hostedFeeProblem } from "../../../utils/openPlay";
 import { NOT_SAID } from "../../../utils/venueFacts";
 import { useGetHostableBookings, useHostSession } from "../../../services/requests/public/openPlay";
 import { useProfileRedirect } from "../../../services/requests/public/player";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 export const MAX_PER_COURT = 8;
 
@@ -22,6 +23,7 @@ export const MAX_PER_COURT = 8;
  */
 export const useHostOpenPlayHooks = () => {
   const navigate = useNavigate();
+  usePageTitle("Host Open Play");
   const signedIn = usePlayerSignedIn();
   const profileRedirect = useProfileRedirect("/open-play/host");
   const { data, isLoading, error } = useGetHostableBookings();

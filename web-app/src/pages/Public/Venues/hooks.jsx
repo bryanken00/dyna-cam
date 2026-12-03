@@ -14,6 +14,7 @@ import {
 } from "../../../services/requests/public/player";
 import { COURT_SURFACES, VENUE_AMENITIES } from "../../../utils/venueFacts";
 import { usePlayerSignedIn } from "../../../store/playerStore";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /** "06:00" → "6 AM", "17:30" → "5:30 PM", "24:00" → "midnight", CR-049: "25:00" → "1 AM". */
 const clock = (hhmm) => {
@@ -80,6 +81,7 @@ export const useVenuesPageHooks = () => {
   // A first sign-in completes the profile (name, phone) before booking
   const profileRedirect = useProfileRedirect("/book");
   const { data, isLoading, error, refetch, isFetching } = useGetPublicVenues();
+  usePageTitle("Discover");
   // PLAN-009 phase B: the venues this player follows (by key)
   const { data: followsData } = useGetPlayerFollows();
   const followed = useMemo(

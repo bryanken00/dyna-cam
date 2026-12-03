@@ -18,6 +18,7 @@ import {
 } from "../../../services/requests/public/player";
 import { usePayHold } from "../../../hooks/usePayHold";
 import { usePlayerSignedIn } from "../../../store/playerStore";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 // Mirrors publicBookingSchema — PLAN-006: the name and email are the signed-in
 // player's (from Google); only the phone is asked, and it's optional
@@ -108,6 +109,7 @@ export const useBookPageHooks = () => {
 
   const { data, isLoading, error, refetch, isFetching } = useGetBookingPage(bookingToken);
   const pageData = data?.data || null;
+  usePageTitle("Book", decodeHTML(pageData?.venue?.name));
 
   // ─── The player ────────────────────────────────────────────────────
   const signedIn = usePlayerSignedIn();

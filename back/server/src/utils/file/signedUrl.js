@@ -63,12 +63,17 @@ const isUploadPath = (value) =>
  * The expiry is rounded to a window, so the same file gets the same link for up
  * to `ttlSeconds` and the browser can cache it. A link lives between one and
  * two windows.
+ *
+ * `options.ttlSeconds` sets a longer window for one link — only for a file meant to
+ * be seen by anyone holding a public page's link (CR-058: a venue's logo in a link
+ * preview, which Messenger / Facebook fetch long after the page was shared).
  */
-export const signUploadUrl = (value) => {
+export const signUploadUrl = (value, options = {}) => {
   const storedPath = toStoredPath(value);
   if (!isUploadPath(storedPath)) return value ?? null;
 
-  const expires = (Math.floor(Date.now() / 1000 / ttlSeconds) + 2) * ttlSeconds;
+  const windowSeconds = Math.max(ttlSeconds, parseInt(options.ttlSeconds, 10) || 0);
+  const expires = (Math.floor(Date.now() / 1000 / windowSeconds) + 2) * windowSeconds;
   return `${storedPath}?expires=${expires}&signature=${sign(storedPath, expires)}`;
 };
 

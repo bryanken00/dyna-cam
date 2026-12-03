@@ -59,6 +59,11 @@ router.use("/v1/public/payment-sandbox", paymentSandboxRoute); // CR-033: test c
 router.use("/v1/public", bookingPublicRoute);
 router.use("/v1/public", publicRoute);
 
+// CR-058: link previews — nginx sends only link-preview crawlers here for the player
+// app's shared pages (/book/:token, /events/:key, /open-play/:token); HTML with OG tags
+import ogRoute from "../controllers/v1/og/og.controller.js";
+router.use("/v1/og", ogRoute);
+
 // PLAN-006: players sign in with Google — Google redirects the browser here; the
 // encrypted `state` links the callback to its start (no login)
 import playerGoogleRoute from "../controllers/v1/auth/google.controller.js";

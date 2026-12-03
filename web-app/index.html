@@ -19,6 +19,26 @@
     <meta name="theme-color" content="#F4F7FB" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0B2333" media="(prefers-color-scheme: dark)" />
     <title>DGSports</title>
+    <!-- CR-058: the default link preview (Open Graph / Twitter). A venue's booking link,
+         a tournament and an Open Play session get their own tags from the API
+         (/api/v1/og/…, nginx sends link-preview crawlers there). VITE_PUBLIC_URL is this
+         app's own https address — a crawler needs an absolute picture link. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DGSports" />
+    <meta property="og:title" content="DGSports" />
+    <meta
+      property="og:description"
+      content="DGSports — find a pickleball court near you, book it and pay online."
+    />
+    <meta property="og:image" content="%VITE_PUBLIC_URL%/icon-512.png" />
+    <meta property="og:locale" content="en_PH" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="DGSports" />
+    <meta
+      name="twitter:description"
+      content="DGSports — find a pickleball court near you, book it and pay online."
+    />
+    <meta name="twitter:image" content="%VITE_PUBLIC_URL%/icon-512.png" />
     <!-- Fonts are self-hosted via @fontsource-variable (imported in main.jsx).
          No Google Fonts <link> here: it double-loaded the same families and made
          every production page hit an external origin. -->

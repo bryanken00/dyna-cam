@@ -11,6 +11,7 @@ import {
   useGetOpenPlaySessions,
 } from "../../../services/requests/public/openPlay";
 import { useGetPlayerSports } from "../../../services/requests/public/player";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 const DATE = "YYYY-MM-DD";
 /** How far ahead the strip and the calendar go. */
@@ -46,6 +47,7 @@ const countByDay = (sessions) => {
  */
 export const useOpenPlayListHooks = ({ kind = "OpenPlay" } = {}) => {
   const today = manilaNow().date;
+  usePageTitle(kind === "Clinic" ? "Coaching" : "Open Play");
   const [day, setDay] = useState(null); // null = everything loaded so far
   const [myLevelOnly, setMyLevelOnly] = useState(false);
   const pages = useGetOpenPlayPages({ from: today, kind, maxDays: MAX_DAYS });

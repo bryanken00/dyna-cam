@@ -18,6 +18,7 @@ import {
   useMoveMyBooking,
   usePayBookingOnline,
 } from "../../../services/requests/public/bookings";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /** A failed check-in or Pay → the sentence under the button. */
 const actionErrorMessage = (error) => {
@@ -40,6 +41,7 @@ export const useBookingPageHooks = () => {
   const { manageToken } = useParams();
   const { data, isLoading, error, refetch, isFetching } = useGetMyBooking(manageToken);
   const booking = data?.data?.booking || null;
+  usePageTitle("Booking", booking?.venue?.name ? decodeHTML(booking.venue.name) : "");
 
   const checkInMutation = useCheckInBooking();
   const { leaving, leaveTo } = useLeavingPage(); // BUG-048: check-in opens the game page

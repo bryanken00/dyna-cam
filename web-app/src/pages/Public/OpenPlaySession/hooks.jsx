@@ -38,6 +38,7 @@ import {
   useGetPlayerSports,
   useProfileRedirect,
 } from "../../../services/requests/public/player";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /** An action's error in the player's words. */
 const errorText = (err) =>
@@ -85,6 +86,7 @@ export const useOpenPlaySessionHooks = () => {
   const [editError, setEditError] = useState("");
 
   const raw = data?.data?.session || null;
+  usePageTitle(raw ? decodeHTML(raw.title) : "", raw?.kind === "Clinic" ? "Clinic" : "Open Play");
   const mine =
     (spotsData?.data?.spots || []).find((s) => s.session.key === playToken) ||
     null;

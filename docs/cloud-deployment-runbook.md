@@ -269,6 +269,69 @@ The player app (`web-app/`, PLAN-009) gets the same `location /` and `/api/v1` b
 pass an `add_header` down into a `location` that has its own (the `/assets/` one): keep the
 policy in `location /`, which serves every page.
 
+**Link previews and the service worker (CR-058).** Messenger, Facebook, Viber, WhatsApp and the
+like don't run the app's JavaScript, so a shared player-app link would preview as plain
+"DGSports". nginx sends **only link-preview crawlers** asking for a venue's booking link, a
+tournament or an Open Play session to the API's `/api/v1/og/…`, which answers a small page with
+that venue's or event's name, picture and date (Open Graph / Twitter tags); players get the app as
+usual. Put the `map` at the top of the sites file (outside any `server`), and the rest in the
+**player app's** `server` block (also in the website's, if the player app shares its host — no
+`PLAYER_APP_URL`):
+
+```nginx
+# Link-preview crawlers, by user agent (case-insensitive)
+map $http_user_agent $link_preview_bot {
+    default 0;
+    "~*(facebookexternalhit|facebot|twitterbot|whatsapp|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|viber|pinterestbot|redditbot|embedly|iframely|applebot|bluesky)" 1;
+}
+
+server {
+    # … the player app: server_name, root, location /, /api/v1, /assets/ as above …
+
+    # CR-058: a venue's booking link, a tournament, an Open Play session — crawlers get the
+    # API's preview page, people get the app. (`if` with `rewrite … last` is one of the safe
+    # uses of `if` in a location.)
+    location ~ ^/(book|events|open-play)/[A-Za-z0-9_-]+/?$ {
+        if ($link_preview_bot) {
+            rewrite ^/(.+?)/?$ /__og/$1 last;
+        }
+        try_files $uri /index.html;
+        # This location has its own add_header, so it repeats location /'s headers
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; media-src 'self' blob: https:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    }
+    location ^~ /__og/ {
+        internal;
+        rewrite ^/__og/(.*)$ /api/v1/og/$1 break;
+        proxy_pass http://127.0.0.1:4021;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # CR-058: the service worker and its Workbox runtime — always checked for a new version
+    # (the app then offers "New version — Reload"). Same headers as location /.
+    location ~ ^/(sw\.js|workbox-[A-Za-z0-9_-]+\.js)$ {
+        try_files $uri =404;
+        add_header Cache-Control "no-cache" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; media-src 'self' blob: https:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+}
+```
+
+The preview page names no business IDs and shows only what the public page shows. Its picture is
+the venue's logo as a signed link that lasts 30–60 days (Messenger and Facebook copy the picture
+when they first read the page), or the app's icon when there's no logo. An unknown or turned-off
+link gets the generic DGSports preview. Rate limit: `RATE_LIMIT_OG_POINTS` per IP per minute
+(default 60). Set `VITE_PUBLIC_URL` in `web-app/.env.production` to the player app's own
+`https://` address, for the default preview picture in its `index.html`. Check a link with
+Facebook's Sharing Debugger (developers.facebook.com/tools/debug) after the deploy, or with
+`curl -A facebookexternalhit/1.1 https://<player app>/book/<booking link token>`.
+
 **Sign-in cookies (CR-056).** Refresh tokens are never in the page or its storage any more: the
 API sets them as HttpOnly cookies, each sent back only to its own sign-in routes —
 `__Secure-dgs_staff_refresh` (path `/api/v1/admin/auth`), `__Secure-dgs_backoffice_refresh`

@@ -176,12 +176,13 @@ export const useSavePlayerSport = () => {
 };
 
 // Query: the venues the player follows
-export const useGetPlayerFollows = () => {
+// CR-058: `enabled: false` waits (the Play tab loads it when its section is in view)
+export const useGetPlayerFollows = ({ enabled = true } = {}) => {
   const signedIn = usePlayerSignedIn();
   return useQuery({
     queryKey: ["player", "follows"],
     queryFn: getPlayerFollowsApi,
-    enabled: signedIn,
+    enabled: signedIn && enabled,
     staleTime: 60 * 1000,
     retry: retryUnless401,
   });
@@ -200,12 +201,13 @@ export const useToggleFollow = () => {
 };
 
 // Query: venues booked lately (Book again)
-export const useGetRecentVenues = () => {
+// CR-058: `enabled: false` waits (the Play tab loads it when its section is in view)
+export const useGetRecentVenues = ({ enabled = true } = {}) => {
   const signedIn = usePlayerSignedIn();
   return useQuery({
     queryKey: ["player", "recent-venues"],
     queryFn: getRecentVenuesApi,
-    enabled: signedIn,
+    enabled: signedIn && enabled,
     staleTime: 60 * 1000,
     retry: retryUnless401,
   });

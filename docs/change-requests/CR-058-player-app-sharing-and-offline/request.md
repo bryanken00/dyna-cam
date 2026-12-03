@@ -1,6 +1,6 @@
 # CR-058 · Player app: better shared links, works on weak signal, lighter pages
 
-> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** In progress · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** PLAN-009 (player app), CR-052 (player photo), [system review 2026-12-03](../../system-review-2026-12-03.md)
 
 ## Requested change
@@ -75,6 +75,10 @@ court, where signal is often weak.
 - [x] Where are OG tags filled in? **An API route** (`GET /og/...` → small HTML with the tags, then the app), which nginx sends only link-preview bots to; no business IDs, courts by hashed key (default taken 2026-12-03).
 - [x] Service worker update? **Prompt "New version — reload"** so a player mid-booking isn't reloaded under them (default taken 2026-12-03).
 - [x] `vite-plugin-pwa`? **Yes** (default taken 2026-12-03).
+
+## Revisions
+
+- 2026-12-03 — Built: link previews from `GET /api/v1/og/…` (nginx sends only link-preview crawlers there; the venue logo as a 30-day signed link, else the app icon), page titles on every route, a Workbox service worker via `vite-plugin-pwa` 2.0.0 (offline page, "New version — Reload", nothing from `/api` or `/public/uploads` cached; `index.html` isn't precached so the installed app never opens offline into a stuck page), the profile photo resized in the browser, lazy venue logos, and a lighter Play tab (9 → 4 requests on first load). Status → In progress until the acceptance checks on a real phone and Facebook's Sharing Debugger after deploy.
 
 ## Approval
 

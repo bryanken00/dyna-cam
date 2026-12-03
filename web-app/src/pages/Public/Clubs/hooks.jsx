@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import { decodeHTML } from "../../../utils/decode-html";
 import { useGetClubs, useGetMyClubs } from "../../../services/requests/public/clubs";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 const toCard = (c) => ({
   key: c.key,
@@ -18,6 +19,7 @@ const toCard = (c) => ({
 export const useClubsHooks = () => {
   const signedIn = usePlayerSignedIn();
   const [search, setSearch] = useState("");
+  usePageTitle("Clubs");
   const { data, isLoading, error, refetch, isFetching } = useGetClubs();
   const { data: mineData } = useGetMyClubs();
   const mine = useMemo(() => (mineData?.data?.clubs || []).map(toCard), [mineData]);

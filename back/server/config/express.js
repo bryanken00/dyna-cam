@@ -93,7 +93,10 @@ app.use((req, res, next) => {
     userAgent.toLowerCase().includes("scraper");
 
   // Check if it's a legitimate bot
-  const isLegitimateBot = legitimateBots.some((bot) => userAgent.includes(bot));
+  // CR-058: the link-preview pages (/api/v1/og/…) exist for crawlers — Twitterbot,
+  // TelegramBot, Discordbot, LinkedInBot, Facebot… — so any bot may read them
+  const isLegitimateBot =
+    legitimateBots.some((bot) => userAgent.includes(bot)) || req.path.startsWith("/api/v1/og/");
 
   // Block suspicious bots
   if (isBot && !isLegitimateBot) {
