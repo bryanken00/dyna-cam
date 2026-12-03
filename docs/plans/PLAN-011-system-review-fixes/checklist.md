@@ -1,0 +1,74 @@
+# PLAN-011 · Fix and improve from the 2026-12-03 system review — Checklist
+
+> Tick items as they land. Plan: [plan.md](plan.md). Each bug's `fix.md` and each CR's
+> `checklist.md` holds the detail; tick a line here only when that item's own checklist is
+> finished, its status is `Fixed` / `Done`, and its changelog entry is in.
+
+## Before starting
+
+- [ ] Plan approved
+- [ ] Open questions in plan.md answered (or deferred to the item they block)
+- [ ] CRs approved in their own `request.md` → Approval before each is built
+
+## Phase 1 · Recorder box data safety (branch `fix/review-2026-12-03-box`)
+
+- [ ] BUG-038: kept videos survive a power cut and a failed write; no folder deleted at boot; no copy loop; kept copy forgotten only for file errors
+- [ ] BUG-037: only a repeated `TOKEN_INVALID` from the API revokes the box; recording continues meanwhile
+- [ ] BUG-039: live links serve only the current live window
+- [ ] BUG-040: every line of its `fix.md` ticked
+- [ ] `cd edge && npm run lint && npm test && npm run smoke` passes
+- [ ] Box release tried on one pilot venue for a day, then rolled out
+
+## Phase 2 · Production safety (branch `fix/review-2026-12-03-deploy`)
+
+- [ ] BUG-041: deploy copies the lock file, removes deleted files, runs as production, ships no source maps
+- [ ] CR-054: release folders + rollback, backup before migrate, scheduled off-site backups, restore drill documented, key rotation
+
+## Phase 3 · Security (branch `fix/review-2026-12-03-security`)
+
+- [ ] BUG-043: real client IP only behind the proxy; IPv6 grouped by /64; pairing pause not platform-wide; password change limited
+- [ ] BUG-042: open unpaid holds capped per player; per-player limiter
+- [ ] BUG-046: tokens stripped from logged URLs and from Sentry in both web apps
+- [ ] BUG-044: old game codes no longer reveal share links
+- [ ] BUG-045: private / loopback stream hosts refused by the API and the box (box half in the next box release)
+- [ ] `cd back && npm run lint && npm test` passes
+
+## Phase 4 · Broken flows (branch `fix/review-2026-12-03-flows`)
+
+- [ ] BUG-047: day grid, Bookings stats and tournament page stay current
+- [ ] BUG-048: no double taps while Xendit loads; requests time out; a failed page load keeps the deep link; date change shows loading
+
+## Phase 5 · Player booking on phones (branch `cr/review-2026-12-03-player`)
+
+- [ ] CR-057: sticky Book bar, clear picked hours, unpaid-hold Pay button and banner, 44px targets
+- [ ] BUG-050: every line of its `fix.md` ticked
+- [ ] Tried on a phone at 360 px: pick hours on two courts → pay (sandbox) → back out of Xendit → Pay again from Play
+
+## Phase 6 · Admin desk (branch `cr/review-2026-12-03-admin`)
+
+- [ ] CR-059: Bookings remembers its view; login returns to the page; search and filters; tablet targets; smaller address chunk
+- [ ] BUG-049: every line of its `fix.md` ticked
+
+## Phase 7 · Monitoring and hardening
+
+- [ ] CR-055: error monitoring on the API and box, JSON logs, job locks and health, email retries, CI workflow green
+- [ ] CR-053: box disk-full handling, faster segment index, retry jitter, clock skew, richer heartbeat (its own box release)
+- [ ] CR-056: login lockout and messages, back-office 2FA, HttpOnly refresh cookies + CSP
+
+## Phase 8 · Sharing and offline
+
+- [ ] CR-058: link previews, page titles, offline shell, photo resize
+
+## Housekeeping (docs only)
+
+- [ ] Plan / CR / bug statuses brought in line with what has shipped
+- [ ] `PLAN-009-player-community` marked superseded; its leftovers in this plan's Backlog
+- [ ] Settled open questions closed in PLAN-001 and PLAN-010
+- [ ] `/publish` run for the queued changelog entries
+- [ ] Root screenshot removed
+
+## Wrap-up
+
+- [ ] Backlog reviewed with the owner; the chosen features have their own PLAN or CR
+- [ ] `plan.md` status set to `Done`
+- [ ] Changelog entry added only if this plan shipped something not already covered by a BUG/CR entry (`ref: PLAN-011`)
