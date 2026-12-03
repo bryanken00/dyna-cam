@@ -111,7 +111,12 @@ export async function enroll({ settings, api, agentVersion, log, sleep = default
       } else if (err.status === 429) {
         delay = err.retryAfterMs ?? 60_000;
         log.warn(`enrolling is paused by the API, trying again in ${Math.round(delay / 1000)}s`);
+      } else if (err.status === 503 && err.retryAfterMs) {
+        // CR-053: the API says when to come back
+        delay = Math.min(err.retryAfterMs, ENROLL_RETRY_MAX_MS);
+        log.warn(`the API is busy, enrolling again in ${Math.round(delay / 1000)}s`);
       } else {
+        // CR-053: jittered, so boxes don't all come back at once after an outage
         delay = backoffMs(attempt, 2000, ENROLL_RETRY_MAX_MS);
         log.warn(`enrolling failed, trying again in ${Math.round(delay / 1000)}s`, err);
       }

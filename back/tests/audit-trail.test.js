@@ -95,11 +95,21 @@ describe("audit trail", () => {
       assert.ok(row.ipAddress);
     });
 
-    it("records a wrong password, and the lockout", async () => {
-      for (let attempt = 1; attempt <= 5; attempt++) await signIn(staff, "wrong-password");
+    it("records each wrong password (CR-056: a try that came too early isn't one)", async () => {
+      for (let attempt = 1; attempt <= 4; attempt++) await signIn(staff, "wrong-password");
+      // The wait after the 4th is a second: held longer, so the 5th always comes too early
+      await ctx.sql.query(
+        `UPDATE credentials SET lockedUntil = DATE_ADD(lockedUntil, INTERVAL 60 SECOND) WHERE accountId = ?`,
+        [staff.accountId]
+      );
+      assert.equal((await signIn(staff, "wrong-password")).status, 429);
+      await ctx.sql.query(
+        `UPDATE credentials SET lockedUntil = NULL, failedLoginAttempts = 0 WHERE accountId = ?`,
+        [staff.accountId]
+      );
       const rows = await rowsOf(staff.accountId, "action IN ('LOGIN_FAILED', 'ACCOUNT_LOCKED')");
       assert.equal(rows.filter((row) => row.action === "LOGIN_FAILED").length, 4);
-      assert.equal(rows.filter((row) => row.action === "ACCOUNT_LOCKED").length, 1);
+      assert.equal(rows.filter((row) => row.action === "ACCOUNT_LOCKED").length, 0);
       await ctx.sql.query(
         `UPDATE credentials SET lockedUntil = NULL, failedLoginAttempts = 0 WHERE accountId = ?`,
         [staff.accountId]
@@ -123,18 +133,16 @@ describe("audit trail", () => {
       assert.ok(await latest(owner.accountId, "PASSWORD_CHANGE"));
 
       await ctx.api("POST", "/admin/auth/logout", {
-        body: { refreshToken: change.data.refreshToken.token },
+        cookies: ctx.refreshCookie(ctx.refreshCookieOf(change)),
       });
       assert.ok(await latest(owner.accountId, "LOGOUT"));
       owner.token = (await signIn(owner, "Another-Passw0rd-5")).data.token;
     });
 
     it("records a reused refresh token", async () => {
-      const session = (await signIn(staff, STAFF_PASSWORD)).data;
+      const refreshToken = ctx.refreshCookieOf(await signIn(staff, STAFF_PASSWORD));
       const refresh = () =>
-        ctx.api("POST", "/admin/auth/refresh", {
-          body: { refreshToken: session.refreshToken.token },
-        });
+        ctx.api("POST", "/admin/auth/refresh", { cookies: ctx.refreshCookie(refreshToken) });
       assert.equal((await refresh()).status, 200);
       assert.equal((await refresh()).status, 401, "second use of the same token");
       assert.ok(await latest(staff.accountId, "TOKEN_REUSE"));

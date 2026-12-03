@@ -223,9 +223,12 @@ export function loadConfig(env = process.env, { interfaces = os.networkInterface
     uploadConcurrency: int(env, "UPLOAD_CONCURRENCY", 1, 1, 4),
     heartbeatSeconds: int(env, "HEARTBEAT_SECONDS", 30, 5, 600),
     configRefreshSeconds: int(env, "CONFIG_REFRESH_SECONDS", 60, 10, 3600),
-    // Free space in DATA_DIR: warn below, stop keeping game footage below critical
+    // Free space in DATA_DIR: warn below DISK_WARN_GB. CR-053: the critical level
+    // is the larger of DISK_CRITICAL_PERCENT of the disk and ~2 min of writing
+    // (health.js diskLevels); DISK_CRITICAL_MB, when set, fixes it instead (null = auto)
     diskWarnGb: int(env, "DISK_WARN_GB", 2, 0, 10_000),
-    diskCriticalMb: int(env, "DISK_CRITICAL_MB", 500, 0, 1_000_000),
+    diskCriticalMb: int(env, "DISK_CRITICAL_MB", null, 0, 1_000_000),
+    diskCriticalPercent: int(env, "DISK_CRITICAL_PERCENT", 5, 1, 50),
     livePort,
     liveHost,
     certPath,

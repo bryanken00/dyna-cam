@@ -14,10 +14,10 @@
 ## Check nothing else broke
 
 - [x] Searched `error.message` / `error?.message` in `front/src/pages` after the change; none left in an AlertDescription — 0 left
-- [ ] Sidebar collapse/expand at 991, 992 and 993 px — to try in the browser (the sign-in limit blocked the first run)
+- [x] Sidebar collapse/expand at 991, 992 and 993 px — browser 2026-12-03: 991 → drawer, margin 0; 992 and 993 → sidebar shown, margin 256 px
 
 ## Wrap-up
 
 - [x] `cd front && npm run lint && npm run build` passes — only the 9 older warnings
 - [x] Changelog entry added (`type: fixed`, `ref: BUG-049`) — `docs/changelog/unpublished/2026-12-03-admin-small-fixes.md`
-- [ ] `bug.md` status set to `Fixed`, Resolution filled — Resolution filled; status stays Open until the browser check
+- [x] `bug.md` status set to `Fixed`, Resolution filled

@@ -533,6 +533,9 @@ router.post(
         if (booked.reason === "COURT_NOT_FOUND") {
           return res.sendError("Court not found or not active", 404);
         }
+        if (booked.reason === "COMPANY_SUSPENDED") {
+          return res.sendError("Your company is suspended — no new game can start", 403);
+        }
         if (booked.reason === "NO_CAMERA") {
           return res.sendError("This court has no camera configured", 400);
         }

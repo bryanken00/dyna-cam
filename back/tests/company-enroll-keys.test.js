@@ -136,7 +136,12 @@ describe("company enroll keys (PLAN-008 phase F)", () => {
   it("refuses a suspended company's key until it's reactivated", async () => {
     other.key = await generate(other.companyId);
     assert.equal((await bo("POST", `/companies/${other.companyId}/suspend`)).status, 200);
-    refusedLikeAWrongKey(await enrol(other.key, other.venueId));
+    // CR-056: a 403 the box retries every 5 minutes (a 400 would be final on the box)
+    const paused = await enrol(other.key, other.venueId);
+    assert.equal(paused.status, 403, JSON.stringify(paused.body));
+    assert.equal(paused.body.code, "COMPANY_SUSPENDED");
+    // A wrong key for a suspended company's venue is still just a wrong key
+    refusedLikeAWrongKey(await enrol("x".repeat(48), other.venueId));
     assert.equal((await bo("POST", `/companies/${other.companyId}/reactivate`)).status, 200);
     assert.equal((await enrol(other.key, other.venueId, "Court Box 3")).status, 201);
   });

@@ -9,21 +9,36 @@ import {
   retentionWindows,
   RUN_FILE,
   SEGMENT_LIST,
+  segmentStartMs,
   segmentsToPrune,
 } from "./segments.js";
 import { MediaProbe } from "./camera.js";
+import { trackChild } from "./ffmpeg.js";
+import { dirSizeBytes, diskLevels } from "./health.js";
 import { parseLogLine } from "./stream.js";
 import {
-  backoffMs,
   CAM2_SUFFIX,
   cameraDirName,
   courtDirName,
+  expBackoffMs,
   maskCredentials,
+  noteDiskError,
   registerUrlPassword,
   safeId,
   truncate,
   writeJsonAtomic,
 } from "./util.js";
+
+const MB = 1024 ** 2;
+const gb = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+/** CR-053: the disk is checked this often (statfs is cheap). */
+export const DISK_CHECK_MS = 5000;
+/** While the disk stays critical, what was freed is logged at most this often. */
+const FREED_LOG_MS = 60_000;
+/** Write rate = bytes of the segments closed in this last stretch. */
+const WRITE_RATE_WINDOW_MS = 60_000;
+/** ffmpeg's words for a disk that can't take more (the recorder writes no JSON of its own). */
+const DISK_ERROR_LINE = /no space left on device|read-only file system|disk quota exceeded/i;
 
 /**
  * BUG-040: a camera's refused sign-ins in a row and when the next try is
@@ -186,7 +201,7 @@ export function failureKind(line) {
 export function restartDelayMs(kind, attempt) {
   const steps = REFUSED_DELAYS_MS[kind];
   if (steps) return steps[Math.min(Math.max(1, attempt), steps.length) - 1];
-  return backoffMs(attempt, RESTART_BASE_MS, RESTART_MAX_MS);
+  return expBackoffMs(attempt, RESTART_BASE_MS, RESTART_MAX_MS);
 }
 
 const inMinutes = (ms) => {
@@ -263,6 +278,10 @@ export class CourtRecorder {
     this.startedAt = 0;
     this.lastVideoAt = 0;
     this.lastStderr = "";
+    // CR-053: closed segments are stat'ed once; size on disk and recent write rate
+    this.entryCache = new Map();
+    this.bufferBytes = 0;
+    this.writeBytesPerSec = 0;
   }
 
   /** "Court 1" or "Court 1 camera 2", for logs. */
@@ -281,6 +300,8 @@ export class CourtRecorder {
     if (parsed.level === null || ["error", "fatal", "panic"].includes(parsed.level)) {
       this.lastStderr = parsed.text;
     }
+    // CR-053: the heartbeat's last disk-write error
+    if (DISK_ERROR_LINE.test(parsed.text)) noteDiskError(`${this.who}: ${parsed.text}`);
   }
 
   start() {
@@ -341,9 +362,9 @@ export class CourtRecorder {
     fs.rm(this.refusalsFile, { force: true }, () => {});
   }
 
-  /** Fold segments.csv into index.json (see segments.js). */
-  mergeIndex() {
-    return loadTimeline(this.dir, { persist: true }).catch((err) =>
+  /** Fold segments.csv into the index (see segments.js); `entries` saves reading the folder again. */
+  mergeIndex(entries = null) {
+    return loadTimeline(this.dir, { persist: true, entries }).catch((err) =>
       this.log.warn(`could not update the segment index for ${this.who}`, err)
     );
   }
@@ -385,9 +406,11 @@ export class CourtRecorder {
     }
     this.log.info(`starting recorder for ${this.label}`);
     this.spawnCount = (this.spawnCount ?? 0) + 1;
-    const child = this.spawnImpl(this.settings.ffmpegPath, args, {
-      stdio: ["ignore", "ignore", "pipe"],
-    });
+    const child = trackChild(
+      this.spawnImpl(this.settings.ffmpegPath, args, {
+        stdio: ["ignore", "ignore", "pipe"],
+      })
+    );
     this.child = child;
     if (child.pid) fs.writeFile(this.pidFile, String(child.pid), () => {});
 
@@ -435,9 +458,11 @@ export class CourtRecorder {
 
   /** Called every few seconds: prune old segments, update status, catch a stalled stream. */
   async tick(now = Date.now(), keep = []) {
-    const entries = await readSegmentEntries(this.dir);
-    await pruneEntries(this.dir, entries, now, this.settings.bufferSeconds * 1000, keep);
-    if (this.child) await this.mergeIndex();
+    const all = await readSegmentEntries(this.dir, { cache: this.entryCache });
+    const pruned = await pruneEntries(this.dir, all, now, this.settings.bufferSeconds * 1000, keep);
+    const entries = pruned.size ? all.filter((e) => !pruned.has(e.name)) : all;
+    this.measure(entries, now);
+    if (this.child) await this.mergeIndex(entries);
     const newest = entries.reduce((max, e) => Math.max(max, e.mtimeMs), 0);
     if (newest > this.startedAt) this.lastVideoAt = newest;
     if (!this.child) return;
@@ -461,6 +486,18 @@ export class CourtRecorder {
       this.log.warn(`no video from ${this.who} for ${seconds}s — reconnecting`);
       this.child.kill("SIGKILL");
     }
+  }
+
+  /** CR-053: what this camera's buffer takes on disk, and its write rate (the last minute). */
+  measure(entries, now = Date.now()) {
+    let total = 0;
+    let recent = 0;
+    for (const entry of entries) {
+      total += entry.size || 0;
+      if (entry.mtimeMs > now - WRITE_RATE_WINDOW_MS) recent += entry.size || 0;
+    }
+    this.bufferBytes = total;
+    this.writeBytesPerSec = recent / (WRITE_RATE_WINDOW_MS / 1000);
   }
 
   status() {
@@ -514,10 +551,47 @@ export class CourtRecorder {
   }
 }
 
+/** Age-prune a folder → the names removed. */
 async function pruneEntries(dir, entries, now, bufferMs, keep) {
+  const removed = new Set();
   for (const name of segmentsToPrune(entries, now, bufferMs, keep)) {
     await fsp.rm(path.join(dir, name), { force: true });
+    removed.add(name);
   }
+  return removed;
+}
+
+/**
+ * CR-053: when the disk is critical, which plain-buffer segments to delete to
+ * free `needBytes`, oldest first across every camera folder:
+ * [{ dir, name, size }]. Never a segment inside a kept game window (`keep`),
+ * never one newer than `protectMs` (the live view and a clip still need it),
+ * never a folder's newest file (being written).
+ * `folders` = [{ dir, entries, keep }].
+ */
+export function segmentsToFree(folders, needBytes, { nowMs, protectMs }) {
+  const candidates = [];
+  for (const { dir, entries, keep = [] } of folders) {
+    const newest = entries.reduce(
+      (a, b) => (a === null || segmentStartMs(b.name) > segmentStartMs(a) ? b.name : a),
+      null
+    );
+    for (const entry of entries) {
+      const startMs = segmentStartMs(entry.name);
+      if (startMs === null || entry.name === newest || entry.mtimeMs >= nowMs - protectMs) continue;
+      if (keep.some((w) => startMs < w.toMs && entry.mtimeMs > w.fromMs)) continue;
+      candidates.push({ dir, name: entry.name, size: entry.size || 0, mtimeMs: entry.mtimeMs });
+    }
+  }
+  candidates.sort((a, b) => a.mtimeMs - b.mtimeMs);
+  const chosen = [];
+  let freed = 0;
+  for (const candidate of candidates) {
+    if (freed >= needBytes) break;
+    chosen.push({ dir: candidate.dir, name: candidate.name, size: candidate.size });
+    freed += candidate.size;
+  }
+  return chosen;
 }
 
 /** The cameras of a /config court: camera 1, plus camera 2 when it has an address. */
@@ -558,8 +632,23 @@ export class RecorderManager {
     this.spawnImpl = spawnImpl;
     this.recorders = new Map(); // cameraKey → CourtRecorder
     this.timer = null;
+    this.diskTimer = null;
     this.sessions = [];
-    this.disk = { lowWarnedAt: 0, critical: false };
+    this.dataDir = dataDir;
+    // CR-053: critical = free space under the critical level (frees space);
+    // emergency = under the emergency level (game footage no longer kept)
+    this.disk = {
+      lowWarnedAt: 0,
+      critical: false,
+      emergency: false,
+      freeBytes: null,
+      totalBytes: null,
+    };
+    this.orphanBytes = 0;
+    // CR-053: called (not awaited by recording) when the disk is critical — the
+    // kept game videos' cleanup (index.js wires VideoStore.freeDiskNow)
+    this.onDiskCritical = null;
+    this.statfs = fsp.statfs;
     // What each camera really sends, read from its latest closed segment (camera.js)
     this.media = new MediaProbe({ ffprobePath: settings.ffprobePath });
   }
@@ -588,11 +677,16 @@ export class RecorderManager {
   }
 
   /**
-   * Kept windows for a buffer folder (either camera's); none while disk space
-   * is critical (live recording first).
+   * Kept windows for a buffer folder (either camera's); none below the
+   * emergency disk level (live recording first).
    */
   keepFor(dirName) {
-    if (this.disk.critical) return [];
+    if (this.disk.emergency) return [];
+    return this.sessionWindows(dirName);
+  }
+
+  /** The sessions' kept windows for a buffer folder, whatever the disk. */
+  sessionWindows(dirName) {
     const court = courtDirName(dirName);
     const courtIds = [...new Set(this.sessions.map((s) => s.courtId))].filter(
       (id) => safeId(id) === court
@@ -600,36 +694,154 @@ export class RecorderManager {
     return courtIds.flatMap((id) => retentionWindows(this.sessions, id));
   }
 
+  /** Bytes per second all cameras wrote over the last minute. */
+  writeBytesPerSec() {
+    let rate = 0;
+    for (const recorder of this.recorders.values()) rate += recorder.writeBytesPerSec || 0;
+    return rate;
+  }
+
+  /** CR-053: the current critical / emergency levels in bytes (health.js diskLevels). */
+  diskLevels() {
+    return diskLevels({
+      totalBytes: this.disk.totalBytes,
+      writeBytesPerSec: this.writeBytesPerSec(),
+      percent: this.settings.diskCriticalPercent ?? 5,
+      overrideMb: this.settings.diskCriticalMb ?? null,
+    });
+  }
+
+  /** CR-053: the heartbeat's disk fields (health.js sampleHealth `diskReport`). */
+  diskReport() {
+    let buffer = this.orphanBytes;
+    for (const recorder of this.recorders.values()) buffer += recorder.bufferBytes || 0;
+    const report = {
+      bufferMb: Math.floor(buffer / MB),
+      writeKbps: Math.round(this.writeBytesPerSec() / 1024),
+      diskCritical: this.disk.critical,
+    };
+    if (Number.isFinite(this.disk.totalBytes)) {
+      report.diskCriticalMb = Math.round(this.diskLevels().criticalBytes / MB);
+    }
+    return report;
+  }
+
+  async freeSpace() {
+    try {
+      const stats = await this.statfs(this.root);
+      return {
+        free: Number(stats.bavail) * Number(stats.bsize),
+        total: Number(stats.blocks) * Number(stats.bsize),
+      };
+    } catch (_err) {
+      return null;
+    }
+  }
+
   /**
-   * Free space in DATA_DIR: warn under DISK_WARN_GB; under DISK_CRITICAL_MB
-   * game footage stops being kept, so recording can go on.
+   * Free space in DATA_DIR, every 5 s (CR-053): warn under DISK_WARN_GB. Under
+   * the critical level (diskLevels) the kept videos' cleanup runs and the
+   * oldest plain buffer is deleted by size until the disk is back above it;
+   * under the emergency level game footage stops being kept too, so recording
+   * can go on.
    */
   async checkDisk(now = Date.now()) {
-    let free;
-    try {
-      const stats = await fsp.statfs(this.root);
-      free = stats.bavail * stats.bsize;
-    } catch (_err) {
-      return;
+    const space = await this.freeSpace();
+    if (!space) return undefined;
+    let { free } = space;
+    this.disk.totalBytes = space.total;
+    let levels = this.diskLevels();
+    const critical = free < levels.criticalBytes;
+    if (critical && !this.disk.critical) await this.logCritical(free, levels);
+    if (critical) {
+      // Kept videos first (already on Drive; others only in an emergency), then the buffer
+      await this.onDiskCritical?.();
+      const after = await this.freeSpace();
+      if (after) free = after.free;
+      levels = this.diskLevels();
+      if (free < levels.criticalBytes)
+        free += await this.freeBuffer(levels.criticalBytes - free, now);
     }
-    const gb = (free / 1024 ** 3).toFixed(1);
-    const critical = free < (this.settings.diskCriticalMb ?? 500) * 1024 ** 2;
-    if (critical !== this.disk.critical) {
-      if (critical)
+    const stillCritical = free < levels.criticalBytes;
+    if (!stillCritical && this.disk.critical) {
+      this.log.info(`${gb(free)} free again — the disk is no longer critical`);
+    }
+    this.disk.critical = stillCritical;
+    const emergency = free < levels.emergencyBytes;
+    if (emergency !== this.disk.emergency) {
+      if (emergency) {
         this.log.error(
-          `only ${gb} GB free in DATA_DIR — game footage is no longer kept beyond the rolling buffer`
+          `only ${gb(free)} free in DATA_DIR — game footage is no longer kept beyond the rolling buffer`
         );
-      else this.log.info(`${gb} GB free again — keeping game footage`);
+      } else this.log.info(`${gb(free)} free — keeping game footage again`);
     }
-    this.disk.critical = critical;
+    this.disk.emergency = emergency;
+    this.disk.freeBytes = free;
     if (
       free < (this.settings.diskWarnGb ?? 2) * 1024 ** 3 &&
       now - this.disk.lowWarnedAt > 10 * 60_000
     ) {
       this.disk.lowWarnedAt = now;
-      this.log.warn(`low disk: ${gb} GB free in ${this.root}`);
+      this.log.warn(`low disk: ${gb(free)} free in ${this.root}`);
     }
     return free;
+  }
+
+  /** What takes the space, once, when the disk goes critical. */
+  async logCritical(free, levels) {
+    const [jobs, videos] = await Promise.all([
+      dirSizeBytes(path.join(this.dataDir, "jobs")),
+      dirSizeBytes(path.join(this.dataDir, "videos")),
+    ]);
+    const { bufferMb } = this.diskReport();
+    this.log.error(
+      `disk critical: ${gb(free)} free, under ${gb(levels.criticalBytes)} — buffer ${gb(bufferMb * MB)}, ` +
+        `jobs ${gb(jobs)}, kept game videos ${gb(videos)}; freeing space so recording goes on`
+    );
+  }
+
+  /**
+   * CR-053: delete the oldest plain-buffer segments (never a kept game
+   * window, never the newest minute or so the live view and clips use) until
+   * `needBytes` are freed. → bytes freed.
+   */
+  async freeBuffer(needBytes, now = Date.now()) {
+    const protectMs = (Math.max(60, this.settings.liveDvrSeconds ?? 60) + 30) * 1000;
+    const caches = new Map([...this.recorders.values()].map((r) => [r.dir, r.entryCache]));
+    const names = await fsp.readdir(this.root).catch(() => []);
+    const folders = [];
+    for (const name of names) {
+      const dir = path.join(this.root, name);
+      const entries = await readSegmentEntries(dir, { cache: caches.get(dir) ?? null });
+      if (entries.length) folders.push({ dir, entries, keep: this.sessionWindows(name) });
+    }
+    const chosen = segmentsToFree(folders, needBytes, { nowMs: now, protectMs });
+    let freed = 0;
+    const pending = this.freedLog ?? { count: 0, bytes: 0, folders: new Map(), loggedAt: 0 };
+    this.freedLog = pending;
+    for (const { dir, name, size } of chosen) {
+      try {
+        await fsp.rm(path.join(dir, name));
+      } catch (_err) {
+        continue; // already gone
+      }
+      freed += size;
+      pending.count += 1;
+      pending.bytes += size;
+      const folder = path.basename(dir);
+      pending.folders.set(folder, (pending.folders.get(folder) ?? 0) + 1);
+    }
+    if (now - pending.loggedAt < FREED_LOG_MS) return freed;
+    if (pending.count) {
+      const where = [...pending.folders].map(([dir, count]) => `${count} from ${dir}`).join(", ");
+      this.log.error(
+        `disk critical: removed the ${pending.count} oldest buffer segment(s) (${gb(pending.bytes)}) — ${where}`
+      );
+    } else if (needBytes > 0) {
+      this.log.warn("disk critical: no plain buffer footage left to remove");
+    }
+    this.freedLog = { count: 0, bytes: 0, folders: new Map(), loggedAt: now };
+    return freed;
   }
 
   /** A camera's buffer folder: `buffer/<safeId>` (camera 1) or `buffer/<safeId>~cam2`. */
@@ -721,13 +933,15 @@ export class RecorderManager {
   }
 
   startTicker(intervalMs = 5000) {
-    let lastDiskCheck = 0;
+    // CR-053: the disk on its own 5-second timer (was once a minute), so a slow
+    // tick (many cameras, probes) never delays it
+    const checkDisk = async () => {
+      await this.checkDisk().catch((err) => this.log.warn("disk check failed", err));
+      this.diskTimer = setTimeout(checkDisk, DISK_CHECK_MS);
+    };
+    this.diskTimer = setTimeout(checkDisk, 0);
     const run = async () => {
       const now = Date.now();
-      if (now - lastDiskCheck >= 60_000) {
-        lastDiskCheck = now;
-        await this.checkDisk(now);
-      }
       for (const recorder of this.recorders.values()) {
         await recorder
           .tick(now, this.keepFor(path.basename(recorder.dir)))
@@ -744,19 +958,25 @@ export class RecorderManager {
   async pruneOrphans(now = Date.now()) {
     const active = new Set([...this.recorders.values()].map((r) => path.basename(r.dir)));
     const dirs = await fsp.readdir(this.root).catch(() => []);
+    let bytes = 0;
     for (const name of dirs) {
       if (active.has(name)) continue;
       const dir = path.join(this.root, name);
       const entries = await readSegmentEntries(dir);
-      await pruneEntries(dir, entries, now, this.settings.bufferSeconds * 1000, this.keepFor(name));
+      const bufferMs = this.settings.bufferSeconds * 1000;
+      const pruned = await pruneEntries(dir, entries, now, bufferMs, this.keepFor(name));
+      for (const entry of entries) if (!pruned.has(entry.name)) bytes += entry.size || 0;
       const left = await fsp.readdir(dir).catch(() => null);
       if (left && !left.some((f) => f.endsWith(".ts")))
         await fsp.rm(dir, { recursive: true, force: true });
     }
+    // CR-053: counted in the heartbeat's bufferMb
+    this.orphanBytes = bytes;
   }
 
   async stopAll() {
     clearTimeout(this.timer);
+    clearTimeout(this.diskTimer);
     await Promise.all([...this.recorders.values()].map((r) => r.stop()));
   }
 

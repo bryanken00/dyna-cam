@@ -9,7 +9,8 @@ import { verifyPlatformToken } from "../utils/platformTokens.js";
  *
  * `req.platformAdmin` = { platformAdminId, firstName, lastName, email, mustChangePassword }
  *
- *   no / bad / staff token, Inactive or Deleted admin   401 TOKEN_INVALID
+ *   no / bad / staff token, Inactive or Deleted admin,
+ *   no authenticator set up (CR-056: reset by another)  401 TOKEN_INVALID
  *   expired                                             401 TOKEN_EXPIRED (the page refreshes)
  */
 const refuse = (res, err) =>
@@ -34,6 +35,8 @@ export const requirePlatformAdmin = async (req, res, next) => {
       `SELECT platformAdminId, firstName, lastName, email, mustChangePassword
        FROM platform_admins
        WHERE platformAdminId = ? AND status = 'Active'
+         -- CR-056: only a two-step sign-in makes a session; a reset authenticator ends it
+         AND totpEnabledAt IS NOT NULL
        LIMIT 1`,
       [decoded.sub]
     );

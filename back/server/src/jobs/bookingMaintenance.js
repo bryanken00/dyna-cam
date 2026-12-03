@@ -1,4 +1,5 @@
 import { logger } from "../../config/logger.js";
+import { scheduleJob } from "../utils/jobRunner.js";
 import { getCurrentTimestampLocal } from "../utils/dateUtils.js";
 import { expireHolds } from "../utils/bookings.js";
 import { runBookingEmails } from "../utils/bookingEmails.js";
@@ -22,7 +23,10 @@ import { expireTeamHolds } from "../utils/tournaments.js";
  *      4 weeks ahead (utils/playSeries.js).
  *
  * Steps 1–3 are each one idempotent UPDATE, and every email is claimed on its
- * column before it's sent, so two API processes running this at once do no harm.
+ * column before it's sent, so two API processes running this at once would do no
+ * harm — and since CR-055 they don't: the job holds a lock (utils/jobRunner.js).
+ * A once-only email that failed for a temporary reason is tried again here
+ * (utils/bookingEmails.js `runBookingEmails`).
  */
 
 /**
@@ -65,6 +69,7 @@ export const runBookingMaintenance = async (db, { now = getCurrentTimestampLocal
     completed: Number(completed.affectedRows || 0),
     reminders: emails.reminders,
     released: emails.released,
+    emailsRetried: emails.retried, // CR-055
     playExpired,
     playReminders: playEmails.reminders,
     playSessionsMade: series.made,
@@ -75,19 +80,18 @@ export const runBookingMaintenance = async (db, { now = getCurrentTimestampLocal
 const BOOKING_MAINTENANCE_INTERVAL_MS = 60 * 1000;
 
 /**
- * Run now, then every `intervalMs`. Returns a function that stops it.
+ * Run now, then every `intervalMs` — one run at a time across every API process
+ * (CR-055, utils/jobRunner.js: a failure is logged, kept in job_runs and alerted).
+ * Returns a function that stops it.
  * @param {import("../../config/database.js").default} db
  */
-export const scheduleBookingMaintenance = (db, intervalMs = BOOKING_MAINTENANCE_INTERVAL_MS) => {
-  const run = () =>
-    runBookingMaintenance(db)
-      .then((done) => {
-        if (Object.values(done).some(Boolean)) logger.info("Booking maintenance", done);
-      })
-      .catch((err) => logger.error("Booking maintenance failed", { error: err.message }));
-
-  run();
-  const timer = setInterval(run, intervalMs);
-  timer.unref(); // never keep the process alive just for this
-  return () => clearInterval(timer);
-};
+export const scheduleBookingMaintenance = (db, intervalMs = BOOKING_MAINTENANCE_INTERVAL_MS) =>
+  scheduleJob(db, {
+    name: "bookingMaintenance",
+    intervalMs,
+    run: async () => {
+      const done = await runBookingMaintenance(db);
+      if (Object.values(done).some(Boolean)) logger.info("Booking maintenance", done);
+      return done;
+    },
+  });

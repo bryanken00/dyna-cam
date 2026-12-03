@@ -104,8 +104,14 @@ describe("player sign-in with Google (PLAN-006)", () => {
       body: { code: back.searchParams.get("code"), verifier: VERIFIER },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
-    return { token: res.data.accessToken.token, refreshToken: res.data.refreshToken.token };
+    // CR-056: a browser's refresh token only ever travels in its HttpOnly cookie
+    return { token: res.data.accessToken.token, refreshToken: ctx.refreshCookieOf(res, "player") };
   };
+  /** CR-056: a refresh / sign-out by the browser's cookie. */
+  const byCookie = (refreshToken, headers = {}) => ({
+    cookies: ctx.refreshCookie(refreshToken, "player"),
+    headers,
+  });
 
   before(async () => {
     google = await fakeGoogleToken();
@@ -297,9 +303,7 @@ describe("player sign-in with Google (PLAN-006)", () => {
       assert.equal((await ctx.api("GET", "/player/me", { player: session.token })).status, 401);
       const back = await callback(await start(), { sub: "google-sub-cara", email: "cara@example.test" });
       assert.equal(back.searchParams.get("error"), "refused");
-      const refreshed = await ctx.api("POST", "/player/session/refresh", {
-        body: { refreshToken: session.refreshToken },
-      });
+      const refreshed = await ctx.api("POST", "/player/session/refresh", byCookie(session.refreshToken));
       assert.equal(refreshed.status, 401);
     });
   });
@@ -307,32 +311,73 @@ describe("player sign-in with Google (PLAN-006)", () => {
   describe("sessions", () => {
     it("rotates the refresh token, and a reused one ends every session", async () => {
       const session = await signIn({ sub: "google-sub-dan", email: "dan@example.test" });
-      const next = await ctx.api("POST", "/player/session/refresh", {
-        body: { refreshToken: session.refreshToken },
-      });
+      const next = await ctx.api("POST", "/player/session/refresh", byCookie(session.refreshToken));
       assert.equal(next.status, 200, JSON.stringify(next.body));
-      const newer = next.data.refreshToken.token;
+      assert.equal(next.data.refreshToken.token, undefined, "never in the body");
+      const newer = ctx.refreshCookieOf(next, "player");
+      assert.ok(newer);
       assert.notEqual(newer, session.refreshToken);
 
-      // The old one again: refused, and the newer one is revoked with it
-      const reused = await ctx.api("POST", "/player/session/refresh", {
-        body: { refreshToken: session.refreshToken },
-      });
+      // The old one again: refused (and its cookie cleared), the newer one revoked with it
+      const reused = await ctx.api("POST", "/player/session/refresh", byCookie(session.refreshToken));
       assert.equal(reused.status, 401);
       assert.equal(reused.body.code, "TOKEN_INVALID");
-      const after = await ctx.api("POST", "/player/session/refresh", { body: { refreshToken: newer } });
+      assert.equal(reused.cookies.dgs_player_refresh?.value, "", "the cookie is cleared");
+      const after = await ctx.api("POST", "/player/session/refresh", byCookie(newer));
       assert.equal(after.status, 401);
+    });
+
+    it("CR-056: keeps the refresh token in an HttpOnly cookie sent only to the session routes", async () => {
+      const back = await callback(await start(), { sub: "google-sub-gus", email: "gus@example.test" });
+      const res = await ctx.api("POST", "/player/session", {
+        body: { code: back.searchParams.get("code"), verifier: VERIFIER },
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.data.refreshToken.token, undefined);
+      assert.ok(res.data.refreshToken.expiresAt);
+      const { attributes } = res.cookies.dgs_player_refresh;
+      assert.match(attributes, /HttpOnly/i);
+      assert.match(attributes, /Path=\/api\/v1\/player\/session/);
+      assert.match(attributes, /SameSite=Strict/i);
+      assert.doesNotMatch(attributes, /Domain=/i);
+    });
+
+    it("CR-056: refuses a browser's refresh token sent in the body, and a cookie from another site", async () => {
+      const session = await signIn({ sub: "google-sub-hal", email: "hal@example.test" });
+      const inBody = await ctx.api("POST", "/player/session/refresh", {
+        body: { refreshToken: session.refreshToken },
+      });
+      assert.equal(inBody.status, 401);
+      const otherSite = await ctx.api(
+        "POST",
+        "/player/session/refresh",
+        byCookie(session.refreshToken, { Origin: "https://evil.example" })
+      );
+      // Refused before it gets here (CORS), and refreshCookie.js trustedOrigin() refuses it too
+      assert.ok(otherSite.status >= 400, String(otherSite.status));
+      assert.equal(ctx.refreshCookieOf(otherSite, "player"), undefined);
+      const { trustedOrigin } = await ctx.importFromBack("server/src/utils/refreshCookie.js");
+      const asked = (origin, host = "api.example.test") => ({
+        get: (name) => ({ origin, host })[name.toLowerCase()],
+      });
+      assert.equal(trustedOrigin(asked("https://evil.example")), false);
+      assert.equal(trustedOrigin(asked("null")), false);
+      assert.equal(trustedOrigin(asked(undefined)), true, "no Origin: not a browser's cross-site call");
+      assert.equal(trustedOrigin(asked("https://api.example.test")), true, "the API's own host");
+      const ourSite = await ctx.api(
+        "POST",
+        "/player/session/refresh",
+        byCookie(session.refreshToken)
+      );
+      assert.equal(ourSite.status, 200, "still good: the refused tries never used it");
     });
 
     it("signs out", async () => {
       const session = await signIn({ sub: "google-sub-eve", email: "eve@example.test" });
-      const out = await ctx.api("POST", "/player/session/logout", {
-        body: { refreshToken: session.refreshToken },
-      });
+      const out = await ctx.api("POST", "/player/session/logout", byCookie(session.refreshToken));
       assert.equal(out.status, 200);
-      const refreshed = await ctx.api("POST", "/player/session/refresh", {
-        body: { refreshToken: session.refreshToken },
-      });
+      assert.equal(out.cookies.dgs_player_refresh?.value, "", "the cookie is cleared");
+      const refreshed = await ctx.api("POST", "/player/session/refresh", byCookie(session.refreshToken));
       assert.equal(refreshed.status, 401);
     });
 
@@ -347,11 +392,11 @@ describe("player sign-in with Google (PLAN-006)", () => {
       assert.equal(none.body.code, "PLAYER_SIGN_IN_REQUIRED");
       // A staff refresh token can't make a player session, nor the reverse
       assert.equal(
-        (await ctx.api("POST", "/player/session/refresh", { body: { refreshToken: admin.refreshToken } })).status,
+        (await ctx.api("POST", "/player/session/refresh", byCookie(admin.refreshToken))).status,
         401
       );
       const staffRefresh = await ctx.api("POST", "/admin/auth/refresh", {
-        body: { refreshToken: player.refreshToken },
+        cookies: ctx.refreshCookie(player.refreshToken, "staff"),
       });
       assert.equal(staffRefresh.status, 401);
     });

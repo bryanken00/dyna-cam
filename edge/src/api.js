@@ -7,6 +7,15 @@ import { isLoopbackHost, truncate } from "./util.js";
 const TOKEN_INVALID = "TOKEN_INVALID";
 
 /**
+ * CR-056: the venue's company is suspended on DGSports. A pause, never a revocation:
+ * the box keeps its enrolment and cached config, finishes what it has, polls slowly
+ * and goes on by itself once the company is active again.
+ */
+export const COMPANY_SUSPENDED = "COMPANY_SUSPENDED";
+/** How often a suspended company's box asks again (the API's Retry-After, at least this). */
+export const SUSPENDED_POLL_MS = 5 * 60_000;
+
+/**
  * BUG-037: only the API's own "token invalid" can mean revoked — a bare 401
  * from a proxy, firewall or captive portal is a passing error.
  */
@@ -42,16 +51,30 @@ export class ApiError extends Error {
     return this.status === 404 || this.status === 409;
   }
 
-  /** Worth trying again later (network, timeout, rate limit, server error). */
+  /** CR-056: 403 COMPANY_SUSPENDED — pause and try again later (see SUSPENDED_POLL_MS). */
+  get isSuspended() {
+    return this.status === 403 && this.code === COMPANY_SUSPENDED;
+  }
+
+  /** Worth trying again later (network, timeout, rate limit, server error, a suspension). */
   get isRetryable() {
-    return this.status === 0 || this.status === 401 || this.status === 429 || this.status >= 500;
+    return (
+      this.status === 0 ||
+      this.status === 401 ||
+      this.status === 429 ||
+      this.status >= 500 ||
+      this.isSuspended
+    );
   }
 }
 
-const parseRetryAfter = (value) => {
+/** `Retry-After` in ms: seconds, or (CR-053) an HTTP date; null when absent or unreadable. */
+export const parseRetryAfter = (value, now = Date.now()) => {
   if (!value) return null;
   const seconds = Number(value);
-  return Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : null;
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? Math.max(0, at - now) : null;
 };
 
 /** Files → FormData, streamed from disk. Parts with no path are left out. */
@@ -398,6 +421,9 @@ export function createApi({
     /** Long-poll: the server holds the request up to `wait` seconds. */
     getJobs: (wait, signal) =>
       request("GET", "/jobs", { query: { wait }, timeoutMs: (wait + 15) * 1000, signal }),
+
+    /** CR-055: { scope, message, count, agentVersion } — one of the box's own errors (errorReport.js) */
+    reportError: (report) => request("POST", "/errors", { json: report, timeoutMs: 10_000 }),
 
     claimClip: (clipId) => request("POST", clipPath(clipId, "processing")),
 

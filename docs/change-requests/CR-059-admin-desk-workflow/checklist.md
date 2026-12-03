@@ -21,13 +21,13 @@
 
 ## Acceptance
 
-- [ ] Bookings keeps venue, date and view across reload, Back and a copied link
-- [ ] Sign-in returns to the Admin page you opened
-- [ ] Payments search by code and by player
-- [ ] Clubs search, venue filter and paging
-- [ ] Tournaments venue filter
-- [ ] Small buttons easy to tap on a tablet
-- [ ] Venue form city pick without a big download
+- [x] Bookings keeps venue, date and view across reload, Back and a copied link — browser 2026-12-03: `?view=List`, `?date=2026-12-05` kept across reload and opened in a new tab (venue shows in the address only with 2+ venues)
+- [x] Sign-in returns to the Admin page you opened — signed out at `/admin/dyna-cam/payments?x=1#h` → back there after sign-in
+- [x] Payments search by code and by player — `t6w kpd` and `T6WKPD` both find T6W KPD; no match → "No payments match your search" (fixed 2026-12-03, it said "No payments yet")
+- [x] Clubs search, venue filter and paging — search and "No clubs match" tried; the venue filter shows with 2+ venues and paging with rows — API-tested
+- [x] Tournaments venue filter — shows with 2+ venues (the dev company has one); API-tested
+- [x] Small buttons easy to tap on a tablet — touch emulation: the 32 px ⋮ and 36 px Next day answer 21 px from the centre; desktop unchanged
+- [x] Venue form city pick without a big download — Laoag → one `GET /admin/address/barangays?city=012812`, 80 barangays; no refbrgy download
 
 ## Wrap-up
 

@@ -28,6 +28,13 @@ before(async () => {
           data: { courts: [{ courtId: "c1" }] },
         });
       }
+      // CR-056: a suspended company's box asking for new work
+      if (req.url.startsWith("/api/v1/device/jobs?wait=1")) {
+        res.writeHead(403, { "Content-Type": "application/json", "Retry-After": "300" });
+        return res.end(
+          JSON.stringify({ success: false, message: "suspended", code: "COMPANY_SUSPENDED" })
+        );
+      }
       if (req.url.startsWith("/api/v1/device/jobs"))
         return send(200, { success: true, message: "Jobs", data: { jobs: [] } });
       if (req.url.startsWith("/api/v1/device/courts/court-1/snapshot")) {
@@ -157,6 +164,30 @@ describe("device API client", () => {
     assert.equal(refused, 0);
     await client.getConfig();
     assert.equal(accepted, 1, "an answer the token got through");
+  });
+
+  it("CR-056: a suspended company is a pause — retryable, slow, never a revocation", async () => {
+    let refused = 0;
+    const client = createApi({
+      apiUrl: baseUrl,
+      deviceToken: "t",
+      userAgent: "DynaCamRecorder/1.0.0",
+    });
+    client.onUnauthorized = () => {
+      refused += 1;
+    };
+    await assert.rejects(client.getJobs(1), (err) => {
+      assert.ok(err instanceof ApiError);
+      assert.equal(err.status, 403);
+      assert.equal(err.isSuspended, true);
+      assert.equal(err.isRetryable, true);
+      assert.equal(err.isGone, false);
+      assert.equal(err.retryAfterMs, 300_000);
+      return true;
+    });
+    assert.equal(refused, 0);
+    // Any other 403 is still final
+    assert.equal(new ApiError("no", { status: 403, code: "FORBIDDEN" }).isRetryable, false);
   });
 
   it("long-polls with ?wait=", async () => {

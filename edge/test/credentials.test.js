@@ -165,7 +165,8 @@ describe("enrolling: errors", () => {
     assert.match(logged.join("\n"), /paused by the API/);
   });
 
-  it("retries network and server errors with backoff (2 s → 5 min)", async () => {
+  it("retries network and server errors with backoff (2 s → 5 min)", async (t) => {
+    t.mock.method(Math, "random", () => 1); // CR-053: the top of the jitter range
     const sleeps = [];
     const answers = Array.from({ length: 10 }, (_v, i) => apiError(i % 2 ? 503 : 0));
     const api = fakeApi([...answers, ENROLLED]);

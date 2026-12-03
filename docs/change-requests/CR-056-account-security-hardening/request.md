@@ -1,6 +1,6 @@
 # CR-056 · Account security hardening
 
-> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** In progress · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), [PLAN-008](../../plans/PLAN-008-multi-company-saas/plan.md), [PLAN-006](../../plans/PLAN-006-player-google-sign-in/plan.md), [qa-security-review-2026-11-30](../../qa-security-review-2026-11-30.md) (hardening left open)
 
 ## Requested change
@@ -79,6 +79,14 @@ platform.
 - [x] Taken email message? **Generic: "This email can't be used — ask the person for another."** (default taken 2026-12-03).
 - [x] Same main domain in production? **Yes** — admin, player app and API are subdomains of one domain (owner, 2026-12-03).
 - [x] Super admin recovery? **Authenticator app + 10 one-time recovery codes**, and another super admin can still reset it (owner, 2026-12-03).
+
+## Revisions
+
+- 2026-12-03 — Built (all five parts, with tests). The back office's first step answers 200
+  `{ totpRequired, setupRequired, challenge }` rather than a `TOTP_REQUIRED` error; the refresh
+  cookies default to `SameSite=Strict` (`COOKIE_SAME_SITE`), which works on the one main domain;
+  the mobile app's player session keeps its refresh token in the body (it has no cookies), told
+  apart by its sign-in code. Acceptance in the browser is still to do.
 
 ## Approval
 

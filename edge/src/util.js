@@ -117,9 +117,37 @@ export function sleep(ms, signal) {
   });
 }
 
-/** Exponential backoff: base·2^(attempt-1), capped. attempt starts at 1. */
-export const backoffMs = (attempt, baseMs, maxMs) =>
+/**
+ * Exponential delay without jitter: base·2^(attempt-1), capped. attempt starts
+ * at 1. For local retries only (a camera on the LAN, a restream, a failed step
+ * on this box) — anything that calls the API uses backoffMs.
+ */
+export const expBackoffMs = (attempt, baseMs, maxMs) =>
   Math.min(maxMs, baseMs * 2 ** Math.max(0, Math.min(attempt - 1, 20)));
+
+/**
+ * CR-053: exponential backoff with full jitter — a random wait in
+ * [0, base·2^(attempt-1)] (capped), so a fleet of boxes that lost the API at
+ * the same moment doesn't come back in step. attempt starts at 1.
+ */
+export const backoffMs = (attempt, baseMs, maxMs, random = Math.random) =>
+  Math.round(random() * expBackoffMs(attempt, baseMs, maxMs));
+
+/**
+ * CR-053: the last error writing to DATA_DIR's disk (no space, read-only, I/O),
+ * for the heartbeat: { message, atMs } or null. Kept in memory for this run.
+ */
+const DISK_ERROR_CODES = new Set(["ENOSPC", "EDQUOT", "EROFS", "EIO"]);
+let lastDiskError = null;
+export const isDiskError = (err) => DISK_ERROR_CODES.has(err?.code);
+export function noteDiskError(message, atMs = Date.now()) {
+  lastDiskError = { message: truncate(maskCredentials(message), 255), atMs };
+}
+export const lastDiskWriteError = () => lastDiskError;
+/** Tests only. */
+export const clearDiskError = () => {
+  lastDiskError = null;
+};
 
 /**
  * Write JSON atomically, so a power cut leaves either the old file or the new
@@ -129,6 +157,15 @@ export const backoffMs = (attempt, baseMs, maxMs) =>
  * leave an empty file after a power cut.
  */
 export async function writeJsonAtomic(file, value, mode = 0o600) {
+  try {
+    await writeJsonFile(file, value, mode);
+  } catch (err) {
+    if (isDiskError(err)) noteDiskError(`${err.code} writing ${path.basename(file)}`);
+    throw err;
+  }
+}
+
+async function writeJsonFile(file, value, mode) {
   const dir = path.dirname(file);
   await fs.mkdir(dir, { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;

@@ -475,7 +475,8 @@ describe("JobRunner: game jobs", () => {
     await assert.rejects(fs.access(path.join(dir, "jobs", "sv-1")));
   });
 
-  it("a network error mid-upload backs off and resumes from the server's offset, not from 0", async () => {
+  it("a network error mid-upload backs off and resumes from the server's offset, not from 0", async (t) => {
+    t.mock.method(Math, "random", () => 1); // CR-053: the top of the jitter range
     const bytes = crypto.randomBytes(3500);
     const api = fakeServer({
       script: { chunk: (k) => (k === 3 ? new ApiError("socket hang up") : undefined) },

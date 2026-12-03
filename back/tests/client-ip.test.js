@@ -79,7 +79,7 @@ describe("password change guesses (BUG-043)", () => {
   let staff;
 
   before(async () => {
-    ctx = await startTestApp({ env: { LOGIN_MAX_FAILED_ATTEMPTS: "3" } });
+    ctx = await startTestApp({ env: { LOGIN_FREE_ATTEMPTS: "2" } });
     staff = await ctx.createStaff("Guesser");
   });
   after(() => ctx?.stop());
@@ -90,31 +90,38 @@ describe("password change guesses (BUG-043)", () => {
       body: { currentPassword, newPassword: "Brand-New-Passw0rd-7" },
     });
 
-  it("counts wrong current passwords and locks the account like sign-in", async () => {
+  it("counts wrong current passwords and slows them down like sign-in (CR-056)", async () => {
     assert.equal((await change("wrong-guess-1")).status, 401);
     assert.equal((await change("wrong-guess-2")).status, 401);
-    const locked = await change("wrong-guess-3");
-    assert.equal(locked.status, 423);
-    assert.equal(locked.body.code, "ACCOUNT_LOCKED");
+    assert.equal((await change("wrong-guess-3")).status, 401);
+    // The wait after the 3rd is a second: held longer, so the next try always comes too early
+    await ctx.sql.query(
+      `UPDATE credentials SET lockedUntil = DATE_ADD(lockedUntil, INTERVAL 60 SECOND) WHERE accountId = ?`,
+      [staff.accountId]
+    );
+    const tooSoon = await change("wrong-guess-4");
+    assert.equal(tooSoon.status, 429);
+    assert.equal(tooSoon.body.code, "LOGIN_SLOW_DOWN");
+    assert.ok(Number(tooSoon.headers.get("retry-after")) >= 1);
 
-    // While locked, even the right password is refused — here and at sign-in
+    // The same wait counts here and at sign-in
     const [[row]] = await ctx.sql.query(
       `SELECT password, lockedUntil FROM credentials WHERE accountId = ?`,
       [staff.accountId]
     );
-    assert.ok(row.lockedUntil, "locked");
+    assert.ok(row.lockedUntil, "the next try waits");
     const signIn = await ctx.api("POST", "/admin/auth/login", {
       body: { email: staff.email, password: "wrong-again" },
     });
-    assert.equal(signIn.status, 423);
+    assert.equal(signIn.status, 429);
 
     const [[audit]] = await ctx.sql.query(
       `SELECT COUNT(*) AS n FROM audit_trail WHERE action = 'PASSWORD_CHANGE_FAILED'`
     );
-    assert.equal(audit.n, 2);
+    assert.equal(audit.n, 3);
   });
 
-  it("works again once the lock is over", async () => {
+  it("works again once the wait is over", async () => {
     await ctx.sql.query(`UPDATE credentials SET lockedUntil = NULL WHERE accountId = ?`, [
       staff.accountId,
     ]);

@@ -4,7 +4,7 @@
  * Express middleware for rate limiting using rate-limiter-flexible.
  * Provides production-ready rate limiting with support for:
  * - Single instance (memory) deployments
- * - Multi-instance (Redis/MySQL) clustered deployments
+ * - Multi-instance (MySQL, RATE_LIMIT_STORE=mysql — CR-055) deployments
  * - Multiple limit profiles
  * - Configurable via environment variables
  *
@@ -85,11 +85,14 @@ export function createRateLimiterMiddleware(profileName, options = {}) {
   // Pre-create the limiter to avoid async in middleware hot path
   let limiterPromise = null;
 
-  const getLimiter = () => {
+  const getLimiter = async () => {
     if (!limiterPromise) {
       limiterPromise = createLimiter(profileName, options);
     }
-    return limiterPromise;
+    const limiter = await limiterPromise;
+    // CR-055: a stand-in while the MySQL store isn't ready — make the real one next time
+    if (limiter.notKept) limiterPromise = null;
+    return limiter;
   };
 
   return async (req, res, next) => {

@@ -9,16 +9,15 @@ import {
 } from "../../api/admin/auth";
 
 export const useLoginAdminAuth = () => {
-  const { setToken, setRefreshToken, setUserData, setPermissions } =
-    useAdminAuthStore.getState();
+  const { setToken, setUserData, setPermissions } = useAdminAuthStore.getState();
   const { setCsrfToken } = useCsrfStore.getState();
 
   return useMutation({
     mutationFn: loginAdminApi,
     onSuccess: (response) => {
-      const { user, token, refreshToken, permissions } = response.data;
+      // CR-056: the refresh token came back as an HttpOnly cookie, never in the body
+      const { user, token, permissions } = response.data;
       setToken(token);
-      setRefreshToken(refreshToken?.token || null);
       setUserData(user);
       setPermissions(permissions || []);
 

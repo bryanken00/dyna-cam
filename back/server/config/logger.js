@@ -2,6 +2,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import winston from "winston";
 import "winston-daily-rotate-file";
+import { logContext } from "../src/utils/requestContext.js";
 const { format } = winston;
 
 const __filename = fileURLToPath(import.meta.url);
@@ -14,58 +15,64 @@ const LOG_DIR = path.join(__dirname, "../../logs");
 const retentionDays = parseInt(process.env.LOG_RETENTION_DAYS, 10);
 const LOG_RETENTION = `${Number.isInteger(retentionDays) && retentionDays > 0 ? retentionDays : 90}d`;
 
+const isDevelopment = process.env.NODE_ENV === "development";
+
+/**
+ * CR-055: every line carries the request (or job) it was logged in — requestId,
+ * companyId, accountId / playerId, venueId — from utils/requestContext.js. A
+ * field the call itself passes wins.
+ */
+const withContext = format((info) => {
+  for (const [key, value] of Object.entries(logContext())) {
+    if (info[key] === undefined) info[key] = value;
+  }
+  return info;
+});
+
+/**
+ * CR-055: one JSON object per line in the files (and on the console outside
+ * development), so the logs can be searched by any field:
+ *   {"level":"error","message":"…","requestId":"…","companyId":"…","timestamp":"2026-12-03T04:05:06.789Z"}
+ * e.g. `grep '"requestId":"<id>"' logs/combined-*.log`, or `jq 'select(.companyId == "<id>")'`.
+ */
+const jsonLines = format.combine(format.errors({ stack: true }), format.timestamp(), format.json());
+
+/** Development console: the coloured one-liner, context included. */
+const devConsole = format.combine(
+  format.colorize(),
+  format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
+  format.printf(({ timestamp, level, message, ...meta }) => {
+    return `${timestamp} [${level}]: ${message} ${
+      Object.keys(meta).length > 0 ? JSON.stringify(meta) : ""
+    }`;
+  })
+);
+
 // Define different transports for different log levels and destinations
 const consoleTransport = new winston.transports.Console({
-  level: process.env.NODE_ENV === "development" ? "debug" : "info", // Log messages with severity 'info' and above to console
-  format: format.combine(
-    format.colorize(),
-    format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
-    format.printf(({ timestamp, level, message, ...meta }) => {
-      return `${timestamp} [${level}]: ${message} ${
-        Object.keys(meta).length > 0 ? JSON.stringify(meta) : ""
-      }`;
-    })
-  ),
+  level: isDevelopment ? "debug" : "info", // Log messages with severity 'info' and above to console
+  format: isDevelopment ? devConsole : jsonLines,
 });
 
-const fileErrorTransport = new winston.transports.DailyRotateFile({
-  level: "error", // Log only error level messages to this file
-  filename: path.join(LOG_DIR, "error-%DATE%.log"),
-  datePattern: "YYYY-MM-DD",
-  zippedArchive: true,
-  maxSize: "20m",
-  maxFiles: LOG_RETENTION,
-  format: format.combine(
-    format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
-    format.printf(({ timestamp, level, message, ...meta }) => {
-      return `${timestamp} [${level}]: ${message} ${
-        Object.keys(meta).length > 0 ? JSON.stringify(meta) : ""
-      }`;
-    })
-  ),
-});
+const rotatingFile = (name, level) =>
+  new winston.transports.DailyRotateFile({
+    level,
+    filename: path.join(LOG_DIR, `${name}-%DATE%.log`),
+    datePattern: "YYYY-MM-DD",
+    zippedArchive: true,
+    maxSize: "20m",
+    maxFiles: LOG_RETENTION,
+    format: jsonLines,
+  });
 
-// Add file transport for all logs (info, warn, error, debug)
-const fileAllTransport = new winston.transports.DailyRotateFile({
-  level: "info", // Log info and above (info, warn, error)
-  filename: path.join(LOG_DIR, "combined-%DATE%.log"),
-  datePattern: "YYYY-MM-DD",
-  zippedArchive: true,
-  maxSize: "20m",
-  maxFiles: LOG_RETENTION,
-  format: format.combine(
-    format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
-    format.printf(({ timestamp, level, message, ...meta }) => {
-      return `${timestamp} [${level}]: ${message} ${
-        Object.keys(meta).length > 0 ? JSON.stringify(meta) : ""
-      }`;
-    })
-  ),
-});
+// Only 'error' to error-*.log; 'info' and above (incl. the access log) to combined-*.log
+const fileErrorTransport = rotatingFile("error", "error");
+const fileAllTransport = rotatingFile("combined", "info");
 
 // Create the logger instance
 // For general application logging
 export const logger = winston.createLogger({
+  format: withContext(), // before every transport's own format
   transports: [
     consoleTransport, // Logs all 'info' and above to console
     fileErrorTransport, // Only logs 'error' to error-*.log
@@ -74,33 +81,21 @@ export const logger = winston.createLogger({
   exceptionHandlers: [
     new winston.transports.File({
       filename: path.join(LOG_DIR, "exceptions.log"),
+      format: jsonLines,
     }),
   ],
   rejectionHandlers: [
     new winston.transports.File({
       filename: path.join(LOG_DIR, "rejections.log"),
+      format: jsonLines,
     }),
   ],
 });
 
-// HTTP logger for logging request logs (optional, could be for errors only as well)
+// HTTP logger: unexpected request errors with their (masked) body, query and params
 export const httpLogger = winston.createLogger({
-  transports: [
-    new winston.transports.DailyRotateFile({
-      level: "error", // Log only 'error' HTTP requests
-      filename: path.join(LOG_DIR, "http-%DATE%.log"),
-      datePattern: "YYYY-MM-DD",
-      zippedArchive: true,
-      maxSize: "20m",
-      maxFiles: LOG_RETENTION,
-      format: format.combine(
-        format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
-        format.printf(({ timestamp, level, message }) => {
-          return `${timestamp} [${level.toUpperCase()}]: ${message}`;
-        })
-      ),
-    }),
-  ],
+  format: withContext(),
+  transports: [rotatingFile("http", "error")],
 });
 
 export const maskSensitiveData = (data, sensitiveKeys) => {

@@ -1,0 +1,101 @@
+# CR-055: every push and pull request is checked automatically — the API's lint and tests
+# (against a throwaway MySQL in a service container), the recorder box's lint and tests, and
+# the two web apps' lint and production build. A failing step marks the push failed.
+# The mobile app (app/) has no test runner or linter; it's checked with expo-doctor and an
+# export by hand (see CLAUDE.md).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  back:
+    name: API (back) — lint + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    defaults:
+      run:
+        working-directory: back
+    env:
+      # tests/helpers/testApp.js makes (and drops) its own tpl_test_* database per test file on
+      # this server; DB_DATABASE is never opened. The MySQL user must create and drop databases.
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASS: ci-root-password
+      DB_DATABASE: dgsports_ci_never_opened
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: back/package-lock.json
+      - run: npm ci
+      # The settings a developer's .env starts from (the job's DB_* above win over its values),
+      # and a throwaway JWT key pair in auth-keys/
+      - run: cp .env.example .env
+      - run: npm run keys
+      - run: npm run lint
+      - run: npm test
+
+  edge:
+    name: Recorder box (edge) — lint + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: edge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: edge/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      # No ffmpeg or network needed (npm run smoke, which needs ffmpeg, stays a manual check)
+      - run: npm test
+
+  web:
+    name: ${{ matrix.app }} — lint + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [front, web-app]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

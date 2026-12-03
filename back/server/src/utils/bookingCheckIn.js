@@ -40,6 +40,26 @@ const secondsBetween = (from, to) =>
 const gameOver = (game, now) =>
   !["Waiting", "Scheduled", "Recording"].includes(game.status) || game.endAt <= now;
 
+/** Why bookCourt() made no game, as the check-in's refusal. */
+const gameRefused = (reason) => {
+  if (reason === "BUSY") {
+    // Something still on the court (a game running over, an open game)
+    return fail(409, "The court is still in use — please tell the front desk");
+  }
+  if (reason === "COMPANY_SUSPENDED") {
+    // CR-056: the venue's company is suspended on DGSports — no new game
+    return fail(
+      403,
+      "This venue isn't recording new games right now — please tell the front desk",
+      ERROR_CODES.COMPANY_SUSPENDED
+    );
+  }
+  return fail(
+    reason === "NO_CAMERA" ? 503 : 404,
+    "This court can't record right now — please tell the front desk"
+  );
+};
+
 const clock = (local) => moment.tz(local, FORMAT, TIMEZONE).format("h:mm A");
 
 /**
@@ -184,13 +204,7 @@ export const checkInBooking = async (
     createdByAccountId: accountId,
     bookingId: booking.bookingId,
   });
-  if (!game.ok) {
-    if (game.reason === "BUSY") {
-      // Something still on the court (a game running over, an open game)
-      return fail(409, "The court is still in use — please tell the front desk");
-    }
-    return fail(game.reason === "NO_CAMERA" ? 503 : 404, "This court can't record right now — please tell the front desk");
-  }
+  if (!game.ok) return gameRefused(game.reason);
 
   await conn.execute(
     `UPDATE bookings SET status = 'CheckedIn', sessionId = ?, dateUpdated = ? WHERE bookingId = ?`,

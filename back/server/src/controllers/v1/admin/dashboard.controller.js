@@ -66,7 +66,10 @@ router.get(
     const days = req.query.days;
     const nowM = moment().tz(TZ);
     const now = nowM.format(FORMAT);
-    const fromM = nowM.clone().startOf("day").subtract(days - 1, "days");
+    const fromM = nowM
+      .clone()
+      .startOf("day")
+      .subtract(days - 1, "days");
     const from = fromM.format(FORMAT);
     const prevFrom = fromM.clone().subtract(days, "days").format(FORMAT);
     const companyId = callerCompany(req);
@@ -176,62 +179,59 @@ router.get(
   "/stats",
   checkPermission("dashboard", null, "read"),
   catchAsync(async (req, res) => {
-    const since = moment().tz(TZ).subtract(SERIES_DAYS - 1, "days").format("YYYY-MM-DD 00:00:00");
+    const since = moment()
+      .tz(TZ)
+      .subtract(SERIES_DAYS - 1, "days")
+      .format("YYYY-MM-DD 00:00:00");
     const companyId = callerCompany(req);
 
-    const [
-      userCounts,
-      roleCount,
-      auditCount,
-      userSeries,
-      activitySeries,
-      recentActivity,
-    ] = await Promise.all([
-      // Totals + active, excluding the system-managed Owner
-      req.db.query(
-        `SELECT
+    const [userCounts, roleCount, auditCount, userSeries, activitySeries, recentActivity] =
+      await Promise.all([
+        // Totals + active, excluding the system-managed Owner
+        req.db.query(
+          `SELECT
            COUNT(*) AS total,
            SUM(CASE WHEN u.status = 'Active' THEN 1 ELSE 0 END) AS active
          FROM users u
          LEFT JOIN roles r ON r.roleId = u.roleId
          WHERE u.companyId = ? AND u.status != 'Deleted'
            AND (r.roleName IS NULL OR r.roleName != 'Owner')`,
-        [companyId]
-      ),
-      req.db.query(
-        `SELECT COUNT(*) AS total FROM roles
+          [companyId]
+        ),
+        req.db.query(
+          `SELECT COUNT(*) AS total FROM roles
          WHERE companyId = ? AND status != 'Deleted' AND roleName != 'Owner'`,
-        [companyId]
-      ),
-      req.db.query(`SELECT COUNT(*) AS total FROM audit_trail WHERE companyId = ? AND dateCreated >= ?`, [
-        companyId,
-        since,
-      ]),
-      req.db.query(
-        `SELECT DATE(dateCreated) AS day, COUNT(*) AS count
+          [companyId]
+        ),
+        req.db.query(
+          `SELECT COUNT(*) AS total FROM audit_trail WHERE companyId = ? AND dateCreated >= ?`,
+          [companyId, since]
+        ),
+        req.db.query(
+          `SELECT DATE(dateCreated) AS day, COUNT(*) AS count
          FROM users
          WHERE companyId = ? AND status != 'Deleted' AND dateCreated >= ?
          GROUP BY DATE(dateCreated)`,
-        [companyId, since]
-      ),
-      req.db.query(
-        `SELECT DATE(dateCreated) AS day, COUNT(*) AS count
+          [companyId, since]
+        ),
+        req.db.query(
+          `SELECT DATE(dateCreated) AS day, COUNT(*) AS count
          FROM audit_trail
          WHERE companyId = ? AND dateCreated >= ?
          GROUP BY DATE(dateCreated)`,
-        [companyId, since]
-      ),
-      req.db.query(
-        `SELECT a.auditId, a.action, a.module, a.description, a.dateCreated,
+          [companyId, since]
+        ),
+        req.db.query(
+          `SELECT a.auditId, a.action, a.module, a.description, a.dateCreated,
                 u.firstName, u.lastName
          FROM audit_trail a
          LEFT JOIN users u ON u.accountId = a.accountId
          WHERE a.companyId = ?
          ORDER BY a.dateCreated DESC
          LIMIT 6`,
-        [companyId]
-      ),
-    ]);
+          [companyId]
+        ),
+      ]);
 
     return res.sendSuccess("Dashboard stats retrieved successfully", {
       stats: {
@@ -265,7 +265,9 @@ const cameraCounts = (boxes) => {
 /** Seconds from `from` to `to` (stored Manila timestamps); null without both. */
 const secondsBetween = (from, to) =>
   from && to
-    ? moment.tz(to, "YYYY-MM-DD HH:mm:ss", TZ).diff(moment.tz(from, "YYYY-MM-DD HH:mm:ss", TZ), "seconds")
+    ? moment
+        .tz(to, "YYYY-MM-DD HH:mm:ss", TZ)
+        .diff(moment.tz(from, "YYYY-MM-DD HH:mm:ss", TZ), "seconds")
     : null;
 
 /**
@@ -339,7 +341,11 @@ const courtBoard = async (db, boxes, { now, dayStart, dayEnd, companyId }) => {
       } else if (waiting) {
         game = { state: "waiting" };
       } else if (next) {
-        game = { state: "next", startAt: next.startAt, startsInSeconds: secondsBetween(now, next.startAt) };
+        game = {
+          state: "next",
+          startAt: next.startAt,
+          startsInSeconds: secondsBetween(now, next.startAt),
+        };
       }
       const cameras = [];
       if (court.hasCamera1) cameras.push(1);
@@ -425,6 +431,25 @@ router.get(
   })
 );
 
+/** CR-053: the box card's agent, disk and clock details. */
+const AGENT_FACTS = [
+  "agentUptimeSeconds",
+  "rssMb",
+  "restarts",
+  "ffmpegProcesses",
+  "lastDiskError",
+  "lastDiskErrorAt",
+  "bufferMb",
+  "jobsMb",
+  "diskCriticalMb",
+  "diskCritical",
+  "writeKbps",
+  "clockStatus",
+];
+/** Each of AGENT_FACTS from a heartbeat's `system`, null when an older box doesn't send it. */
+const agentFacts = (system) =>
+  Object.fromEntries(AGENT_FACTS.map((key) => [key, system[key] ?? null]));
+
 /**
  * GET /alerts
  * CR-008: open problems (and ones still inside their grace period) and every
@@ -473,6 +498,7 @@ router.get(
           oldestPendingSeconds: system.oldestPendingSeconds ?? 0,
           localVideos: system.localVideos ?? null,
           localVideoMb: system.localVideoMb ?? null,
+          ...agentFacts(system),
         },
         cameras: (Array.isArray(box.status.cameras) ? box.status.cameras : [])
           .filter((entry) => box.courts.has(entry?.courtId))

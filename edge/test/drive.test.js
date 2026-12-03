@@ -530,6 +530,41 @@ describe("VideoStore", () => {
     assert.equal(store.videos.has("sv-2"), false);
   });
 
+  it("CR-053: critical frees videos on Drive; one not on Drive goes only in an emergency", async () => {
+    const MB = 1024 ** 2;
+    const api = fakeDrive();
+    const clock = { now: T, freeBytes: 350 * MB };
+    const store = await new VideoStore({
+      dir: path.join(dir, "videos"),
+      api,
+      log: silent,
+      diskLevels: () => ({ criticalBytes: 1000 * MB, emergencyBytes: 300 * MB }),
+      now: () => clock.now,
+      statfs: async () => ({ bavail: Math.floor(clock.freeBytes / 4096), bsize: 4096 }),
+    }).load();
+    for (const [id, onDrive] of [
+      ["old-local", false],
+      ["old-drive", true],
+      ["new-drive", true],
+    ]) {
+      clock.now += 1000;
+      await keep(store, id, 1000);
+      await store.update(id, { onDrive });
+      store.videos.get(id).sizeBytes = 100 * MB;
+    }
+    // Under critical (1000 MB) but above emergency (300 MB): only the copies on Drive go
+    await store.freeDiskNow();
+    assert.equal(store.get("old-drive"), null);
+    assert.equal(store.get("new-drive"), null);
+    assert.ok(store.get("old-local"));
+    await store.reporting; // the API is told in the background
+    assert.deepEqual(api.state.deleted.sort(), ["new-drive", "old-drive"]);
+    // Under emergency: the only copy goes too, so recording can go on
+    clock.freeBytes = 250 * MB;
+    await store.freeDiskNow();
+    assert.equal(store.get("old-local"), null);
+  });
+
   it("the heartbeat's system field counts the kept videos", async () => {
     const { store } = await makeStore();
     await keep(store, "sv-1", 3 * 1024 ** 2);
@@ -687,7 +722,8 @@ describe("JobRunner: delivery drive", () => {
     }
   });
 
-  it("Google answered but drive-done didn't get through: the file ID is kept, no second upload", async () => {
+  it("Google answered but drive-done didn't get through: the file ID is kept, no second upload", async (t) => {
+    t.mock.method(Math, "random", () => 1); // CR-053: the top of the jitter range
     const api = fakeDrive({
       script: { done: (n) => (n === 1 ? new ApiError("offline") : undefined) },
     });
@@ -701,6 +737,29 @@ describe("JobRunner: delivery drive", () => {
     await runner.step(queue.get(KEY));
     assert.equal(queue.has(KEY), false);
     assert.equal(api.state.calls.filter((c) => c[0] === "chunk").length, chunks);
+  });
+
+  it("CR-056: a suspended company mid-upload: the job and its file stay, asked again in 5 min", async () => {
+    const api = fakeDrive({
+      script: {
+        session: (n) =>
+          n === 1
+            ? new ApiError("suspended", { status: 403, code: "COMPANY_SUSPENDED" })
+            : undefined,
+      },
+    });
+    const { runner, queue, videos } = await makeRunner({ api });
+    await runner.enqueue(driveJob());
+    await runner.step(queue.get(KEY));
+    await runner.step(queue.get(KEY));
+    const entry = queue.get(KEY);
+    assert.equal(entry.phase, "uploading");
+    assert.ok(entry.nextAttemptAt >= T + 700_000 + 5 * 60_000 - 1);
+    assert.ok(videos.get("sv-1"), "the kept copy stays");
+    // Active again: it goes on
+    await runner.step(queue.get(KEY));
+    assert.equal(queue.has(KEY), false);
+    assert.equal(videos.get("sv-1").onDrive, true);
   });
 
   it("Drive needs reconnecting at drive-done: asks again slowly, keeping the file ID", async () => {

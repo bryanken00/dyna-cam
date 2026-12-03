@@ -18,6 +18,11 @@ import { deviceExpired } from "../utils/sessionDevices.js";
  *
  * A 401 with TOKEN_INVALID is the only answer the app treats as "unpaired";
  * anything else (network errors, 5xx) keeps the device paired.
+ *
+ * CR-056: while the venue's company is suspended, a device whose game is recording
+ * (or has ended, for its download QR) keeps working until it is unpaired as usual;
+ * one whose game hasn't started gets 403 COMPANY_SUSPENDED (never a 401 — it stays
+ * paired, and works again once the company is active).
  */
 const unpaired = (res, message) =>
   res.status(401).json({ success: false, message, code: ERROR_CODES.TOKEN_INVALID });
@@ -31,9 +36,10 @@ export const requirePairedApp = async (req, res, next) => {
 
     const rows = await req.db.query(
       `SELECT pa.pairedAppId, pa.venueId, pa.sessionId, pa.name, pa.lastSeenAt,
-              s.status AS sessionStatus, s.endAt AS sessionEndAt
+              s.status AS sessionStatus, s.endAt AS sessionEndAt, co.status AS companyStatus
        FROM paired_apps pa
        JOIN venues v ON v.venueId = pa.venueId AND v.status != 'Deleted'
+       JOIN companies co ON co.companyId = v.companyId
        JOIN recording_sessions s ON s.sessionId = pa.sessionId
        WHERE pa.tokenHash = ? AND pa.status = 'Active'
        LIMIT 1`,
@@ -43,7 +49,7 @@ export const requirePairedApp = async (req, res, next) => {
       return unpaired(res, "This device was unpaired — ask for a new pairing key");
     }
 
-    const { lastSeenAt, sessionStatus, sessionEndAt, ...pairedApp } = rows[0];
+    const { lastSeenAt, sessionStatus, sessionEndAt, companyStatus, ...pairedApp } = rows[0];
     const now = getCurrentTimestampLocal();
     if (deviceExpired({ status: sessionStatus, endAt: sessionEndAt })) {
       await req.db.query(
@@ -52,6 +58,14 @@ export const requirePairedApp = async (req, res, next) => {
         [now, pairedApp.pairedAppId]
       );
       return unpaired(res, "The session has ended — this device is unpaired");
+    }
+
+    if (companyStatus !== "Active" && ["Waiting", "Scheduled"].includes(sessionStatus)) {
+      return res.status(403).json({
+        success: false,
+        message: "This venue isn't starting new games right now",
+        code: ERROR_CODES.COMPANY_SUSPENDED,
+      });
     }
 
     req.pairedApp = pairedApp;

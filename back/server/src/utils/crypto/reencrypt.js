@@ -19,6 +19,8 @@ export const ENCRYPTED_COLUMNS = [
     id: "companyId",
     columns: ["xenditSecretKeyEnc", "xenditCallbackTokenEnc"],
   },
+  // CR-056: super admins' authenticator secrets
+  { table: "platform_admins", id: "platformAdminId", columns: ["totpSecret"] },
 ];
 
 /**

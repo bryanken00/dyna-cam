@@ -30,6 +30,9 @@ import { requireDevice } from "../middlewares/deviceAuth.middleware.js";
 // CR-006: a game's whole video, uploaded by the box in resumable chunks
 import gameVideosRoute from "../controllers/v1/device/game-videos.controller.js";
 router.use("/v1/device/game-videos", requireDevice, gameVideosRoute);
+// CR-055: a box's own serious errors → the log and a Discord alert
+import deviceErrorsRoute from "../controllers/v1/device/errors.controller.js";
+router.use("/v1/device/errors", requireDevice, deviceErrorsRoute);
 router.use("/v1/device", requireDevice, deviceRoute);
 
 // Players — no login; the court QR code / clip share link is the credential

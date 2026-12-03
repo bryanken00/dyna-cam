@@ -23,19 +23,23 @@ import {
 } from "../../../utils/hashing/argonHash.js";
 import { generateTokenPair, verifyRefreshToken } from "../../../utils/jwt.js";
 import {
-  clearFailedLogins,
-  isLocked,
-  LOCKOUT,
-  recordFailedLogin,
+  clearSignInTries,
+  SLOW_DOWN_MESSAGE,
+  takeSignInTry,
+  takeUnknownTry,
 } from "../../../utils/loginLockout.js";
 import { passwordProblem } from "../../../utils/passwordPolicy.js";
+import {
+  clearRefreshCookie,
+  readRefreshCookie,
+  refreshTokenInfo,
+  setRefreshCookie,
+} from "../../../utils/refreshCookie.js";
 import { legacySanitizedPassword } from "../../../utils/security.js";
 import {
   changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
-  logoutSchema,
-  refreshTokenSchema,
   resetPasswordSchema,
   updateProfileSchema,
 } from "../../../validators/auth.validator.js";
@@ -92,7 +96,7 @@ const verifyPassword = async (db, password, credential) => {
  * JWT's UTC exp).
  * @returns {Object} the `data` fields every session response carries
  */
-const issueSession = async (db, credential) => {
+const issueSession = async (db, credential, res) => {
   const { accessToken, refreshToken } = generateTokenPair({
     userId: credential.accountId,
     accountId: credential.accountId,
@@ -107,6 +111,8 @@ const issueSession = async (db, credential) => {
     [refreshToken.jti, credential.accountId, toTimestampLocal(refreshToken.expiresAt), now, now]
   );
 
+  // CR-056: the refresh token goes only into its HttpOnly cookie
+  setRefreshCookie(res, "staff", refreshToken);
   return {
     token: accessToken.token,
     accessToken: {
@@ -114,12 +120,18 @@ const issueSession = async (db, credential) => {
       expiresAt: accessToken.expiresAt,
       expiresIn: accessToken.expiresIn,
     },
-    refreshToken: {
-      token: refreshToken.token,
-      expiresAt: refreshToken.expiresAt,
-      expiresIn: refreshToken.expiresIn,
-    },
+    refreshToken: refreshTokenInfo(refreshToken),
   };
+};
+
+/** CR-056: one reply for a wrong email, a wrong password and a deactivated account. */
+const invalidCredentials = () =>
+  new APIError("Invalid email or password", 401, ERROR_CODES.INVALID_CREDENTIALS);
+
+/** CR-056: a try that came too early — 429 with Retry-After (seconds). */
+const slowDown = (res, seconds) => {
+  res.set("Retry-After", String(seconds));
+  return new APIError(SLOW_DOWN_MESSAGE(seconds), 429, ERROR_CODES.LOGIN_SLOW_DOWN);
 };
 
 /**
@@ -141,7 +153,8 @@ router.get("/csrf-token", authLimiter, csrfTokenHandler);
  *
  * Security features:
  * - Rate limiting per IP (10 attempts per 15 minutes)
- * - Lockout per account (utils/loginLockout.js)
+ * - CR-056: a growing wait per account after wrong passwords (utils/loginLockout.js),
+ *   one reply for every failure, the refresh token only in an HttpOnly cookie
  * - CSRF protection
  * - Argon2id password hashing
  * - Constant-time comparison to prevent timing attacks
@@ -172,51 +185,33 @@ router.post(
       [email]
     );
 
-    // 2. Check if user exists (use constant-time behavior to prevent enumeration)
+    // CR-056: a wrong email, a wrong password and a deactivated account get the same
+    // reply, after the same password-hash work, and slow down on the same schedule
+    // (utils/loginLockout.js — never a lock the real person can't get past).
     if (credentials.length === 0) {
-      // Perform a dummy hash comparison to prevent timing attacks
+      const wait = takeUnknownTry("staff", email);
+      if (wait) throw slowDown(res, wait);
       await compareDummyPassword(password);
-
-      throw new APIError("Invalid email or password", 401, ERROR_CODES.INVALID_CREDENTIALS);
+      throw invalidCredentials();
     }
 
     const credential = credentials[0];
 
-    // 3. Check if credential is active
-    if (credential.credentialStatus !== "Active") {
-      throw new APIError(
-        "Account has been deactivated. Please contact service provider.",
-        401,
-        ERROR_CODES.INVALID_CREDENTIALS
-      );
-    }
+    // Counted before the check, so tries sent all at once can't skip the wait
+    const wait = await takeSignInTry(req.db, "credentials", credential.accountId);
+    if (wait) throw slowDown(res, wait);
 
-    // 3b. Too many wrong passwords recently — refuse without checking this one
-    const lockedMessage =
-      `Too many failed sign-in attempts. Try again in ${LOCKOUT.lockMinutes} minutes, ` +
-      "or reset your password.";
-    if (isLocked(credential)) {
-      throw new APIError(lockedMessage, 423, ERROR_CODES.ACCOUNT_LOCKED);
-    }
-
-    // 4. Verify password using Argon2 (salt is embedded in the encoded hash)
+    // Argon2 (the salt is in the stored hash) — also for a deactivated account
     const isPasswordValid = await verifyPassword(req.db, password, credential);
 
-    if (!isPasswordValid) {
-      const nowLocked = await recordFailedLogin(req.db, credential);
+    if (!isPasswordValid || credential.credentialStatus !== "Active") {
       await auditAuth(
         req,
-        nowLocked ? "ACCOUNT_LOCKED" : "LOGIN_FAILED",
+        "LOGIN_FAILED",
         credential.accountId,
-        nowLocked
-          ? `Sign-in locked for ${LOCKOUT.lockMinutes} minutes after ${LOCKOUT.maxAttempts} wrong passwords`
-          : "Wrong password"
+        isPasswordValid ? "Sign-in to a deactivated account" : "Wrong password"
       );
-
-      if (nowLocked) {
-        throw new APIError(lockedMessage, 423, ERROR_CODES.ACCOUNT_LOCKED);
-      }
-      throw new APIError("Invalid email or password", 401, ERROR_CODES.INVALID_CREDENTIALS);
+      throw invalidCredentials();
     }
 
     // 5. Get the user's profile
@@ -231,9 +226,15 @@ router.post(
       [credential.accountId]
     );
     if (userRows.length === 0) {
-      throw new APIError("Account not found or deactivated", 401, ERROR_CODES.INVALID_CREDENTIALS);
+      await auditAuth(
+        req,
+        "LOGIN_FAILED",
+        credential.accountId,
+        "Sign-in to a deactivated account"
+      );
+      throw invalidCredentials();
     }
-    // PLAN-008: a suspended company's staff can't sign in
+    // PLAN-008: a suspended company's staff can't sign in (said only after the right password)
     if (userRows[0].companyStatus !== "Active") {
       throw new APIError(
         "Your company's account is suspended. Please contact DGSports.",
@@ -249,10 +250,10 @@ router.post(
     user.mustChangePassword = Boolean(credential.mustChangePassword);
 
     // 6. The password was right — forget earlier wrong attempts
-    await clearFailedLogins(req.db, credential);
+    await clearSignInTries(req.db, "credentials", credential.accountId);
 
-    // 7. Generate the token pair and persist its refresh token
-    const session = await issueSession(req.db, credential);
+    // 7. Generate the token pair and persist its refresh token (CR-056: as a cookie)
+    const session = await issueSession(req.db, credential, res);
 
     // 8. Record the sign-in
     await auditAuth(req, "LOGIN", user.accountId, "Signed in");
@@ -277,152 +278,157 @@ router.post(
  *   revoked in the same transaction that records its replacement
  * - Reuse detection: presenting an already-revoked token revokes ALL of the
  *   account's refresh tokens (assume the token was stolen)
+ * - CR-056: the token is read ONLY from its HttpOnly cookie (a token in the body is
+ *   ignored), and the new one goes back the same way; a refused one clears the cookie
  */
 router.post(
   "/refresh",
   authLimiter,
   csrfProtection,
-  validateBody(refreshTokenSchema),
   catchAsync(async (req, res) => {
-    const { refreshToken } = req.body;
-
-    // 1. Verify refresh token signature/expiry
-    let decoded;
     try {
-      decoded = verifyRefreshToken(refreshToken);
-    } catch {
-      throw new APIError("Invalid or expired refresh token", 401, ERROR_CODES.TOKEN_INVALID);
+      const session = await rotateStaffSession(req, res);
+      return res.sendSuccess("Token refreshed successfully", session, 200);
+    } catch (err) {
+      if (err instanceof APIError && err.status === 401) clearRefreshCookie(res, "staff");
+      throw err;
     }
+  })
+);
 
-    const now = getCurrentTimestampLocal();
-    let conn;
-    let tokens;
-    try {
-      conn = await req.db.beginTransaction();
+/** Rotate the cookie's refresh token → the reply's `data` (the new cookie is set). */
+const rotateStaffSession = async (req, res) => {
+  const refreshToken = readRefreshCookie(req, "staff");
 
-      // 2. The token must exist server-side — lock the row for rotation
-      const [rows] = await conn.execute(
-        `SELECT jti, accountId, expiresAt, revokedAt
+  // 1. Verify refresh token signature/expiry
+  let decoded;
+  try {
+    decoded = verifyRefreshToken(refreshToken);
+  } catch {
+    throw new APIError("Invalid or expired refresh token", 401, ERROR_CODES.TOKEN_INVALID);
+  }
+
+  const now = getCurrentTimestampLocal();
+  let conn;
+  let tokens;
+  try {
+    conn = await req.db.beginTransaction();
+
+    // 2. The token must exist server-side — lock the row for rotation
+    const [rows] = await conn.execute(
+      `SELECT jti, accountId, expiresAt, revokedAt
          FROM refresh_tokens
          WHERE jti = ?
          LIMIT 1 FOR UPDATE`,
-        [decoded.jti]
-      );
+      [decoded.jti]
+    );
 
-      if (rows.length === 0) {
-        await req.db.rollback(conn);
-        throw new APIError("Invalid or expired refresh token", 401, ERROR_CODES.TOKEN_INVALID);
-      }
+    if (rows.length === 0) {
+      await req.db.rollback(conn);
+      throw new APIError("Invalid or expired refresh token", 401, ERROR_CODES.TOKEN_INVALID);
+    }
 
-      const stored = rows[0];
+    const stored = rows[0];
 
-      // 3. Reuse detection: a revoked token being presented again means the
-      //    token was leaked — kill every active session for this account.
-      if (stored.revokedAt) {
-        await conn.execute(
-          `UPDATE refresh_tokens
+    // 3. Reuse detection: a revoked token being presented again means the
+    //    token was leaked — kill every active session for this account.
+    if (stored.revokedAt) {
+      await conn.execute(
+        `UPDATE refresh_tokens
            SET revokedAt = ?, dateUpdated = ?
            WHERE accountId = ? AND revokedAt IS NULL`,
-          [now, now, stored.accountId]
-        );
-        await req.db.commit(conn);
-        req.logger?.warn("Refresh token reuse detected — all sessions revoked", {
-          accountId: stored.accountId,
-          jti: decoded.jti,
-        });
-        await auditAuth(
-          req,
-          "TOKEN_REUSE",
-          stored.accountId,
-          "A revoked refresh token was presented — all sessions ended"
-        );
-        throw new APIError("Invalid or expired refresh token", 401, ERROR_CODES.TOKEN_INVALID);
-      }
+        [now, now, stored.accountId]
+      );
+      await req.db.commit(conn);
+      req.logger?.warn("Refresh token reuse detected — all sessions revoked", {
+        accountId: stored.accountId,
+        jti: decoded.jti,
+      });
+      await auditAuth(
+        req,
+        "TOKEN_REUSE",
+        stored.accountId,
+        "A revoked refresh token was presented — all sessions ended"
+      );
+      throw new APIError("Invalid or expired refresh token", 401, ERROR_CODES.TOKEN_INVALID);
+    }
 
-      // 4. Server-side expiry check. Both are Manila "YYYY-MM-DD HH:mm:ss"
-      //    strings (dateStrings pool), so a lexicographic compare is chronological.
-      if (stored.expiresAt <= now) {
-        await req.db.rollback(conn);
-        throw new APIError("Invalid or expired refresh token", 401, ERROR_CODES.TOKEN_INVALID);
-      }
+    // 4. Server-side expiry check. Both are Manila "YYYY-MM-DD HH:mm:ss"
+    //    strings (dateStrings pool), so a lexicographic compare is chronological.
+    if (stored.expiresAt <= now) {
+      await req.db.rollback(conn);
+      throw new APIError("Invalid or expired refresh token", 401, ERROR_CODES.TOKEN_INVALID);
+    }
 
-      // 5. Verify the account and its user row still exist and are active
-      const [credentials] = await conn.execute(
-        `SELECT c.accountId, c.email, c.type, c.status
+    // 5. Verify the account and its user row still exist and are active
+    const [credentials] = await conn.execute(
+      `SELECT c.accountId, c.email, c.type, c.status
          FROM credentials c
          INNER JOIN users u ON u.accountId = c.accountId
          INNER JOIN companies co ON co.companyId = u.companyId AND co.status = 'Active'
          WHERE c.accountId = ? AND c.status = 'Active' AND u.status = 'Active'
          LIMIT 1`,
-        [decoded.accountId]
-      );
+      [decoded.accountId]
+    );
 
-      if (credentials.length === 0) {
-        await req.db.rollback(conn);
-        throw new APIError("Account not found or deactivated", 401, ERROR_CODES.TOKEN_INVALID);
-      }
-
-      const credential = credentials[0];
-
-      // 6. Generate the new pair, revoke the old token, record the new one
-      tokens = generateTokenPair({
-        userId: credential.accountId,
-        accountId: credential.accountId,
-        email: credential.email,
-        type: credential.type,
-      });
-
-      await conn.execute(
-        `UPDATE refresh_tokens
-         SET revokedAt = ?, replacedByJti = ?, dateUpdated = ?
-         WHERE jti = ?`,
-        [now, tokens.refreshToken.jti, now, decoded.jti]
-      );
-
-      await conn.execute(
-        `INSERT INTO refresh_tokens (jti, accountId, expiresAt, dateCreated, dateUpdated)
-         VALUES (?, ?, ?, ?, ?)`,
-        [
-          tokens.refreshToken.jti,
-          credential.accountId,
-          toTimestampLocal(tokens.refreshToken.expiresAt),
-          now,
-          now,
-        ]
-      );
-
-      await req.db.commit(conn);
-    } catch (err) {
-      // Every APIError above is thrown after an explicit rollback/commit, so
-      // only unexpected errors leave the transaction open.
-      if (conn && !(err instanceof APIError)) {
-        await req.db.rollback(conn);
-      }
-      throw err;
+    if (credentials.length === 0) {
+      await req.db.rollback(conn);
+      throw new APIError("Account not found or deactivated", 401, ERROR_CODES.TOKEN_INVALID);
     }
 
-    const { accessToken, refreshToken: newRefreshToken } = tokens;
+    const credential = credentials[0];
 
-    // 7. Return new tokens
-    return res.sendSuccess(
-      "Token refreshed successfully",
-      {
-        token: accessToken.token,
-        accessToken: {
-          token: accessToken.token,
-          expiresAt: accessToken.expiresAt,
-          expiresIn: accessToken.expiresIn,
-        },
-        refreshToken: {
-          token: newRefreshToken.token,
-          expiresAt: newRefreshToken.expiresAt,
-          expiresIn: newRefreshToken.expiresIn,
-        },
-      },
-      200
+    // 6. Generate the new pair, revoke the old token, record the new one
+    tokens = generateTokenPair({
+      userId: credential.accountId,
+      accountId: credential.accountId,
+      email: credential.email,
+      type: credential.type,
+    });
+
+    await conn.execute(
+      `UPDATE refresh_tokens
+         SET revokedAt = ?, replacedByJti = ?, dateUpdated = ?
+         WHERE jti = ?`,
+      [now, tokens.refreshToken.jti, now, decoded.jti]
     );
-  })
-);
+
+    await conn.execute(
+      `INSERT INTO refresh_tokens (jti, accountId, expiresAt, dateCreated, dateUpdated)
+         VALUES (?, ?, ?, ?, ?)`,
+      [
+        tokens.refreshToken.jti,
+        credential.accountId,
+        toTimestampLocal(tokens.refreshToken.expiresAt),
+        now,
+        now,
+      ]
+    );
+
+    await req.db.commit(conn);
+  } catch (err) {
+    // Every APIError above is thrown after an explicit rollback/commit, so
+    // only unexpected errors leave the transaction open.
+    if (conn && !(err instanceof APIError)) {
+      await req.db.rollback(conn);
+    }
+    throw err;
+  }
+
+  const { accessToken, refreshToken: newRefreshToken } = tokens;
+
+  // 7. The new refresh token in its cookie, the access token in the reply
+  setRefreshCookie(res, "staff", newRefreshToken);
+  return {
+    token: accessToken.token,
+    accessToken: {
+      token: accessToken.token,
+      expiresAt: accessToken.expiresAt,
+      expiresIn: accessToken.expiresIn,
+    },
+    refreshToken: refreshTokenInfo(newRefreshToken),
+  };
+};
 
 /**
  * POST /logout
@@ -434,14 +440,15 @@ router.post(
  *   marked revoked, so it can never be used to mint new access tokens)
  *
  * Revocation is best-effort: logout always succeeds even if the token is
- * already expired/invalid — the client discards its copy either way.
+ * already expired/invalid. CR-056: the token is the cookie's, and the cookie is
+ * cleared either way.
  */
 router.post(
   "/logout",
   csrfProtection,
-  validateBody(logoutSchema),
   catchAsync(async (req, res) => {
-    const { refreshToken } = req.body;
+    const refreshToken = readRefreshCookie(req, "staff");
+    clearRefreshCookie(res, "staff");
 
     if (refreshToken) {
       try {
@@ -745,27 +752,21 @@ router.put(
       throw new APIError("Account not found", 404, ERROR_CODES.USER_NOT_FOUND);
     }
 
-    // BUG-043: a wrong current password counts toward the account's lockout, as at sign-in
-    const lockedMessage =
-      `Too many wrong passwords. Try again in ${LOCKOUT.lockMinutes} minutes, ` +
-      "or reset your password.";
-    if (isLocked(creds[0])) {
-      throw new APIError(lockedMessage, 423, ERROR_CODES.ACCOUNT_LOCKED);
-    }
+    // BUG-043: a wrong current password counts like one at sign-in (CR-056: the same
+    // growing wait, never a lock)
+    const wait = await takeSignInTry(req.db, "credentials", accountId);
+    if (wait) throw slowDown(res, wait);
     const valid = await verifyPassword(req.db, currentPassword, creds[0]);
     if (!valid) {
-      const nowLocked = await recordFailedLogin(req.db, creds[0]);
       await auditAuth(
         req,
-        nowLocked ? "ACCOUNT_LOCKED" : "PASSWORD_CHANGE_FAILED",
+        "PASSWORD_CHANGE_FAILED",
         accountId,
-        nowLocked
-          ? `Locked for ${LOCKOUT.lockMinutes} minutes after ${LOCKOUT.maxAttempts} wrong passwords`
-          : "Wrong current password on a password change"
+        "Wrong current password on a password change"
       );
-      if (nowLocked) throw new APIError(lockedMessage, 423, ERROR_CODES.ACCOUNT_LOCKED);
       throw new APIError("Current password is incorrect", 401, ERROR_CODES.INVALID_CREDENTIALS);
     }
+    await clearSignInTries(req.db, "credentials", accountId);
 
     // Re-entering the same password is not a change — and must not be a way
     // around a forced change
@@ -797,7 +798,7 @@ router.put(
       [now, now, accountId]
     );
     // ...then start a fresh one for the device that made the change
-    const session = await issueSession(req.db, creds[0]);
+    const session = await issueSession(req.db, creds[0], res);
 
     await recordAudit(req, {
       action: "PASSWORD_CHANGE",

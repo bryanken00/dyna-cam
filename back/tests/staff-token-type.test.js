@@ -37,11 +37,11 @@ describe("staff token type (BUG-011)", () => {
     const session = await ctx.login(staff.email, STAFF_PASSWORD);
     const logout = await ctx.api("POST", "/admin/auth/logout", {
       token: session.token,
-      body: { refreshToken: session.refreshToken },
+      cookies: ctx.refreshCookie(session.refreshToken),
     });
     assert.equal(logout.status, 200);
     const refresh = await ctx.api("POST", "/admin/auth/refresh", {
-      body: { refreshToken: session.refreshToken },
+      cookies: ctx.refreshCookie(session.refreshToken),
     });
     assert.equal(refresh.status, 401);
   });

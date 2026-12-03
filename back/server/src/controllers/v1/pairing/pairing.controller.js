@@ -93,6 +93,15 @@ const pairingPaused = (kind) => (req, res, next) => {
   next();
 };
 
+/** CR-056: a right key, but the venue's company is suspended — nothing new is paired. */
+const companySuspended = (res) =>
+  res.sendError(
+    "This venue can't pair new devices right now — its DGSports account is suspended.",
+    null,
+    403,
+    ERROR_CODES.COMPANY_SUSPENDED
+  );
+
 const wrongKey = (req, res, kind) => {
   countFailure(kind, getClientKey(req));
   logger.warn("Pairing: wrong or expired key", { kind, ip: req.ip });
@@ -119,10 +128,21 @@ router.post(
 
     let conn;
     let result = null;
+    let suspended = false;
     try {
       conn = await req.db.beginTransaction();
       const key = await findLivePairingCode(conn, { code, kind: "APP" });
-      if (!key) {
+      // CR-056: a suspended company pairs no new device (its key stays unused); a device
+      // already paired keeps its game until that game ends
+      const [company] = key
+        ? await conn.execute(
+            `SELECT co.status FROM venues v JOIN companies co ON co.companyId = v.companyId
+             WHERE v.venueId = ? LIMIT 1`,
+            [key.venueId]
+          )
+        : [[]];
+      suspended = Boolean(key) && company[0]?.status !== "Active";
+      if (!key || suspended) {
         await req.db.rollback(conn);
       } else {
         const [uuidRow] = await conn.execute(`SELECT UUID() as id`);
@@ -163,6 +183,7 @@ router.post(
       throw err;
     }
 
+    if (suspended) return companySuspended(res);
     if (!result) return wrongKey(req, res, "APP");
 
     noIdempotencyCache(res); // the token must never sit in the cache table
@@ -187,9 +208,10 @@ router.post(
  * PLAN-008 phase F: the key is a company's (back office → company → Generate enroll
  * key; stored only as its SHA-256). It's found by that hash among Active companies,
  * and the venue must be an Active venue of THAT company. Any other case — no such
- * key, a turned-off or regenerated one, a suspended company, another company's venue,
- * an unknown venue — gets the same refusal, so the reply never tells which part was
- * wrong. The per-client limits and the per-client failure pause apply.
+ * key, a turned-off or regenerated one, another company's venue, an unknown venue —
+ * gets the same refusal, so the reply never tells which part was wrong. CR-056: the
+ * right key and venue of a suspended company get 403 COMPANY_SUSPENDED instead, which a
+ * box retries every 5 minutes (a 400 would make it give up for good). The per-client limits and the per-client failure pause apply.
  */
 router.post(
   "/enroll",
@@ -203,19 +225,23 @@ router.post(
     const now = getCurrentTimestampLocal();
     let conn;
     let result = null;
+    let suspended = false;
     try {
       conn = await req.db.beginTransaction();
       // One lookup by the key's hash: the venue, only if it's an Active venue of the
       // Active company that key belongs to
       const [venues] = await conn.execute(
-        `SELECT v.venueId, v.name
+        `SELECT v.venueId, v.name, co.status AS companyStatus
          FROM companies co
          INNER JOIN venues v ON v.companyId = co.companyId AND v.venueId = ? AND v.status = 'Active'
-         WHERE co.enrollKeyHash = ? AND co.status = 'Active'
+         WHERE co.enrollKeyHash = ? AND co.status IN ('Active', 'Suspended')
          LIMIT 1`,
         [venueId, hashToken(enrollKey)]
       );
-      if (venues.length === 0) {
+      // CR-056: the right key for a suspended company → 403 (the box tries again every
+      // 5 min and enrols once the company is active again), never a final refusal
+      suspended = venues.length > 0 && venues[0].companyStatus !== "Active";
+      if (venues.length === 0 || suspended) {
         await req.db.rollback(conn);
       } else {
         const [uuidRow] = await conn.execute(`SELECT UUID() as id`);
@@ -237,6 +263,7 @@ router.post(
       throw err;
     }
 
+    if (suspended) return companySuspended(res);
     if (!result) {
       countFailure("ENROLL", getClientKey(req));
       logger.warn("Recorder box enrolment refused", { ip: req.ip });

@@ -1,6 +1,6 @@
 # Cloud deployment runbook — DGSports online, recording at the venue
 
-Created: 2026-11-24 · Updated: 2026-11-24 for CR-040 (videos at the venue and on Google Drive) · 2026-12-03 for CR-054 / BUG-041 (release folders, rollback, production mode, key rotation, no backups)
+Created: 2026-11-24 · Updated: 2026-11-24 for CR-040 (videos at the venue and on Google Drive) · 2026-12-03 for CR-054 / BUG-041 (release folders, rollback, production mode, key rotation, no backups) · 2026-12-03 for CR-055 (error alerts, JSON logs, `/health` jobs, `RATE_LIMIT_STORE=mysql`, CI — §15)
 
 How to run DGSports with **booking, payments, the Admin and every player page in the cloud**, while
 **recording and the videos stay at each venue** on its recorder box. The cloud keeps only the
@@ -131,6 +131,9 @@ Copy `back/.env.example` to `back/.env`, then set at least these. Generate secre
 | `ALLOWED_ORIGINS` | `https://dgsports.ph` | CORS — the website is the only browser origin. |
 | `COOKIE_SECURE` | `true` | HTTPS only. |
 | `ALLOW_CROSS_SITE_CSRF` | `false` | Website and API share `dgsports.ph`, so it's same-site. |
+| `COOKIE_SAME_SITE` | `strict` (or empty) | CR-056: the refresh-token cookies. `strict` works because the website, the player app and the API are all under `dgsports.ph` (one "site"). |
+| `COOKIE_DOMAIN` | **empty** | CR-056: each refresh cookie then belongs to the host the app called it through — `dgsports.ph` for the website, the player app's own host for it (both pass `/api/v1` to the API, see nginx below). Set it (e.g. `.dgsports.ph`) only if one app reaches the API under more than one host name. |
+| `LOGIN_FREE_ATTEMPTS` / `LOGIN_MAX_DELAY_SECONDS` | empty (3 / 30) | CR-056: after 3 wrong passwords in a row an account's next try waits 1, 2, 4 … s, at most 30 s — no lock-out. `LOGIN_MAX_FAILED_ATTEMPTS` / `LOGIN_LOCK_MINUTES` are no longer read: delete them. |
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASS` / `DB_DATABASE` | the database above | |
 | `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | DGSports' back-office login (8+ char password) | Both required: `db:setup` creates **only** this account (PLAN-008) — no company or Owner. Sign in at `/backoffice`, then onboard companies there (each gets its Owner). |
 | `ISSUER` / `AUDIENCE` | e.g. `dgsports` / `dgsports-users` | JWT claims. |
@@ -144,10 +147,10 @@ Copy `back/.env.example` to `back/.env`, then set at least these. Generate secre
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from Google Cloud | Required: every court's videos go to its Google Drive. |
 | `GOOGLE_REDIRECT_URI` | `https://api.dgsports.ph/api/v1/oauth/google/callback` | Also add it in Google Cloud as an authorised redirect URI. |
 | `GOOGLE_LOGIN_REDIRECT_URI` | `https://api.dgsports.ph/api/v1/auth/google/callback` | PLAN-006: players sign in with Google to book online. **Required for online booking** — without it the booking page says "call the venue". Also an authorised redirect URI in Google Cloud. |
-| `ALERT_DISCORD_WEBHOOK_URL` | optional | Box offline / disk full / uploads piling up / box needs updating. |
+| `ALERT_DISCORD_WEBHOOK_URL` | a Discord channel's webhook | **Set it** (CR-055): box offline / disk full / uploads piling up / box needs updating, **and the error alerts** — API 5xx, failed background jobs, crashes, recorder boxes' own errors. There is no Sentry; this and the log files are how problems are noticed (§15). |
 | `certPath` | **empty** | nginx handles HTTPS for the API. |
 | `TRUST_PROXY` | `loopback` | BUG-043: only nginx on this server may report the client's address, so rate limits and the audit trail count real clients. |
-| `RATE_LIMIT_STORE` | `memory` | Fine for one API process (the pm2 file runs one). |
+| `RATE_LIMIT_STORE` | `mysql` | CR-055: rate-limit counts in the `rate_limits` table (migration 060), shared by every API process — needed before a second one runs, harmless with one. (`redis` is gone.) |
 | `TIMEZONE` | `Asia/Manila` | |
 
 ---
@@ -207,6 +210,25 @@ server {
     index index.html;
     location / {
         try_files $uri $uri/ /index.html;
+        # CR-056: only the site's own scripts run (no inline script — index.html loads
+        # /boot.js). connect-src https:/wss: covers the API, each venue's recorder-box
+        # live view and Sentry; img-src https: the signed upload links and maps.
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; media-src 'self' blob: https:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    }
+    # The site calls the API on its own address (/api/v1, /public/uploads — `VITE_API_URL` is
+    # only the dev proxy's target), so pass those paths to the API. The sign-in cookies
+    # (CR-056) then belong to this host, and every call is same-origin.
+    location ~ ^/(api/v1|public/uploads)/ {
+        proxy_pass http://127.0.0.1:4021;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 20m;
+        proxy_read_timeout 120s;
     }
     # A tab opened before a deploy still loads its old chunks from the previous release
     location /assets/ {
@@ -241,6 +263,22 @@ server {
     listen 80;
 }
 ```
+
+The player app (`web-app/`, PLAN-009) gets the same `location /` and `/api/v1` blocks, with the same
+`Content-Security-Policy` (its `index.html` loads `/theme.js`, no inline script). nginx doesn't
+pass an `add_header` down into a `location` that has its own (the `/assets/` one): keep the
+policy in `location /`, which serves every page.
+
+**Sign-in cookies (CR-056).** Refresh tokens are never in the page or its storage any more: the
+API sets them as HttpOnly cookies, each sent back only to its own sign-in routes —
+`__Secure-dgs_staff_refresh` (path `/api/v1/admin/auth`), `__Secure-dgs_backoffice_refresh`
+(`/api/v1/backoffice/auth`) and `__Secure-dgs_player_refresh` (`/api/v1/player/session`), all
+`Secure`, `SameSite=Strict`, no `Domain` unless `COOKIE_DOMAIN` is set. So: serve the API over
+https only, keep `ALLOWED_ORIGINS` to the website and the player app, and don't put anything else
+(a blog, a third-party tool) under `dgsports.ph` that runs other people's scripts — it would count
+as the same site. After the first deploy with CR-056 everyone signs in once more (the tokens the
+browsers held are no longer accepted). The mobile app keeps its own token in the phone's secure
+storage, as before.
 
 Open only 80 and 443 to the internet (`sudo ufw allow 'Nginx Full' && sudo ufw allow OpenSSH &&
 sudo ufw enable`). MySQL and port 4021 stay private.
@@ -478,3 +516,73 @@ leaked). Stored secrets carry the id of the key that wrote them (`v2:<keyId>:…
 - [ ] TV court board link opened on the venue TV (Bookings → TV board)
 - [ ] Pull the venue's internet cable for a minute mid-game (and once while a video is going to Drive), plug it back: the video still arrives on Drive
 - [ ] Venue alerts reach Discord / email when the box is switched off for longer than `ALERT_GRACE_MINUTES`
+- [ ] CR-055: an uptime monitor checks `https://api.dgsports.ph/health` every minute (§15); a deliberate error shows up in Discord and in `logs/error-*.log`
+
+---
+
+## 15. Monitoring — error alerts, logs, `/health` (CR-055)
+
+There is no Sentry (owner, 2026-12-03): problems reach you through **Discord** and the **log
+files**, and an outside **uptime monitor** watches `/health`.
+
+**Discord error alerts** (`ALERT_DISCORD_WEBHOOK_URL`, §4 — the same webhook as the venue alerts).
+The API posts one when:
+
+- a request fails with a 5xx (the route, request ID, company);
+- a background job fails (bookings, Drive emails / deletes, venue alerts, clips);
+- the API crashes (pm2 restarts it);
+- a recorder box reports one of its own errors (`POST /api/v1/device/errors`; boxes from this
+  release on — older boxes keep working without it).
+
+Every alert is scrubbed — no player or booking links, tokens, query strings, emails, camera
+passwords or stream keys — and the same error is sent at most once per 10 minutes (the next one
+says how many were held back), with at most 20 alerts of all kinds per 10 minutes
+(`ALERT_ERROR_WINDOW_MINUTES`, `ALERT_ERROR_MAX_PER_WINDOW`). A box sends at most one report per
+error kind per 10 minutes and 30 an hour; the API takes 60 an hour per box
+(`RATE_LIMIT_DEVICE_ERRORS_POINTS`).
+
+**Logs** are in `/srv/dgsports/back/shared/logs/` (each release's `logs/` points there), rotated
+daily, kept `LOG_RETENTION_DAYS` (90):
+
+| File | What |
+| --- | --- |
+| `combined-YYYY-MM-DD.log(.gz)` | everything from `info` up, including **one access line per request** (`"type":"access"`, method, scrubbed URL, status, duration) |
+| `error-YYYY-MM-DD.log(.gz)` | errors only (with stacks), incl. `"Recorder box error"` lines |
+| `http-YYYY-MM-DD.log(.gz)` | unexpected request errors with the masked body / query |
+
+One JSON object per line, each with the request's `requestId` (also sent back in the
+`X-Request-Id` header), `companyId`, `accountId` / `playerId` / `platformAdminId`, `venueId` /
+`deviceId` — or `job` for a background job:
+
+```bash
+cd /srv/dgsports/back/shared/logs
+grep -h '"requestId":"<id>"' combined-*.log                        # one request, start to end
+zcat -f error-*.log* | jq -c 'select(.companyId == "<companyId>")'  # a company's errors
+zcat -f combined-*.log* | jq -c 'select(.job == "bookingMaintenance" and .level == "error")'
+```
+
+pm2's own log (`sudo pm2 logs`) gets the same JSON lines.
+
+**`/health`** (no login; `https://api.dgsports.ph/health`) answers `200 {"status":"ok"}` or
+**`503 {"status":"degraded"}`** when the database is down or a background job's last success is
+older than 5× its interval (bookings, venue alerts: 5 min; Drive emails / deletes: 2½ min; clips:
+50 min; a process that just started gives its jobs that long before counting). `jobs` lists each
+job's `lastSuccessAt`. The jobs' state is shared in the `job_runs` table (migration 060), and each
+job runs in one API process at a time (a MySQL lock), so a second API process is safe for the jobs;
+`RATE_LIMIT_STORE=mysql` makes the rate limits shared too. (Uploads still live on this server's
+disk — a second *server* needs object storage first.)
+
+**Uptime monitor** — set one up outside the server (UptimeRobot, Better Stack, Healthchecks…):
+an HTTP(S) check of `https://api.dgsports.ph/health` every 1 minute that alerts when the status
+isn't 200, to the same Discord channel (and the on-call phone). It catches what the API can't
+report itself: the server down, nginx down, the database down, a job that stopped.
+
+**Booking emails** that SendGrid couldn't take for a moment (unreachable, timeout, 429, 5xx) are
+tried again by the booking job after 1, 5, 15, 30 and 60 minutes; one SendGrid refused for good
+(a bad address) is not retried.
+
+**CI** (`.github/workflows/ci.yml`): every push and pull request runs the API's lint and tests
+(MySQL in a container), the box's lint and tests, and both web apps' lint and build; a red ✗ on
+the commit means don't deploy it. Dependabot (`.github/dependabot.yml`) opens weekly update pull
+requests for `back/`, `edge/`, `front/`, `web-app/` (security fixes only for `app/`, whose packages
+follow the Expo SDK); turn on "Dependabot security updates" in the repository settings.

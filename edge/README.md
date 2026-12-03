@@ -142,7 +142,8 @@ replacement box) is in [docs/recorder-box-security.md](../docs/recorder-box-secu
 | `HEARTBEAT_SECONDS` | `30` | Heartbeat interval (the portal shows a box offline after 90 s) |
 | `CONFIG_REFRESH_SECONDS` | `60` | How often courts, camera URLs and the logo are re-read |
 | `DISK_WARN_GB` | `2` | Log a warning when free space in `DATA_DIR` drops below this |
-| `DISK_CRITICAL_MB` | `500` | Below this, game footage is no longer kept beyond the rolling buffer, so live recording goes on |
+| `DISK_CRITICAL_PERCENT` | `5` | The critical level (CR-053): the larger of this share of the disk and about 2 minutes of writing at the box's measured rate (never under 500 MB). Below it the box frees space — see [Disk space](#disk-space) |
+| `DISK_CRITICAL_MB` | auto | Set it to fix the critical level in MB instead (the level before CR-053 was a fixed `500`) |
 | `LIVE_PORT` | `8090` | LAN port of the [live view](#live-view-on-the-venue-wi-fi). Set it empty or `0` to turn it off. |
 | `MAX_STACKED_STREAMS` | `2` | Stacked (two-camera, re-encoded) live streams at once, court and player streams together. `0` = never stack. |
 | `LIVE_HOST` | detected | The box's LAN address as phones reach it (e.g. `192.168.1.50`). Leave empty to detect it; set it when the box has several networks (Docker, VPN) or detection picks the wrong one. |
@@ -324,8 +325,8 @@ What the box does:
    - The game was deleted (404): the job is dropped; whether the file stays is the keep list's call.
 5. **Keeps every video for the venue's keep time** (`data/videos/`, `videos.json`). `/config`
    lists the videos the box should keep (`keepVideos`) and until when. A video goes when its keep
-   time is over, or when a fresh `/config` no longer lists it; under `DISK_CRITICAL_MB` the oldest
-   ones already on Drive go first. Each removal is reported (`/game-videos/:id/box-deleted`).
+   time is over, or when a fresh `/config` no longer lists it; under the critical disk level the
+   oldest ones already on Drive go (others only in an emergency — see Disk space). Each removal is reported (`/game-videos/:id/box-deleted`).
    A court without Drive: the box keeps the only copy, and connecting the court's Drive (or Retry
    in Admin → Sessions) sends it.
 6. **Puts players first.** Game videos run one at a time in their own lane, and pause between
@@ -347,11 +348,30 @@ on top of the footage of games still being made. Plan for:
 
 For example, 4 one-camera courts with 10 h of games a day kept 7 days is about 150 GB, so use a
 1 TB SSD (2 TB with two cameras per court or a longer keep time). A box that is offline keeps
-everything until it can send it. The box checks free space every minute:
+everything until it can send it.
+
+### Disk space
+
+The box checks free space every 5 seconds (CR-053):
 
 - Below `DISK_WARN_GB` (2 GB) it logs a warning every 10 min.
-- Below `DISK_CRITICAL_MB` (500 MB) it logs an error, stops keeping game footage and removes the
-  oldest kept videos (those already on Drive first), so recording never stops.
+- Below the **critical level** — the larger of `DISK_CRITICAL_PERCENT` (5%) of the disk and about
+  2 minutes of writing at the box's measured rate, never under 500 MB (`DISK_CRITICAL_MB` fixes it
+  instead) — it logs what takes the space (buffer, jobs, kept videos), removes kept videos already
+  on Drive (oldest first), then deletes the oldest plain buffer footage by size until it is back
+  above the level. It never deletes footage of a game that is still kept, nor the last ~90 s the
+  live view uses. The heartbeat says so and the Dashboard shows the disk as critical.
+- Below the **emergency level** (about 2 minutes of writing, never under 500 MB) it also stops
+  keeping game footage and removes kept videos that aren't on Drive yet, so recording never stops.
+
+### Clock
+
+Games and saves are timed by the server's clock, the footage by the box's. The box measures the
+difference with every `/config` and heartbeat (CR-053): up to 2 s it does nothing, from 2 to 30 s
+it moves game and save windows to match (logged, and "corrected" on the Dashboard), and beyond
+30 s it refuses to cut them — the game or save fails with "The recorder box's clock is … — fix
+its time (NTP: chronyc tracking), then press Retry", and the Dashboard shows "games and saves
+refused". Fix NTP (`chronyc tracking`), then Retry in Admin → Sessions.
 
 ## Live streaming
 

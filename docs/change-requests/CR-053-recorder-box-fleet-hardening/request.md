@@ -1,6 +1,6 @@
 # CR-053 · Recorder box: keep up under load and report more
 
-> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** In progress · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), CR-008 (box health), CR-040 (videos on the box), CR-044 (secure recorder box), [BUG-038](../../bug-reports/BUG-038-box-loses-kept-videos/bug.md)
 
 ## Requested change
@@ -83,3 +83,13 @@ find out when a player complains. As venues add courts and boxes, these limits a
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011 |
+
+## Revisions
+
+- 2026-12-03: Built (edge, API, Dashboard). The critical level also has an **emergency** tier
+  (about 2 minutes of writing, never under 500 MB): above it only plain buffer and videos already on
+  Drive are freed; game footage and videos not on Drive go only below it, as under the old fixed
+  500 MB — so the larger 5% level never deletes more than before. A clock more than 30 s off fails
+  the game or save with a reason staff can act on, logs an error and reports `clockStatus:
+  "refused"` (Dashboard + the CLOCK_OFF alert text); the separate error report to Discord is
+  CR-055. No migration: the heartbeat health is stored in the JSON `devices.lastStatus`.

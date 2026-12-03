@@ -32,9 +32,11 @@ Context: PLAN-001 ("Recorder box"); server half: `back/server/src/controllers/v1
 | `stream.js` | Stream-key masking (`maskStreamKey`, `maskStreamUrl`) and `parseLogLine` |
 | `camera.js` | Setup: `video`/`audio` for the heartbeat (`MediaProbe`) + preview JPEGs (`PreviewSender`) from the latest CLOSED segment |
 | `sync.js` | `/config` refresh, logo download, config cache, heartbeat timer, clock-skew warning, heartbeat `system` |
-| `health.js` | The box's own health for the heartbeat (CR-008): disk, memory, load, uptime, clock offset, upload backlog, kept videos (CR-040) |
+| `health.js` | The box's own health for the heartbeat (CR-008): disk, memory, load, uptime, clock offset, upload backlog, kept videos (CR-040); CR-053: `diskLevels` (critical / emergency), `dirSizeBytes`, `countRestarts`, agent uptime/RSS, ffmpeg count, last disk error, `clockStatus` |
+| `clock.js` | CR-053: `clockCorrection(offset)` — ≤ 2 s nothing, ≤ 30 s move game/clip windows onto the box's clock (`clipOnBoxClock`, `gameOnBoxClock`, gaps back with `gapsToServerClock`), > 30 s refuse (job `fail` with the reason) |
 | `ffmpeg.js` | `runFfmpeg` (arg array, timeout, abort), `probeVideo`/`probeFile`, version parse |
-| `log.js` / `util.js` | Logger (masks every line); `maskCredentials`, `safeId`, `backoffMs`, `sleep`, atomic JSON |
+| `log.js` / `util.js` | Logger (masks every line); `maskCredentials`, `safeId`, `backoffMs` (full jitter, for anything that calls the API — CR-053) / `expBackoffMs` (no jitter: camera and restream restarts, local step errors), `sleep`, atomic JSON, `noteDiskError` / `lastDiskWriteError` |
+| `errorReport.js` | CR-055: `ErrorReporter` — each `error` log line (already masked) → `POST /errors { scope, message, count, agentVersion }`; ≤ 1 per kind per 10 min, ≤ 30 an hour, pauses when offline / 404 / 429; never throws |
 | `index.js` | Wiring and graceful shutdown only |
 
 Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `test/` needs no ffmpeg or internet.
@@ -53,7 +55,8 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   recording. Then the box was revoked — stop all work, delete
   device.json + config cache, write `revoked.json` (`{ revokedAt, deviceId, name }`, 0600), log "This box was
   revoked — delete …/revoked.json (and check .env) to enrol it again", wait 1 min, exit 1. **429** →
-  `Retry-After`. **0/5xx** → exponential backoff. Other 4xx on upload → `POST /fail` with `Upload rejected: <detail>`.
+  `Retry-After` (seconds or an HTTP date; 503 with one too). **0/5xx** → exponential backoff with full
+  jitter (`backoffMs`, CR-053 — a fleet never retries in step). Other 4xx on upload → `POST /fail` with `Upload rejected: <detail>`.
 - Enrolment (`POST /api/v1/pair/enroll { enrollKey, venueId, name?, agentVersion }`, no auth, same UA) →
   201 `{ token, device, venue }` → device.json. **400/422** final: hash of (key, venue) kept, never resent
   until `.env` changes. **403** (`ENROLLMENT_DISABLED`) / **404** → retry every 5 min. **429** → `Retry-After`
@@ -124,8 +127,9 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
 - **Kept videos** (`VideoStore`): a fresh `/config` (never the cache) `keepVideos: [{ sessionVideoId,
   keepUntilMs, onDrive }]` sets keep times; a stored video it doesn't list is removed — unless a job
   still has it or it was touched after that `/config` was requested. Past `keepUntilMs` → removed
-  (checked with each `/config` and every 5 min). Under `DISK_CRITICAL_MB`: oldest on Drive first, then
-  the oldest of the rest (logged as an error). Every removal → `POST …/box-deleted` (404 = done; else
+  (checked with each `/config` and every 5 min, and — CR-053 — at once whenever the recorder's 5-second
+  disk check finds the disk critical, `freeDiskNow`). Under the critical level: oldest on Drive first;
+  the oldest of the rest only under the emergency level (logged as an error). Every removal → `POST …/box-deleted` (404 = done; else
   retried). An API without `keepVideos` removes nothing.
 - **A kept game file is never lost to a bad list** (BUG-038): `adopt` also writes `videos/<id>/meta.json`;
   at start-up a folder `videos.json` doesn't name (missing / corrupt after a power cut) is **listed
@@ -140,11 +144,21 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   (server − box, from `/config` and the heartbeat reply's `serverTime`), `pendingClips`/`pendingGames`/
   `oldestPendingSeconds` (clips and games only). Whole non-negative numbers (`load1` and `clockOffsetMs`
   aside); a value that can't be read is left out, a failed sample sends the heartbeat without `system`.
+  CR-053 adds `agentUptimeSeconds`, `rssMb`, `restarts` (pm2's `restart_time`, else `DATA_DIR/starts.json`),
+  `ffmpegProcesses` (`ffmpeg.js` `trackChild` — every spawn goes through it), `lastDiskError` (≤ 255,
+  masked) + `lastDiskErrorAt` (epoch ms), `bufferMb`, `jobsMb` (hard-linked parts not counted),
+  `diskCriticalMb`, `diskCritical` (boolean), `writeKbps`, `clockStatus` (`ok` / `corrected` / `refused`).
+- **Disk (CR-053):** checked every 5 s on its own timer (`DISK_CHECK_MS`). Critical level = the larger
+  of `DISK_CRITICAL_PERCENT` (5) of the disk and ~2 min of writing at the measured rate, never < 500 MB;
+  emergency = the 2 min (≥ 500 MB). `DISK_CRITICAL_MB` fixes both. Under critical: `onDiskCritical`
+  (kept videos), then `segmentsToFree` deletes the oldest plain-buffer segments by size — never inside a
+  kept game window, never the newest ~90 s (`LIVE_DVR_SECONDS` + 30), never a folder's newest file.
+  Under emergency: `keepFor` → [] (game footage no longer kept), as before.
 - Heartbeat body always has `capabilities: DEVICE_CAPABILITIES` (`config.js`; today
   `["game-file", "drive-direct"]`). `system` adds `localVideos` / `localVideoMb` (CR-040, the video store).
   `/config` `sessions` keep their segments (± 10 s) **for as long as they are listed** — the API keeps a
   finished game listed until its videos are uploaded, so there is no box-side cut-off
-  (`retentionWindows`); dropped below `DISK_CRITICAL_MB` so recording never stops.
+  (`retentionWindows`); dropped below the emergency disk level so recording never stops.
 - **No court buttons** (CR-027 removed them from the API; CR-044 from the box): no listener on 8089,
   no press relay. A `state: "press"` entry left in an older box's `queue.json` is dropped at
   start-up with a log line; leftover `BUTTON_PORT/HOST/KEY` in `.env` are only warned about.
@@ -262,9 +276,17 @@ never going back, but lagging the clock — never time anything by the name when
 A closed segment's real span = **content times** from `segments.csv` (from 0 per ffmpeg run) +
 the run's **anchor** (smallest `mtime − content end` within ±120 s of that run).
 
-Rows merge into `index.json` keyed by the run id in `run.json` (written before each spawn; merged
+Rows merge into the index keyed by the run id in `run.json` (written before each spawn; merged
 before every restart, as ffmpeg truncates the list). No row → name → mtime. The file still being
 written is never used. Clips tolerate holes ≤ 7 s; the window must end in a closed segment.
+
+CR-053 (a 6-hour game is ~10,800 segments per camera): new rows are **appended** to `index.log`
+(JSON lines) and folded into `index.json` (atomic rewrite, rows of deleted files dropped) once the
+log or the stale rows reach `COMPACT_AFTER` (600); readers use `readSegmentIndex` (read only; a cut
+log line is skipped). `anchors()` sorts each run and sweeps a sliding-window minimum (O(n log n));
+the benchmark test keeps 10,800 segments in a few ms. The recorder's tick passes its entries to
+`loadTimeline` and keeps a per-folder stat cache (a closed segment is stat'ed once; the newest file
+every time). Games and clips are cut on the box's clock with `clock.js`'s correction.
 
 ## Data and state
 `DATA_DIR` holds `buffer/<courtId>/` and `buffer/<courtId>~cam2/` (segments, csv, index, run, pid; camera 2's

@@ -48,14 +48,14 @@
 
 ## Phase 6 · Admin desk (branch `cr/review-2026-12-03-admin`)
 
-- [ ] CR-059: Bookings remembers its view; login returns to the page; search and filters; tablet targets; smaller address chunk — built and tested 2026-12-03; the browser acceptance check and the requester's sign-off are left
-- [ ] BUG-049: every line of its `fix.md` ticked — fixes built 2026-12-03; only the sidebar 991/992/993 px browser check is left
+- [ ] CR-059: Bookings remembers its view; login returns to the page; search and filters; tablet targets; smaller address chunk — built, tested and tried in the browser 2026-12-03; only the requester's sign-off is left
+- [x] BUG-049: every line of its `fix.md` ticked
 
 ## Phase 7 · Monitoring and hardening
 
-- [ ] CR-055: error alerts to log files + Discord from the API and box, JSON logs, job locks and health, email retries, CI workflow green
-- [ ] CR-053: box disk-full handling, faster segment index, retry jitter, clock skew, richer heartbeat (its own box release)
-- [ ] CR-056: login lockout and messages, back-office 2FA, HttpOnly refresh cookies + CSP
+- [ ] CR-055: error alerts to log files + Discord from the API and box, JSON logs, job locks and health, email retries, CI workflow green — built and tested 2026-12-03 (migration 060); the deployed checks (Discord, two processes, uptime monitor, a CI run) and sign-off are left
+- [ ] CR-053: box disk-full handling, faster segment index, retry jitter, clock skew, richer heartbeat (its own box release) — built and tested 2026-12-03, smoke OK; on-hardware checks, rollout to every box and sign-off are left
+- [ ] CR-056: login lockout and messages, back-office 2FA, HttpOnly refresh cookies + CSP — built and tested 2026-12-03 (migration 061); browser checks (authenticator, two tabs, CSP) and sign-off are left
 
 ## Phase 8 · Sharing and offline
 

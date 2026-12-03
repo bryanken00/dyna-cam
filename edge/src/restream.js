@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { encoderSettings } from "./clipper.js";
-import { H264_COPY_CLEANUP } from "./ffmpeg.js";
+import { H264_COPY_CLEANUP, trackChild } from "./ffmpeg.js";
 import { maskStreamKey, maskStreamUrl, parseLogLine } from "./stream.js";
 import {
   isKnownPlatformHost,
@@ -9,7 +9,7 @@ import {
   STREAM_NOT_ALLOWED,
   streamHost,
 } from "./streamHost.js";
-import { backoffMs, maskCredentials, truncate } from "./util.js";
+import { expBackoffMs, maskCredentials, truncate } from "./util.js";
 
 /**
  * Every live stream of the box is a restream (PLAN-002 §6.1, §7.3): its own
@@ -384,9 +384,11 @@ class Restream {
     this.log.info(`starting ${this.label} — ${this.runningLayout.toLowerCase()}`);
     let child;
     try {
-      child = this.manager.spawnImpl(this.manager.ffmpegPath, args, {
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      child = trackChild(
+        this.manager.spawnImpl(this.manager.ffmpegPath, args, {
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+      );
     } catch (err) {
       this.errors.push(`cannot start ffmpeg: ${err.code || err.message}`);
       this.onExit(null, null, null);
@@ -442,7 +444,7 @@ class Restream {
     }
     const ranMs = now - this.startedAt;
     this.failures = ranMs >= STABLE_RUN_MS ? 1 : this.failures + 1;
-    const delay = backoffMs(this.failures, RESTART_BASE_MS, RESTART_MAX_MS);
+    const delay = expBackoffMs(this.failures, RESTART_BASE_MS, RESTART_MAX_MS);
     this.restartAt = now + delay;
     const message =
       this.killReason || describeRestreamFailure(this.errors, this.url, { generic: this.generic });
@@ -544,6 +546,9 @@ export class Restreams {
     max = MAX_SESSION_STREAMS,
     maxStacked = DEFAULT_MAX_STACKED,
     lookupHost = lookupAll,
+    // BUG-045's check of a player's stream address; only the smoke run swaps it, to reach
+    // its own stand-in RTMP server on 127.0.0.1
+    streamProblem = resolvedStreamProblem,
   }) {
     this.live = live;
     this.cameras = cameras;
@@ -556,6 +561,7 @@ export class Restreams {
     this.max = max;
     this.maxStacked = maxStacked;
     this.lookupHost = lookupHost;
+    this.streamProblem = streamProblem;
     this.hostChecks = new Map(); // player stream address → its resolve-and-check (BUG-045)
     this.courts = [];
     this.sessions = [];
@@ -664,7 +670,7 @@ export class Restreams {
     if (!check || stale) {
       const previous = check?.done ? check.problem : undefined;
       const next = { done: false, problem: null, doneAt: 0, previous };
-      next.promise = resolvedStreamProblem(job.url, this.lookupHost).then((problem) => {
+      next.promise = this.streamProblem(job.url, this.lookupHost).then((problem) => {
         next.done = true;
         next.problem = problem;
         next.doneAt = this.now();

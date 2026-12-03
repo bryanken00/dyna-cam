@@ -393,6 +393,8 @@ async function restreamPhase({ port, key, workDir, recorders, encoder }) {
     ffmpegPath: FFMPEG,
     encoder,
     log: createLogger("stream"),
+    // BUG-045 refuses loopback player streams; the smoke's stand-in server is the one exception
+    streamProblem: (url) => Promise.resolve(url === PLAYER_URL ? null : "not the smoke's stand-in server"),
   });
   const court = (layout) => [{ courtId: "court-smoke", stream: { rtmpUrl: VENUE_URL, layout } }];
   const now = Date.now();

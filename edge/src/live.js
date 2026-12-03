@@ -10,8 +10,8 @@ import {
   buildTimeline,
   mergeSegmentList,
   parseSegmentList,
+  readSegmentIndex,
   RUN_FILE,
-  SEGMENT_INDEX,
   SEGMENT_LIST,
   segmentStartMs,
 } from "./segments.js";
@@ -197,7 +197,10 @@ export function routeLive(method, rawUrl) {
   };
 }
 
-/** index.json plus the rows of segments.csv not merged into it yet (read only — never moves files). */
+/**
+ * index.json + index.log (CR-053) plus the rows of segments.csv not merged into
+ * them yet (read only — never moves files).
+ */
 async function readTimingIndex(dir, mtimes) {
   // The recorder's files: read, never moved aside (util.readJson would move a half-written one)
   const readObject = (name) =>
@@ -206,7 +209,7 @@ async function readTimingIndex(dir, mtimes) {
       .then((text) => JSON.parse(text))
       .then((value) => (value && typeof value === "object" ? value : {}))
       .catch(() => ({}));
-  const index = await readObject(SEGMENT_INDEX);
+  const { index } = await readSegmentIndex(dir);
   const { run = "unknown" } = await readObject(RUN_FILE);
   const listText = await fsp.readFile(path.join(dir, SEGMENT_LIST), "utf8").catch(() => "");
   mergeSegmentList(index, parseSegmentList(listText), { run, mtimes });

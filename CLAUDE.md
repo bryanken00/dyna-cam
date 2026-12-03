@@ -274,8 +274,8 @@ reports `drive-direct`. The app keeps its tokens
   anyone `/api/v1/public/clubs*`, players `/api/v1/player/clubs/*`.
 - **Backend changes are tested:** `cd back && npm test` (throwaway database, never touches
   `DB_DATABASE`). A new by-ID endpoint gets a test that a `Deleted` record (and, where relevant,
-  an Owner-owned one) returns 404 and stays unchanged. There is no CI, so run
-  `npm run lint` and `npm test` yourself before reporting a backend change done.
+  an Owner-owned one) returns 404 and stays unchanged. CI (`.github/workflows/ci.yml`, CR-055) runs
+  them on every push, but still run `npm run lint` and `npm test` yourself before reporting a backend change done.
 - **Recorder box changes are tested:** `cd edge && npm run lint && npm test`, and `npm run smoke` (a real
   ffmpeg record → cut → watermark run) when recording or clip cutting changes.
 - **App changes are bundled, not unit-tested:** `app/` has no test runner or linter. Verify with

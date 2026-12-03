@@ -3,7 +3,7 @@ import { createAxiosInstanceWithInterceptor, userTypeAuth } from "../axios";
 /** PLAN-008 phase E: super admins — /api/v1/backoffice/admins. */
 const backofficeApi = () => createAxiosInstanceWithInterceptor("data", userTypeAuth.backoffice);
 
-// { status? } → { admins: [{ platformAdminId, firstName, lastName, email, status, mustChangePassword, lastSignInAt, isSelf }] }
+// { status? } → { admins: [{ platformAdminId, firstName, lastName, email, status, mustChangePassword, totpEnabled, lastSignInAt, isSelf }] }
 export const getAdminsApi = async (params) => {
   const response = await backofficeApi().get("/api/v1/backoffice/admins", { params });
   return response.data;
@@ -34,5 +34,12 @@ export const reactivateAdminApi = async (platformAdminId) => {
 // → { email, temporaryPassword }
 export const resetAdminPasswordApi = async (platformAdminId) => {
   const response = await backofficeApi().post(`/api/v1/backoffice/admins/${platformAdminId}/reset-password`);
+  return response.data;
+};
+
+// CR-056: another super admin lost their phone and recovery codes — remove their
+// authenticator (they set up a new one at their next sign-in). → { platformAdminId }
+export const resetAdminAuthenticatorApi = async (platformAdminId) => {
+  const response = await backofficeApi().post(`/api/v1/backoffice/admins/${platformAdminId}/reset-authenticator`);
   return response.data;
 };

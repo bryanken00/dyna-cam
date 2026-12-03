@@ -1,10 +1,10 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { ApiError } from "./api.js";
+import { ApiError, SUSPENDED_POLL_MS } from "./api.js";
 import { sendToDrive } from "./drive.js";
 import { isGameGone, isGameJob, uploadGameFile } from "./game.js";
 import { gameKey, queueKey } from "./queue.js";
-import { backoffMs, safeId, sleep, truncate } from "./util.js";
+import { backoffMs, expBackoffMs, safeId, sleep, truncate } from "./util.js";
 
 /** The server fails a clip nobody finished within 15 min — don't start one older than that. */
 export const STALE_MS = 15 * 60_000;
@@ -68,6 +68,8 @@ export class JobRunner {
     now = () => Date.now(),
   }) {
     this.api = api;
+    /** CR-056: the venue's company is suspended (GET /jobs said so) */
+    this.suspended = false;
     this.queue = queue;
     this.clip = clip;
     this.game = game;
@@ -161,6 +163,7 @@ export class JobRunner {
       try {
         const data = await this.api.getJobs(LONG_POLL_SECONDS, this.abort.signal);
         failures = 0;
+        this.noteSuspended(false);
         const jobs = Array.isArray(data.jobs) ? data.jobs : [];
         let fresh = 0;
         for (const job of jobs) {
@@ -175,15 +178,37 @@ export class JobRunner {
         if (this.stopped) break;
         failures += 1;
         const delay = this.retryDelay(err, failures, 2000, 60_000);
-        if (err.status !== 401)
+        if (err.isSuspended) this.noteSuspended(true);
+        else if (err.status !== 401)
           this.log.warn(`job poll failed, retrying in ${Math.round(delay / 1000)}s`, err);
         await sleep(delay, this.abort.signal);
       }
     }
   }
 
+  /**
+   * CR-056: the venue's company was suspended (or is active again) — said once each
+   * way, not on every slow poll. Jobs already here go on; nothing new comes.
+   */
+  noteSuspended(suspended) {
+    if (Boolean(this.suspended) === suspended) return;
+    this.suspended = suspended;
+    if (suspended) {
+      this.log.warn(
+        "the venue's company is suspended on DGSports — finishing the games this box has, " +
+          `taking nothing new, asking again every ${Math.round(SUSPENDED_POLL_MS / 60_000)} min`
+      );
+    } else {
+      this.log.info("the venue's company is active again — taking new work");
+    }
+  }
+
   /** Backoff for a failed API call; a revoked token is logged loudly and retried slowly. */
   retryDelay(err, attempt, baseMs, maxMs) {
+    if (err.isSuspended) {
+      // CR-056: a pause, not an error — slow, and never a reason to drop anything
+      return Math.min(Math.max(err.retryAfterMs || 0, SUSPENDED_POLL_MS), 30 * 60_000);
+    }
     if (err.status === 401) {
       const delay = backoffMs(attempt, 30_000, 300_000);
       this.log.error(
@@ -307,7 +332,7 @@ export class JobRunner {
    */
   async stepFailed(entry, err) {
     const stepErrors = (entry.stepErrors || 0) + 1;
-    const delay = backoffMs(stepErrors, STEP_ERROR_BASE_MS, STEP_ERROR_MAX_MS);
+    const delay = expBackoffMs(stepErrors, STEP_ERROR_BASE_MS, STEP_ERROR_MAX_MS); // local: no jitter
     this.log.error(
       `job ${queueKey(entry)} step failed — trying again in ${Math.round(delay / 1000)}s`,
       err
@@ -761,7 +786,7 @@ export class JobRunner {
         );
         return this.toGameFailing(entry, "Could not send the game video from the recorder box");
       }
-      const delay = backoffMs(attempts, 30_000, 5 * 60_000);
+      const delay = expBackoffMs(attempts, 30_000, 5 * 60_000); // local: no jitter
       this.log.warn(`game video ${id}: sending to Google Drive failed — trying again`, err);
       await this.queue.update(key, { attempts, nextAttemptAt: this.now() + delay });
       return undefined;

@@ -6,7 +6,14 @@ import { noIdempotencyCache } from "../../../middlewares/idempotency.middleware.
 import { requirePlayer } from "../../../middlewares/playerAuth.middleware.js";
 import { sessionReply } from "../../../utils/playerTokens.js";
 import {
+  clearRefreshCookie,
+  readRefreshCookie,
+  setRefreshCookie,
+  trustedOrigin,
+} from "../../../utils/refreshCookie.js";
+import {
   gameLog,
+  isAppRefreshToken,
   openHold,
   playerView,
   redeemSignInCode,
@@ -37,8 +44,14 @@ import { getClientKey } from "../../../utils/rateLimiterService.js";
  * PLAN-006: a signed-in player — mounted at /api/v1/player.
  *
  *   POST /session            { code } → tokens (the code from the Google sign-in redirect)
- *   POST /session/refresh    { refreshToken } → a new pair (rotated)
- *   POST /session/logout     { refreshToken } → that session ends
+ *   POST /session/refresh    a new pair (rotated)
+ *   POST /session/logout     that session ends
+ *
+ * CR-056: a browser's refresh token is an HttpOnly cookie (utils/refreshCookie.js) —
+ * never in a reply or a body — and a refresh / sign-out by cookie needs a trusted
+ * Origin. Only the mobile app's session (its sign-in started with `?app=1`) gets the
+ * token in the reply and sends it back as `{ refreshToken }`; a browser's token in a
+ * body is refused.
  *   GET  /me                 Authorization: Player <token>
  *   PATCH /me                { firstName, middleName?, lastName, phone? } — the profile; asked on
  *                            the first sign-in (pre-filled from Google), booking needs it
@@ -74,21 +87,37 @@ router.post(
       return res.sendError("This sign-in link has expired — sign in again", 400);
     }
     noIdempotencyCache(res);
-    return res.sendSuccess("Signed in", sessionReply(tokens));
+    if (!tokens.app) setRefreshCookie(res, "player", tokens.refreshToken);
+    return res.sendSuccess("Signed in", sessionReply(tokens, { app: tokens.app }));
   })
 );
+
+/**
+ * CR-056: the refresh token of this request — the app's from the body (only a token
+ * made for the app), else the browser's cookie (only from a trusted Origin).
+ * @returns {{ token: string|null, fromBody: boolean }}
+ */
+const presentedRefreshToken = (req) => {
+  const sent = req.body?.refreshToken;
+  if (sent) return { token: isAppRefreshToken(sent) ? sent : null, fromBody: true };
+  if (!trustedOrigin(req)) return { token: null, fromBody: false };
+  return { token: readRefreshCookie(req, "player"), fromBody: false };
+};
 
 router.post(
   "/session/refresh",
   sessionLimiter,
   validateBody(playerRefreshSchema),
   catchAsync(async (req, res) => {
-    const tokens = await rotateRefreshToken(req.db, req.body.refreshToken);
+    const { token, fromBody } = presentedRefreshToken(req);
+    const tokens = token ? await rotateRefreshToken(req.db, token) : null;
     if (!tokens) {
+      if (!fromBody) clearRefreshCookie(res, "player");
       return res.sendError("Sign in again", null, 401, ERROR_CODES.TOKEN_INVALID);
     }
     noIdempotencyCache(res);
-    return res.sendSuccess("Signed in", sessionReply(tokens));
+    if (!tokens.app) setRefreshCookie(res, "player", tokens.refreshToken);
+    return res.sendSuccess("Signed in", sessionReply(tokens, { app: tokens.app }));
   })
 );
 
@@ -97,7 +126,9 @@ router.post(
   sessionLimiter,
   validateBody(playerRefreshSchema),
   catchAsync(async (req, res) => {
-    await revokeRefreshToken(req.db, req.body.refreshToken);
+    const { token, fromBody } = presentedRefreshToken(req);
+    if (token) await revokeRefreshToken(req.db, token);
+    if (!fromBody) clearRefreshCookie(res, "player");
     return res.sendSuccess("Signed out", {});
   })
 );

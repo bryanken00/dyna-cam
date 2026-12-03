@@ -1,4 +1,5 @@
 import { logger } from "../../config/logger.js";
+import { scheduleJob } from "../utils/jobRunner.js";
 import { CLIP_STALE_MINUTES, secondsAgoLocal, SESSION_PART_STALE_MINUTES } from "../utils/clips.js";
 import { getCurrentTimestampLocal } from "../utils/dateUtils.js";
 import fs from "node:fs";
@@ -138,21 +139,17 @@ export const runClipMaintenance = async (db) => {
 const MAINTENANCE_INTERVAL_MS = 10 * 60 * 1000;
 
 /**
- * Run now, then every `intervalMs`. Returns a function that stops it.
+ * Run now, then every `intervalMs` — one run at a time across every API process
+ * (CR-055, utils/jobRunner.js). Returns a function that stops it.
  * @param {import("../../config/database.js").default} db
  */
-export const scheduleClipMaintenance = (db, intervalMs = MAINTENANCE_INTERVAL_MS) => {
-  const run = () =>
-    runClipMaintenance(db)
-      .then(({ expired, failed }) => {
-        if (expired || failed) {
-          logger.info("Clip maintenance", { expired, failed });
-        }
-      })
-      .catch((err) => logger.error("Clip maintenance failed", { error: err.message }));
-
-  run();
-  const timer = setInterval(run, intervalMs);
-  timer.unref(); // never keep the process alive just for this
-  return () => clearInterval(timer);
-};
+export const scheduleClipMaintenance = (db, intervalMs = MAINTENANCE_INTERVAL_MS) =>
+  scheduleJob(db, {
+    name: "clipMaintenance",
+    intervalMs,
+    run: async () => {
+      const done = await runClipMaintenance(db);
+      if (done.expired || done.failed) logger.info("Clip maintenance", done);
+      return done;
+    },
+  });

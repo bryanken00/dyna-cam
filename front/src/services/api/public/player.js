@@ -1,7 +1,8 @@
 // PLAN-006: a player signed in with Google. The session routes use the plain
 // axiosInstance; everything else goes through playerAxios, which sends
 // `Authorization: Player <access token>` and renews it with the refresh token
-// (once per expiry, shared by every request waiting on it).
+// (once per expiry, shared by every request waiting on it). CR-056: the refresh
+// token is an HttpOnly cookie the browser sends to /api/v1/player/session only.
 import axios from "axios";
 
 import axiosInstance, { generateIdempotencyKey } from "../axios";
@@ -58,43 +59,52 @@ const takeSignInVerifier = () => {
   }
 };
 
-// Trade the sign-in page's single-use code → { accessToken: { token }, refreshToken: { token } }
+// Trade the sign-in page's single-use code → { accessToken: { token }, refreshToken: { expiresAt } }
+// (CR-056: the refresh token itself comes back as an HttpOnly cookie)
 export const startPlayerSessionApi = async (code) => {
   const verifier = takeSignInVerifier();
   const response = await axiosInstance.post("/api/v1/player/session", verifier ? { code, verifier } : { code });
   return response.data;
 };
 
-// End this browser's session (the refresh token stops working)
-export const logoutPlayerApi = async (refreshToken) => {
-  const response = await axiosInstance.post("/api/v1/player/session/logout", { refreshToken });
+// End this browser's session (the cookie's refresh token stops working, the cookie goes)
+export const logoutPlayerApi = async () => {
+  const response = await axiosInstance.post("/api/v1/player/session/logout", {});
   return response.data;
 };
+
+/**
+ * Run `task` with no other tab of this site refreshing at the same moment (Web
+ * Locks): every tab shares the one cookie, and the API takes each refresh token
+ * once — two tabs sending it together would look like a stolen token and end the
+ * session. Browsers without Web Locks run it straight away.
+ */
+const acrossTabs = (task) =>
+  typeof navigator !== "undefined" && navigator.locks?.request
+    ? navigator.locks.request(`${import.meta.env.VITE_STORE_KEY}-player-refresh`, task)
+    : task();
 
 let refreshing = null;
 
 /**
- * A fresh access token from the stored refresh token. A 401 means the session
- * is over (signed out elsewhere, blocked, or a copied token) → signed out here.
+ * A fresh access token from the refresh cookie. A 401 means the session is over
+ * (signed out elsewhere, blocked, or a copied token) → signed out here.
  * @returns {Promise<string>}
  */
 export const refreshPlayerSession = () => {
   if (!refreshing) {
-    const { refreshToken } = usePlayerStore.getState();
-    const request = refreshToken
-      ? axiosInstance.post("/api/v1/player/session/refresh", { refreshToken })
+    const signedIn = usePlayerStore.getState().signedIn;
+    const request = signedIn
+      ? acrossTabs(() => axiosInstance.post("/api/v1/player/session/refresh", {}))
       : Promise.reject(new Error("Not signed in"));
     refreshing = request
       .then((response) => {
-        const { accessToken, refreshToken: next } = response.data.data;
-        usePlayerStore.getState().setSession({
-          accessToken: accessToken.token,
-          refreshToken: next.token,
-        });
+        const { accessToken } = response.data.data;
+        usePlayerStore.getState().setSession({ accessToken: accessToken.token });
         return accessToken.token;
       })
       .catch((error) => {
-        if (!refreshToken || error?.response?.status === 401) usePlayerStore.getState().clear();
+        if (!signedIn || error?.response?.status === 401) usePlayerStore.getState().clear();
         throw error;
       })
       .finally(() => {

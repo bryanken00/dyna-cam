@@ -31,8 +31,12 @@ export const requestIdMiddleware = (req, res, next) => {
     req.headers["x-correlation-id"] ||
     req.headers["x-trace-id"];
 
-  // Use existing ID or generate a new UUID v4
-  const requestId = existingId || uuidv4();
+  // Use existing ID or generate a new UUID v4. CR-055: the ID is on every log line and in
+  // alerts, so a client's own is kept only if it looks like an ID (no spaces, quotes, newlines)
+  const requestId =
+    typeof existingId === "string" && /^[A-Za-z0-9._:-]{8,64}$/.test(existingId)
+      ? existingId
+      : uuidv4();
 
   // Attach to request object for use throughout the request lifecycle
   req.requestId = requestId;

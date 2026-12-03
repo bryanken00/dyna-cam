@@ -2,21 +2,19 @@
  * Rate Limiter Service
  *
  * Production-ready rate limiting using rate-limiter-flexible.
- * Supports both single-instance (memory) and multi-instance (Redis/MySQL) deployments.
+ * Counts live in memory (one API process) or in MySQL (CR-055: shared by every
+ * API process — production uses `mysql`; the unused Redis option is gone).
  *
  * Features:
  * - Multiple limit profiles (API, Auth, Upload, etc.)
  * - Configurable via environment variables
- * - Redis support for clustered deployments
- * - Graceful fallback to memory store
+ * - MySQL store (`rate_limits`, migration 060) with an in-memory insurance limiter:
+ *   if MySQL fails, counting goes on in memory
  * - Block duration for repeated violations
  * - Atomic operations (no race conditions)
  *
  * Environment Variables:
- * - RATE_LIMIT_STORE: 'memory' | 'redis' | 'mysql' (default: 'memory')
- * - RATE_LIMIT_REDIS_HOST: Redis host (default: 'localhost')
- * - RATE_LIMIT_REDIS_PORT: Redis port (default: 6379)
- * - RATE_LIMIT_REDIS_PASSWORD: Redis password (optional)
+ * - RATE_LIMIT_STORE: 'memory' | 'mysql' (default: 'memory'; production: 'mysql')
  * - RATE_LIMIT_KEY_PREFIX: Key prefix for rate limit keys (default: 'rl')
  *
  * Profile-specific overrides (optional):
@@ -27,12 +25,7 @@
  */
 
 import net from "node:net";
-import {
-  BurstyRateLimiter,
-  RateLimiterMemory,
-  RateLimiterMySQL,
-  RateLimiterRedis,
-} from "rate-limiter-flexible";
+import { BurstyRateLimiter, RateLimiterMemory, RateLimiterMySQL } from "rate-limiter-flexible";
 import { logger } from "../../config/logger.js";
 
 // A RATE_LIMIT_* value that is not a whole number >= 0 falls back to the default:
@@ -104,18 +97,14 @@ const PROFILES = {
 const limiters = new Map();
 
 /**
- * Redis client instance (shared across limiters)
+ * The API's Database (config/database.js), for the MySQL store — set by
+ * initMySQLPool() once the pool is up (server/bin/www.js).
  */
-let redisClient = null;
-
-/**
- * MySQL pool instance (shared across limiters)
- */
-let mysqlPool = null;
+let mysqlDatabase = null;
 
 /**
  * Get the configured store type
- * @returns {'memory' | 'redis' | 'mysql'}
+ * @returns {'memory' | 'mysql'}
  */
 function getStoreType() {
   return process.env.RATE_LIMIT_STORE || "memory";
@@ -130,73 +119,23 @@ function getKeyPrefix() {
 }
 
 /**
- * Initialize Redis client for rate limiting
- * @returns {Promise<Object|null>} Redis client or null if not configured
+ * Give the MySQL store the API's database (CR-055). Call it once the pool is
+ * initialised (server/bin/www.js, before listening). Until then a `mysql`
+ * limiter isn't made: requests are counted in memory and the limiter is made
+ * again on the next request.
+ * @param {import("../../config/database.js").default} database
  */
-async function initRedisClient() {
-  if (redisClient) return redisClient;
-
-  if (getStoreType() !== "redis") return null;
-
-  try {
-    // Dynamic import to avoid requiring redis when not needed
-    const { createClient } = await import("redis");
-
-    const host = process.env.RATE_LIMIT_REDIS_HOST || process.env.REDIS_HOST || "localhost";
-    const port = parseInt(process.env.RATE_LIMIT_REDIS_PORT || process.env.REDIS_PORT || "6379", 10);
-    const password = process.env.RATE_LIMIT_REDIS_PASSWORD || process.env.REDIS_PASSWORD;
-
-    redisClient = createClient({
-      socket: {
-        host,
-        port,
-        reconnectStrategy: (retries) => {
-          if (retries > 10) {
-            logger.error("Redis rate limiter: Max reconnection attempts reached");
-            return new Error("Max reconnection attempts reached");
-          }
-          return Math.min(retries * 100, 3000);
-        },
-      },
-      password: password || undefined,
-    });
-
-    redisClient.on("error", (err) => {
-      logger.error("Redis rate limiter error", { error: err.message });
-    });
-
-    redisClient.on("connect", () => {
-      logger.info("Redis rate limiter connected", { host, port });
-    });
-
-    await redisClient.connect();
-
-    return redisClient;
-  } catch (error) {
-    logger.warn("Failed to initialize Redis for rate limiting, falling back to memory", {
-      error: error.message,
-    });
-    return null;
-  }
+function initMySQLPool(database) {
+  mysqlDatabase = database || null;
 }
 
 /**
- * Initialize MySQL pool for rate limiting
- * @param {Object} pool - MySQL pool instance from database.js
+ * rate-limiter-flexible talks to MySQL through mysql2's callback pool — the one
+ * under mysql2/promise's pool (`pool.pool`), never the promise wrapper.
  * @returns {Object|null}
  */
-function initMySQLPool(pool) {
-  if (mysqlPool) return mysqlPool;
-
-  if (getStoreType() !== "mysql") return null;
-
-  if (!pool) {
-    logger.warn("MySQL pool not provided for rate limiting, falling back to memory");
-    return null;
-  }
-
-  mysqlPool = pool;
-  return mysqlPool;
+function mysqlStoreClient() {
+  return mysqlDatabase?.pool?.pool ?? null;
 }
 
 /**
@@ -204,9 +143,9 @@ function initMySQLPool(pool) {
  *
  * @param {string} profileName - Name of the profile (api, auth, upload, etc.)
  * @param {Object} options - Override options
- * @returns {Promise<Object>} Rate limiter instance
+ * @returns {Object} Rate limiter instance (await-able like before)
  */
-async function createLimiter(profileName, options = {}) {
+function createLimiter(profileName, options = {}) {
   const cacheKey = `${profileName}-${JSON.stringify(options)}`;
 
   if (limiters.has(cacheKey)) {
@@ -229,43 +168,31 @@ async function createLimiter(profileName, options = {}) {
   const storeType = getStoreType();
   try {
     switch (storeType) {
-      case "redis": {
-        const client = await initRedisClient();
-        if (client) {
-          limiter = new RateLimiterRedis({
-            storeClient: client,
-            ...config,
-            insuranceLimiter: new RateLimiterMemory({
-              ...config,
-              keyPrefix: `${config.keyPrefix}:insurance`,
-            }),
-          });
-          logger.debug(`Rate limiter created: ${profileName} (Redis)`, config);
-        } else {
-          // Fallback to memory
-          limiter = new RateLimiterMemory(config);
-          logger.debug(`Rate limiter created: ${profileName} (Memory fallback)`, config);
-        }
-        break;
-      }
-
       case "mysql": {
-        if (mysqlPool) {
-          limiter = new RateLimiterMySQL({
-            storeClient: mysqlPool,
-            dbName: process.env.DB_DATABASE,
-            tableName: "rate_limits",
-            ...config,
-            insuranceLimiter: new RateLimiterMemory({
-              ...config,
-              keyPrefix: `${config.keyPrefix}:insurance`,
-            }),
-          });
-          logger.debug(`Rate limiter created: ${profileName} (MySQL)`, config);
-        } else {
-          limiter = new RateLimiterMemory(config);
-          logger.debug(`Rate limiter created: ${profileName} (Memory fallback)`, config);
+        const client = mysqlStoreClient();
+        if (!client) {
+          // The pool isn't up yet: count this one in memory, don't keep the limiter
+          logger.warn(`Rate limiter ${profileName}: MySQL not ready yet, counting in memory`);
+          const stopgap = new RateLimiterMemory(config);
+          stopgap.notKept = true; // middlewares/rateLimiter.js asks again next time
+          return stopgap;
         }
+        // CR-055: shared by every API process. The table comes from migration 060
+        // (tableCreated), so the API needs no CREATE right; expired rows are cleared hourly.
+        limiter = new RateLimiterMySQL({
+          storeClient: client,
+          storeType: "pool",
+          dbName: process.env.DB_DATABASE,
+          tableName: "rate_limits",
+          tableCreated: true,
+          clearExpiredByTimeout: true,
+          ...config,
+          insuranceLimiter: new RateLimiterMemory({
+            ...config,
+            keyPrefix: `${config.keyPrefix}:insurance`,
+          }),
+        });
+        logger.debug(`Rate limiter created: ${profileName} (MySQL)`, config);
         break;
       }
 
@@ -429,21 +356,13 @@ async function reward(profileName, key, points) {
 }
 
 /**
- * Close all rate limiter connections
- * Call this during graceful shutdown
+ * Forget every limiter. Call this during graceful shutdown (the MySQL store
+ * uses the API's own pool, which config/database.js closes).
  */
-async function close() {
-  if (redisClient) {
-    try {
-      await redisClient.quit();
-      logger.info("Redis rate limiter connection closed");
-    } catch (error) {
-      logger.error("Error closing Redis rate limiter connection", { error: error.message });
-    }
-    redisClient = null;
-  }
-
+function close() {
   limiters.clear();
+  mysqlDatabase = null;
+  return Promise.resolve();
 }
 
 /**
@@ -464,7 +383,7 @@ function getStats() {
     keyPrefix: getKeyPrefix(),
     profiles: Object.keys(PROFILES),
     activeLimiters: limiters.size,
-    redisConnected: redisClient?.isOpen ?? false,
+    mysqlReady: Boolean(mysqlStoreClient()),
   };
 }
 
@@ -479,7 +398,6 @@ export {
   getProfiles,
   getStats,
   initMySQLPool,
-  initRedisClient,
   penalty,
   PROFILES,
   reset,
@@ -499,7 +417,6 @@ export default {
   close,
   getProfiles,
   getStats,
-  initRedisClient,
   initMySQLPool,
   PROFILES,
 };

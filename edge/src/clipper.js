@@ -1,5 +1,6 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { clipOnBoxClock, clockCorrection, clockText } from "./clock.js";
 import { FfmpegError, probeFile, probeVideo, runFfmpeg } from "./ffmpeg.js";
 import { loadTimeline } from "./segments.js";
 
@@ -550,12 +551,22 @@ export function planClip(entry, timelines, { courtKnown, now, settings }) {
  * folder is a camera without footage). See planClip for which camera(s).
  * Throws FfmpegError when ffmpeg fails.
  */
-export async function makeClip(entry, ctx) {
+export async function makeClip(job, ctx) {
   const { workDir, logoPath, encoder, settings, signal, log } = ctx;
+  // CR-053: the window onto this box's clock (ctx.clockOffsetMs = server − box), or refuse
+  const clock = clockCorrection(ctx.clockOffsetMs);
+  if (clock.status === "refused") {
+    log?.error(`${job.clipId}: not cut — ${clockText(ctx.clockOffsetMs)}`);
+    return { status: "fail", reason: clock.reason };
+  }
+  const entry = clipOnBoxClock(job, clock.shiftMs);
   const dirs = ctx.segmentsDirs ?? [ctx.segmentsDir];
   const now = ctx.now ?? Date.now();
   const timelines = await Promise.all(dirs.map((dir) => loadTimeline(dir)));
   const plan = planClip(entry, timelines, { courtKnown: ctx.courtKnown, now, settings });
+  if (plan.status === "cut" && clock.shiftMs) {
+    log?.info(`${job.clipId}: ${clockText(ctx.clockOffsetMs)} — window moved to match`);
+  }
   if (plan.status !== "cut") return plan;
   if (plan.fallback) {
     const other = plan.cameras[0] === 1 ? 2 : 1;

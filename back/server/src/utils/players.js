@@ -34,7 +34,11 @@ const DUPLICATE = "ER_DUP_ENTRY";
  * @param {{ sub, email, name, givenName, familyName }} identity  from utils/googleSignIn.js
  * @returns {Promise<{ code: string } | { blocked: true }>}
  */
-export const signInFromGoogle = async (db, identity, { retried = false, challenge = null } = {}) => {
+export const signInFromGoogle = async (
+  db,
+  identity,
+  { retried = false, challenge = null, forApp = false } = {}
+) => {
   const now = getCurrentTimestampLocal();
   let conn;
   try {
@@ -91,10 +95,12 @@ export const signInFromGoogle = async (db, identity, { retried = false, challeng
 
     const code = randomToken(32);
     await conn.execute(
-      `INSERT INTO player_sign_in_codes (codeHash, playerId, challenge, expiresAt, dateCreated, dateUpdated)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      // PLAN-009: the mobile app's challenge — the code then needs its secret
-      [hashToken(code), playerId, challenge, addMinutesLocal(1), now, now]
+      `INSERT INTO player_sign_in_codes
+         (codeHash, playerId, forApp, challenge, expiresAt, dateCreated, dateUpdated)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      // PLAN-009: the mobile app's challenge — the code then needs its secret.
+      // CR-056: `forApp` — its session gets the refresh token in the reply
+      [hashToken(code), playerId, forApp ? 1 : 0, challenge, addMinutesLocal(1), now, now]
     );
     await db.commit(conn);
     return { code };
@@ -102,7 +108,7 @@ export const signInFromGoogle = async (db, identity, { retried = false, challeng
     await db.rollback(conn);
     // Two first sign-ins of one account at the same moment: the other made the row
     if (err?.code === DUPLICATE && !retried) {
-      return signInFromGoogle(db, identity, { retried: true, challenge });
+      return signInFromGoogle(db, identity, { retried: true, challenge, forApp });
     }
     throw err;
   }
@@ -121,7 +127,8 @@ const saveRefresh = (conn, playerId, refreshToken, now) =>
  * PLAN-009: a code the mobile app started (it has a challenge) also needs the app's
  * secret (`verifier`); without it, or with a wrong one, nothing is given (and the code
  * is still burnt, so a caught redirect can't be retried).
- * @returns {Promise<{ accessToken, refreshToken } | null>} null: used, expired, unknown
+ * @returns {Promise<{ accessToken, refreshToken, app: boolean } | null>} null: used, expired,
+ *   unknown. `app`: the mobile app's session (CR-056)
  */
 export const redeemSignInCode = async (db, code, verifier = null) => {
   const now = getCurrentTimestampLocal();
@@ -129,7 +136,7 @@ export const redeemSignInCode = async (db, code, verifier = null) => {
   try {
     conn = await db.beginTransaction();
     const [rows] = await conn.execute(
-      `SELECT c.playerId, c.challenge, c.expiresAt, c.usedAt, p.status
+      `SELECT c.playerId, c.challenge, c.forApp, c.expiresAt, c.usedAt, p.status
        FROM player_sign_in_codes c
        JOIN players p ON p.playerId = c.playerId
        WHERE c.codeHash = ?
@@ -149,20 +156,30 @@ export const redeemSignInCode = async (db, code, verifier = null) => {
       await db.commit(conn); // burnt: a caught app redirect is worthless without the secret
       return null;
     }
-    const tokens = playerTokenPair(row.playerId);
+    const app = Boolean(Number(row.forApp));
+    const tokens = playerTokenPair(row.playerId, { app });
     await saveRefresh(conn, row.playerId, tokens.refreshToken, now);
     await db.commit(conn);
-    return tokens;
+    return { ...tokens, app };
   } catch (err) {
     await db.rollback(conn);
     throw err;
   }
 };
 
+/** CR-056: was this refresh token made for the mobile app? (A bad token: false.) */
+export const isAppRefreshToken = (refreshToken) => {
+  try {
+    return verifyPlayerToken(refreshToken, "refresh").app === true;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Rotate a refresh token. A revoked one presented again ends every session of
  * that player.
- * @returns {Promise<{ accessToken, refreshToken } | null>} null: sign in again
+ * @returns {Promise<{ accessToken, refreshToken, app: boolean } | null>} null: sign in again
  */
 export const rotateRefreshToken = async (db, refreshToken) => {
   let decoded;
@@ -201,7 +218,8 @@ export const rotateRefreshToken = async (db, refreshToken) => {
       await db.rollback(conn);
       return null;
     }
-    const tokens = playerTokenPair(row.playerId);
+    const app = decoded.app === true; // CR-056: an app session stays one
+    const tokens = playerTokenPair(row.playerId, { app });
     await conn.execute(
       `UPDATE player_refresh_tokens SET revokedAt = ?, replacedByJti = ?, dateUpdated = ?
        WHERE jti = ?`,
@@ -209,7 +227,7 @@ export const rotateRefreshToken = async (db, refreshToken) => {
     );
     await saveRefresh(conn, row.playerId, tokens.refreshToken, now);
     await db.commit(conn);
-    return tokens;
+    return { ...tokens, app };
   } catch (err) {
     await db.rollback(conn);
     throw err;

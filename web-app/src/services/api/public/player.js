@@ -1,11 +1,12 @@
 // PLAN-006: a player signed in with Google. The session routes use the plain
 // axiosInstance; everything else goes through playerAxios, which sends
 // `Authorization: Player <access token>` and renews it with the refresh token
-// (once per expiry, shared by every request waiting on it).
+// (once per expiry, shared by every request waiting on it). CR-056: the refresh
+// token is an HttpOnly cookie the browser sends to /api/v1/player/session only.
 import axios from "axios";
 
 import axiosInstance, { generateIdempotencyKey, REQUEST_TIMEOUT_MS } from "../axios";
-import { PLAYER_STORE_KEY, readStoredRefreshToken, usePlayerStore } from "../../../store/playerStore";
+import { PLAYER_STORE_KEY, readStoredSignedIn, usePlayerStore } from "../../../store/playerStore";
 
 /** Where the browser goes to sign in; Google brings it back to /signed-in → returnPath. */
 export const playerSignInUrl = (returnPath) =>
@@ -58,16 +59,17 @@ const takeSignInVerifier = () => {
   }
 };
 
-// Trade the sign-in page's single-use code → { accessToken: { token }, refreshToken: { token } }
+// Trade the sign-in page's single-use code → { accessToken: { token }, refreshToken: { expiresAt } }
+// (CR-056: the refresh token itself comes back as an HttpOnly cookie for /api/v1/player/session)
 export const startPlayerSessionApi = async (code) => {
   const verifier = takeSignInVerifier();
   const response = await axiosInstance.post("/api/v1/player/session", verifier ? { code, verifier } : { code });
   return response.data;
 };
 
-// End this browser's session (the refresh token stops working)
-export const logoutPlayerApi = async (refreshToken) => {
-  const response = await axiosInstance.post("/api/v1/player/session/logout", { refreshToken });
+// End this browser's session (the cookie's refresh token stops working, the cookie goes)
+export const logoutPlayerApi = async () => {
+  const response = await axiosInstance.post("/api/v1/player/session/logout", {});
   return response.data;
 };
 
@@ -75,33 +77,33 @@ let refreshing = null;
 
 /**
  * BUG-015: one refresh at a time across every tab of this app (Web Locks), so two
- * tabs never send the same refresh token. Browsers without Web Locks still re-read
- * the stored token right before refreshing, which covers tabs refreshing in turn.
+ * tabs never send the same refresh token. CR-056: the token is the one cookie every
+ * tab shares — the browser sends the newest, so tabs refreshing in turn are fine;
+ * only two at the same moment would send the same one (the API takes that as theft).
  */
 export const acrossTabs = (task) =>
   typeof navigator !== "undefined" && navigator.locks?.request
     ? navigator.locks.request(`${PLAYER_STORE_KEY}-refresh`, task)
     : task();
 
-/** One refresh with the latest stored token; resolves to the new access token. */
+/** One refresh with the refresh cookie; resolves to the new access token. */
 const refreshOnce = async () => {
-  // The token another tab may have just rotated in — never a copy it already used
-  const refreshToken = readStoredRefreshToken();
-  if (!refreshToken) {
+  // Signed out in another tab since this one last looked: stay signed out
+  if (!readStoredSignedIn()) {
     usePlayerStore.getState().clear();
     throw new Error("Not signed in");
   }
   try {
     // A hung request mustn't hold the cross-tab lock (every tab's signed-in calls wait on it)
-    const response = await axiosInstance.post("/api/v1/player/session/refresh", { refreshToken }, { timeout: 15 * 1000 });
-    const { accessToken, refreshToken: next } = response.data.data;
+    const response = await axiosInstance.post("/api/v1/player/session/refresh", {}, { timeout: 15 * 1000 });
+    const { accessToken } = response.data.data;
     // Signed out (here or in another tab) while this was in flight: don't sign back in —
-    // drop the new session on the server too
-    if (readStoredRefreshToken() !== refreshToken) {
-      axiosInstance.post("/api/v1/player/session/logout", { refreshToken: next.token }).catch(() => {});
+    // drop the new session on the server too (its cookie just came back)
+    if (!readStoredSignedIn()) {
+      axiosInstance.post("/api/v1/player/session/logout", {}).catch(() => {});
       throw new Error("Signed out");
     }
-    usePlayerStore.getState().setSession({ accessToken: accessToken.token, refreshToken: next.token });
+    usePlayerStore.getState().setSession({ accessToken: accessToken.token });
     return accessToken.token;
   } catch (error) {
     if (error?.response?.status === 401) usePlayerStore.getState().clear();
@@ -109,14 +111,14 @@ const refreshOnce = async () => {
   }
 };
 
-/**
- * A fresh access token from the stored refresh token. A 401 means the session
- * is over (signed out elsewhere, blocked, or a copied token) → signed out here.
- * @returns {Promise<string>}
- */
 /** BUG-015 (round 2): resolves once any refresh in flight in this tab has finished. */
 export const refreshSettled = () => (refreshing ? refreshing.then(() => undefined, () => undefined) : Promise.resolve());
 
+/**
+ * A fresh access token from the refresh cookie. A 401 means the session is over
+ * (signed out elsewhere, blocked, or a copied token) → signed out here.
+ * @returns {Promise<string>}
+ */
 export const refreshPlayerSession = () => {
   if (!refreshing) {
     refreshing = acrossTabs(refreshOnce).finally(() => {

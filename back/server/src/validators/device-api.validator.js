@@ -90,6 +90,24 @@ export const heartbeatSchema = z.object({
       // CR-040: the game videos the box keeps for Google Drive, and their size
       localVideos: healthNumber(1e6),
       localVideoMb: healthNumber(1e9),
+      // CR-053: the agent process itself (the machine's uptime is uptimeSeconds)
+      agentUptimeSeconds: healthNumber(1e10),
+      rssMb: healthNumber(1e8),
+      restarts: healthNumber(1e9),
+      ffmpegProcesses: healthNumber(1e4),
+      // CR-053: the last error writing to the box's disk (epoch ms on the box's clock)
+      lastDiskError: optionalString(255),
+      lastDiskErrorAt: healthNumber(1e14),
+      // CR-053: what the rolling buffer and the job folders take, the box's
+      // critical level, whether it is under it (freeing space), its write rate
+      bufferMb: healthNumber(1e9),
+      jobsMb: healthNumber(1e9),
+      diskCriticalMb: healthNumber(1e9),
+      diskCritical: z.boolean().optional(),
+      writeKbps: healthNumber(1e9),
+      // CR-053: "ok", "corrected" (2–30 s off: windows moved) or "refused" (> 30 s:
+      // no games or saves cut). A string, so a later box's new value never fails a heartbeat
+      clockStatus: optionalString(20),
     })
     .optional(),
 });
@@ -99,4 +117,3 @@ export const jobsQuerySchema = z.object({
   // How long to hold the request open waiting for a job (long-poll). 0 = answer now.
   wait: queryInt(25, { min: 0, max: 30 }),
 });
-

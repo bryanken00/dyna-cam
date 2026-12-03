@@ -42,7 +42,9 @@ export class VideoStore {
    * @param {object} opts.api         createApi's client (boxDeleted)
    * @param {object} opts.log
    * @param {(id: string) => boolean} [opts.isBusy] a job in the queue still uses it
-   * @param {number} [opts.diskCriticalMb]
+   * @param {number} [opts.diskCriticalMb] a fixed level for both tiers (when no diskLevels)
+   * @param {() => { criticalBytes: number, emergencyBytes: number }} [opts.diskLevels]
+   *   CR-053: the box's current levels (RecorderManager.diskLevels)
    * @param {() => number} [opts.now]
    * @param {Function} [opts.statfs]
    */
@@ -52,6 +54,7 @@ export class VideoStore {
     log,
     isBusy = () => false,
     diskCriticalMb = 500,
+    diskLevels = null,
     now = () => Date.now(),
     statfs = fsp.statfs,
   }) {
@@ -60,7 +63,9 @@ export class VideoStore {
     this.api = api;
     this.log = log;
     this.isBusy = isBusy;
-    this.diskCriticalMb = diskCriticalMb;
+    const fixed = (diskCriticalMb ?? 500) * 1024 ** 2;
+    this.diskLevels = diskLevels ?? (() => ({ criticalBytes: fixed, emergencyBytes: fixed }));
+    this.freeing = null;
     this.now = now;
     this.statfs = statfs;
     this.videos = new Map();
@@ -275,17 +280,22 @@ export class VideoStore {
     }
   }
 
-  /** Under DISK_CRITICAL_MB: oldest on Drive first, then the oldest of the rest. */
+  /**
+   * Under the critical level: the oldest already on Drive first; the oldest of
+   * the rest only under the emergency level (CR-053 — the critical level is
+   * now a share of the disk, so a copy that may be the only one waits longer).
+   */
   async freeDisk() {
-    const critical = this.diskCriticalMb * 1024 ** 2;
+    const { criticalBytes, emergencyBytes } = this.diskLevels();
     let free = await this.freeBytes();
-    if (free === null || free >= critical) return;
+    if (free === null || free >= criticalBytes) return;
     const candidates = [...this.videos.entries()]
       .filter(([id, video]) => !video.removedAt && !this.isBusy(id))
       .sort(([, a], [, b]) => Number(b.onDrive) - Number(a.onDrive) || a.savedAt - b.savedAt);
     for (const [id, video] of candidates) {
-      if (free >= critical) break;
+      if (free >= criticalBytes) break;
       if (!video.onDrive) {
+        if (free >= emergencyBytes) break;
         this.log.error(
           `disk critically full — removing kept game video ${id}, which is NOT on Google Drive`
         );
@@ -293,6 +303,30 @@ export class VideoStore {
       await this.remove(id, "disk critically full");
       free += Number(video.sizeBytes) || 0;
     }
+  }
+
+  /**
+   * CR-053: free space now — the recorder calls this as soon as the disk goes
+   * critical (and while it stays there), not only every 5 min. One run at a
+   * time; resolves once the files are gone. Telling the API (`reporting`) goes
+   * on in the background, so a slow API never holds up the disk check.
+   */
+  freeDiskNow() {
+    if (!this.freeing) {
+      this.freeing = (async () => {
+        try {
+          await this.freeDisk();
+          this.reporting = this.report().catch((err) =>
+            this.log.warn("could not report the removed game videos", err)
+          );
+        } catch (err) {
+          this.log.warn("could not free disk space from the kept game videos", err);
+        } finally {
+          this.freeing = null;
+        }
+      })();
+    }
+    return this.freeing;
   }
 
   async freeBytes() {

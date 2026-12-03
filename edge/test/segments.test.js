@@ -3,13 +3,18 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { performance } from "node:perf_hooks";
 import {
   anchors,
   buildTimeline,
+  COMPACT_AFTER,
   loadTimeline,
   mergeSegmentList,
   parseSegmentList,
+  readSegmentEntries,
+  readSegmentIndex,
   retentionWindows,
+  SEGMENT_INDEX_LOG,
   segmentStartMs,
   segmentsToPrune,
 } from "../src/segments.js";
@@ -154,12 +159,119 @@ describe("loadTimeline", () => {
           ["1794881002.ts", 2140, 4190, true],
         ]
       );
-      const index = JSON.parse(await fs.readFile(path.join(dir, "index.json"), "utf8"));
-      assert.deepEqual(Object.keys(index).sort(), ["1794881000.ts", "1794881002.ts"]);
+      // CR-053: new rows are appended to index.log; index.json is left as it was
+      const log = await fs.readFile(path.join(dir, SEGMENT_INDEX_LOG), "utf8");
+      assert.equal(log.trim().split("\n").length, 2);
+      const base = JSON.parse(await fs.readFile(path.join(dir, "index.json"), "utf8"));
+      assert.deepEqual(Object.keys(base), ["1794880000.ts"]);
+      const { index } = await readSegmentIndex(dir);
       assert.equal(index["1794881000.ts"].run, "run-1");
+      assert.equal(index["1794881002.ts"].cEndMs, 4150);
+
+      // Read again: nothing new, nothing appended
+      await loadTimeline(dir, { persist: true });
+      const again = await fs.readFile(path.join(dir, SEGMENT_INDEX_LOG), "utf8");
+      assert.equal(again, log);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("folds the log into index.json and forgets deleted files once it is long (CR-053)", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "edge-seg-"));
+    try {
+      const count = COMPACT_AFTER + 5;
+      const rows = [];
+      for (let i = 0; i < count; i += 1) {
+        const name = `${1794881000 + i * 2}.ts`;
+        await fs.writeFile(path.join(dir, name), "x");
+        const mtime = (T0 + i * 2000 + 2100) / 1000;
+        await fs.utimes(path.join(dir, name), mtime, mtime);
+        rows.push(`${name},${(i * 2).toFixed(6)},${(i * 2 + 2).toFixed(6)}`);
+      }
+      await fs.writeFile(path.join(dir, "run.json"), JSON.stringify({ run: "run-1" }));
+      await fs.writeFile(
+        path.join(dir, "index.json"),
+        JSON.stringify({ "1794880000.ts": { run: "old", cStartMs: 0, cEndMs: 1, closedAtMs: 1 } })
+      );
+      await fs.writeFile(path.join(dir, "segments.csv"), `${rows.join("\n")}\n`);
+      await fs.writeFile(path.join(dir, SEGMENT_INDEX_LOG), "{broken line\n");
+
+      const timeline = await loadTimeline(dir, { persist: true });
+      assert.equal(timeline.length, count); // every file has its list row
+      assert.equal(await fs.readFile(path.join(dir, SEGMENT_INDEX_LOG), "utf8"), "");
+      const base = JSON.parse(await fs.readFile(path.join(dir, "index.json"), "utf8"));
+      assert.equal(Object.keys(base).length, count);
+      assert.equal(base["1794880000.ts"], undefined);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("readSegmentEntries cache (CR-053)", () => {
+  it("stats a closed segment once, the newest file every time", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "edge-seg-"));
+    try {
+      await fs.writeFile(path.join(dir, "1794881000.ts"), "aa");
+      await fs.writeFile(path.join(dir, "1794881002.ts"), "b");
+      const cache = new Map();
+      await readSegmentEntries(dir, { cache });
+      assert.deepEqual([...cache.keys()], ["1794881000.ts"]); // the newest isn't cached
+      await fs.writeFile(path.join(dir, "1794881002.ts"), "bbbb"); // still growing
+      await fs.rm(path.join(dir, "1794881000.ts"));
+      const entries = await readSegmentEntries(dir, { cache });
+      assert.deepEqual(
+        entries.map((e) => [e.name, e.size]),
+        [["1794881002.ts", 4]]
+      );
+      assert.equal(cache.size, 0); // gone from disk → gone from the cache
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("timing benchmark (CR-053)", () => {
+  // A 6-hour game at 2-second segments, in two recorder runs
+  const COUNT = 10_800;
+  const index = {};
+  const entries = [];
+  for (let i = 0; i < COUNT; i += 1) {
+    const name = `${1794881000 + i * 2}.ts`;
+    const run = i < COUNT / 2 ? "run-1" : "run-2";
+    const cStartMs = (i % (COUNT / 2)) * 2000;
+    // Network delay jitter: 0–300 ms
+    const closedAtMs = T0 + i * 2000 + 2000 + ((i * 37) % 300);
+    index[name] = { run, cStartMs, cEndMs: cStartMs + 2000, closedAtMs };
+    entries.push({ name, path: `/b/${name}`, mtimeMs: closedAtMs });
+  }
+
+  it("anchors 10,800 segments the same as comparing every pair", () => {
+    const fast = anchors(index);
+    // The old O(n²) rule on a sample: the smallest offset of the run within ±120 s
+    for (const i of [0, 1, 59, 60, 61, 5399, 5400, 5401, 7777, COUNT - 1]) {
+      const name = `${1794881000 + i * 2}.ts`;
+      const item = index[name];
+      let best = Infinity;
+      for (const other of Object.values(index)) {
+        if (other.run === item.run && Math.abs(other.cStartMs - item.cStartMs) <= 120_000) {
+          best = Math.min(best, other.closedAtMs - other.cEndMs);
+        }
+      }
+      assert.equal(fast.get(name), best, name);
+    }
+  });
+
+  it("builds the time line of 10,800 segments in a few milliseconds", () => {
+    buildTimeline(entries, index); // warm up
+    const runs = 5;
+    const started = performance.now();
+    for (let i = 0; i < runs; i += 1) buildTimeline(entries, index);
+    const ms = (performance.now() - started) / runs;
+    // Was ~200 ms per camera with the pairwise anchors; a generous bound for slow machines
+    assert.ok(ms < 50, `buildTimeline took ${ms.toFixed(1)} ms`);
+    console.log(`# buildTimeline(10,800 segments): ${ms.toFixed(2)} ms`);
   });
 });
 

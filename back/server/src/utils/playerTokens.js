@@ -18,9 +18,9 @@ const ALGORITHM = "RS256";
 const ACCESS_EXPIRES_IN = process.env.PLAYER_ACCESS_EXPIRES_IN || "15m";
 const REFRESH_EXPIRES_IN = process.env.PLAYER_REFRESH_EXPIRES_IN || "30d";
 
-const sign = (playerId, type, expiresIn) => {
+const sign = (playerId, type, expiresIn, extra = {}) => {
   const jti = crypto.randomBytes(32).toString("hex");
-  const token = jwt.sign({ sub: playerId, typ: "player", type, jti }, getPrivateKey(), {
+  const token = jwt.sign({ sub: playerId, typ: "player", type, jti, ...extra }, getPrivateKey(), {
     algorithm: ALGORITHM,
     expiresIn,
     issuer: JWT_ISSUER,
@@ -30,10 +30,15 @@ const sign = (playerId, type, expiresIn) => {
   return { token, jti, expiresAt, expiresIn };
 };
 
-/** A new access + refresh pair for a player. */
-export const playerTokenPair = (playerId) => ({
+/**
+ * A new access + refresh pair for a player. CR-056: `app` marks a session of the
+ * mobile app (PLAN-009) — only such a refresh token is taken from a request body and
+ * given back in a reply; a browser's lives only in its HttpOnly cookie
+ * (utils/refreshCookie.js). The mark is in the signed token and kept on rotation.
+ */
+export const playerTokenPair = (playerId, { app = false } = {}) => ({
   accessToken: sign(playerId, "access", ACCESS_EXPIRES_IN),
-  refreshToken: sign(playerId, "refresh", REFRESH_EXPIRES_IN),
+  refreshToken: sign(playerId, "refresh", REFRESH_EXPIRES_IN, app ? { app: true } : {}),
 });
 
 /**
@@ -62,8 +67,13 @@ export const verifyPlayerToken = (token, type) => {
   return decoded;
 };
 
-/** The reply shape for a new pair (POST /player/session, /session/refresh). */
-export const sessionReply = ({ accessToken, refreshToken }) => ({
+/**
+ * The reply shape for a new pair (POST /player/session, /session/refresh). CR-056:
+ * the refresh token itself only for the mobile app; a browser gets it as a cookie.
+ */
+export const sessionReply = ({ accessToken, refreshToken }, { app = false } = {}) => ({
   accessToken: { token: accessToken.token, expiresAt: accessToken.expiresAt },
-  refreshToken: { token: refreshToken.token, expiresAt: refreshToken.expiresAt },
+  refreshToken: app
+    ? { token: refreshToken.token, expiresAt: refreshToken.expiresAt }
+    : { expiresAt: refreshToken.expiresAt },
 });

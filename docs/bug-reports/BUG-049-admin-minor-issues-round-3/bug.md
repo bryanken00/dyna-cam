@@ -1,6 +1,6 @@
 # BUG-049 · Admin portal: minor issues found in the 2026-12-03 review
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI) — system review 2026-12-03
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI) — system review 2026-12-03
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -85,4 +85,4 @@ Fixed 2026-12-03 on `cr/review-2026-12-03-admin`:
    Start says registration closes for good, Finish that the results are final and the courts are
    freed.
 
-Checked with `npm run lint && npm run build`; the 991 / 992 / 993 px browser check is still to run.
+Checked with `npm run lint && npm run build` and in the browser (991 / 992 / 993 px, error panels, Account Settings, row actions).

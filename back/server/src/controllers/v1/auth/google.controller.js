@@ -106,7 +106,12 @@ router.get(
       return fail(err.reason);
     }
 
-    const result = await signInFromGoogle(req.db, identity, { challenge: state.challenge });
+    // CR-056: an app sign-in's session gets its refresh token in the reply (the app keeps
+    // it in expo-secure-store); a browser's only as an HttpOnly cookie
+    const result = await signInFromGoogle(req.db, identity, {
+      challenge: state.challenge,
+      forApp: fromApp,
+    });
     if (result.blocked) return fail("refused");
     return res.redirect(303, back({ code: result.code }));
   })

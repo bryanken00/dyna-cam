@@ -19,7 +19,7 @@ import {
   updatePlayerProfileApi,
   uploadPlayerPhotoApi,
 } from "../../api/public/player";
-import { readStoredRefreshToken, usePlayerSignedIn, usePlayerStore } from "../../../store/playerStore";
+import { readStoredSignedIn, usePlayerSignedIn, usePlayerStore } from "../../../store/playerStore";
 
 // A refused session (401) isn't worth retrying — the interceptor signed the player out
 const retryUnless401 = (count, error) => error?.response?.status !== 401 && count < 2;
@@ -68,11 +68,8 @@ export const useStartPlayerSession = () => {
   return useMutation({
     mutationFn: startPlayerSessionApi,
     onSuccess: (response) => {
-      const { accessToken, refreshToken } = response.data;
-      usePlayerStore.getState().setSession({
-        accessToken: accessToken.token,
-        refreshToken: refreshToken.token,
-      });
+      // CR-056: the refresh token came back as an HttpOnly cookie
+      usePlayerStore.getState().setSession({ accessToken: response.data.accessToken.token });
       queryClient.invalidateQueries({ queryKey: ["player"] });
     },
   });
@@ -87,9 +84,8 @@ export const useSignOutPlayer = () => {
     mutationFn: async () => {
       await refreshSettled();
       await acrossTabs(async () => {
-        const refreshToken = readStoredRefreshToken();
         try {
-          if (refreshToken) await logoutPlayerApi(refreshToken);
+          if (readStoredSignedIn()) await logoutPlayerApi();
         } finally {
           usePlayerStore.getState().clear();
         }

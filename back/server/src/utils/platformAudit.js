@@ -38,6 +38,12 @@ export const PLATFORM_ACTIONS = [
   "ADMIN_DEACTIVATE",
   "ADMIN_REACTIVATE",
   "ADMIN_PASSWORD_RESET",
+  // CR-056: two-step sign-in (never the secret or a code)
+  "TOTP_SETUP",
+  "TOTP_FAILED",
+  "RECOVERY_CODE_USED",
+  "RECOVERY_CODES_REGENERATE",
+  "ADMIN_TOTP_RESET",
 ];
 
 const cleanMetadata = (metadata) => {

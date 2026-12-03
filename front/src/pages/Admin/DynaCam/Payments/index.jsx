@@ -229,7 +229,9 @@ const PaymentsPage = () => {
         {isEmpty ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
             <p style={{ fontSize: 13.5, color: "var(--color-text-muted)" }}>
-              {hasActiveFilters
+              {filters.search?.trim()
+                ? "No payments match your search"
+                : hasActiveFilters
                 ? "No payments match these filters"
                 : "No payments yet — they appear here when players pay for their bookings online"}
             </p>

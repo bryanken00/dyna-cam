@@ -2,6 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { ApiError } from "./api.js";
 import { buildThumbnailArgs, isWindowClosed, jobCamera, pinSegments } from "./clipper.js";
+import { clockCorrection, clockText, gameOnBoxClock, gapsToServerClock } from "./clock.js";
 import { FfmpegError, H264_COPY_CLEANUP, probeFile, runFfmpeg } from "./ffmpeg.js";
 import { loadTimeline } from "./segments.js";
 
@@ -194,8 +195,15 @@ export function buildGameCopyArgs({ listPath, cutMs, outPath }) {
  * pull them away. `onCopy()` runs just before ffmpeg starts (the job's phase).
  * Throws FfmpegError when ffmpeg fails. A failed thumbnail is only logged.
  */
-export async function makeGameFile(entry, ctx) {
+export async function makeGameFile(job, ctx) {
   const { workDir, settings, signal, log } = ctx;
+  // CR-053: the window onto this box's clock (ctx.clockOffsetMs = server − box), or refuse
+  const clock = clockCorrection(ctx.clockOffsetMs);
+  if (clock.status === "refused") {
+    log?.error(`${job.sessionVideoId}: game not copied — ${clockText(ctx.clockOffsetMs)}`);
+    return { status: "fail", reason: clock.reason };
+  }
+  const entry = gameOnBoxClock(job, clock.shiftMs);
   const timelines = await Promise.all(ctx.segmentsDirs.map((dir) => loadTimeline(dir)));
   const plan = planGame(entry, timelines, {
     courtCameras: ctx.courtCameras,
@@ -203,6 +211,9 @@ export async function makeGameFile(entry, ctx) {
     settings,
   });
   if (plan.status !== "copy") return plan;
+  if (clock.shiftMs) {
+    log?.info(`${job.sessionVideoId}: ${clockText(ctx.clockOffsetMs)} — window moved to match`);
+  }
   await ctx.onCopy?.();
   await fsp.mkdir(workDir, { recursive: true });
   const videoPath = path.join(workDir, GAME_FILE);
@@ -258,7 +269,8 @@ export async function makeGameFile(entry, ctx) {
     thumbnailPath,
     sizeBytes: size,
     durationSeconds: plan.durationSeconds,
-    gaps: plan.gaps,
+    // The API reads gaps on its own clock
+    gaps: gapsToServerClock(plan.gaps, clock.shiftMs),
     fileSeconds: info.duration,
   };
 }

@@ -1,6 +1,6 @@
 # CR-055 · Error monitoring, searchable logs and safe background jobs
 
-> **Status:** Approved · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** In progress · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** [system review 2026-12-03](../../system-review-2026-12-03.md), [PLAN-010](../../plans/PLAN-010-qa-bug-fixes/plan.md) (Sentry left open), [BUG-046](../../bug-reports/BUG-046-link-tokens-in-logs-and-sentry/bug.md)
 
 ## Requested change
@@ -82,3 +82,8 @@ shared.
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-12-03 | Approved with PLAN-011; error reporting via log files + Discord, no Sentry |
+
+## Revisions
+
+- 2026-12-03 — built. **Job state lives in a `job_runs` table (migration 060), not in memory:** with `GET_LOCK` any API process may run a job, so only shared state lets `/health` in every process see who last ran it. `/health` watches the jobs scheduled in its own process; a job is stale past 5 × its interval, with the same grace after a restart (so a deploy's `/health` check doesn't fail on a success from before it). `driveJobs.js` is two jobs, `driveEmails` and `driveCleanup` (30 s each), so `driveCleanup.js` / `driveEmails.js` run through the runner without changes. Migration 060 also adds `rate_limits` (the MySQL rate-limit store) and the booking email retry columns (`emailRetryKind`, `emailRetries`, `emailRetryAt`; backoff 1, 5, 15, 30, 60 min, then given up with the claim kept). Also added: a crash (`uncaughtException` / `unhandledRejection`) sends an alert before the process exits; the box's errors go through `edge/src/errorReport.js` (≤ 1 per kind per 10 min, ≤ 30 an hour, pauses when the API is offline or answers 404 / 429); a client's `X-Request-Id` is kept only when ID-shaped. Not covered: the log context of upload routes after multer (the access line still has it); alert throttling is per process.
+

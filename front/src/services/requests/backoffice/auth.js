@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useBackofficeAuthStore } from "../../../store/backofficeStore";
 import { useCsrfStore } from "../../../store/csrfStore";
@@ -8,24 +8,46 @@ import {
   getBackofficeMeApi,
   loginBackofficeApi,
   logoutBackofficeApi,
+  regenerateRecoveryCodesApi,
+  totpSetupBackofficeApi,
+  totpSignInBackofficeApi,
 } from "../../api/backoffice/auth";
 
-/** PLAN-008 phase B: sign in to the back office (the page shows errors itself). */
-export const useLoginBackoffice = () =>
+/**
+ * Keep a signed-in session ({ token, admin } — CR-056: the refresh token came back
+ * as an HttpOnly cookie). Setting the token sends the back office past its sign-in.
+ */
+export const startBackofficeSession = (data) => {
+  useBackofficeAuthStore.getState().setSession({ token: data.token, userData: data.admin });
+  getBackofficeCsrfTokenApi()
+    .then((res) => useCsrfStore.getState().setCsrfToken(res.data?.csrfToken || res.csrfToken))
+    .catch(() => {});
+};
+
+/** Step 1: the password → the authenticator step's challenge (the page shows errors). */
+export const useLoginBackoffice = () => useMutation({ mutationFn: loginBackofficeApi });
+
+/** Step 2: a code from the authenticator, or a recovery code → signed in. */
+export const useBackofficeTotpSignIn = () =>
   useMutation({
-    mutationFn: loginBackofficeApi,
+    mutationFn: totpSignInBackofficeApi,
     onSuccess: (response) => {
-      const { token, refreshToken, admin } = response.data;
-      useBackofficeAuthStore.getState().setSession({
-        token,
-        refreshToken: refreshToken?.token || null,
-        userData: admin,
-      });
-      getBackofficeCsrfTokenApi()
-        .then((res) => useCsrfStore.getState().setCsrfToken(res.data?.csrfToken || res.csrfToken))
-        .catch(() => {});
+      const { recoveryCodesLeft } = response.data;
+      startBackofficeSession(response.data);
+      if (typeof recoveryCodesLeft === "number" && recoveryCodesLeft <= 3) {
+        toast.warning(
+          `${recoveryCodesLeft} recovery code${recoveryCodesLeft === 1 ? "" : "s"} left — make new ones in Your account.`,
+        );
+      }
     },
   });
+
+/**
+ * Step 2 on a first sign-in: the first code from the new authenticator → the
+ * session and 10 recovery codes. The page shows the codes, then calls
+ * startBackofficeSession() itself.
+ */
+export const useBackofficeTotpSetup = () => useMutation({ mutationFn: totpSetupBackofficeApi });
 
 export const useLogoutBackoffice = () =>
   useMutation({
@@ -51,15 +73,25 @@ export const useChangeBackofficePassword = () =>
   useMutation({
     mutationFn: changeBackofficePasswordApi,
     onSuccess: (response) => {
-      const { token, refreshToken, admin } = response.data;
-      useBackofficeAuthStore.getState().setSession({
-        token,
-        refreshToken: refreshToken?.token || null,
-        userData: admin,
-      });
+      const { token, admin } = response.data;
+      useBackofficeAuthStore.getState().setSession({ token, userData: admin });
       toast.success("Password changed");
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to change the password");
     },
   });
+
+/** New recovery codes (needs a code from the authenticator) → data.recoveryCodes, shown once. */
+export const useRegenerateRecoveryCodes = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: regenerateRecoveryCodesApi,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["backoffice", "me"] });
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || "Failed to make new recovery codes");
+    },
+  });
+};

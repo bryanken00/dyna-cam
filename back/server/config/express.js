@@ -21,6 +21,10 @@ import Database from "./database.js";
 import { httpLogger, logger, maskSensitiveData } from "./logger.js"; // your winston logger setup
 import { redactSecrets, scrubUrl } from "../src/utils/redact.js";
 import { loggerMiddleware } from "../src/middlewares/logger.middleware.js"; // Global logger middleware
+import { accessLog } from "../src/middlewares/accessLog.middleware.js"; // CR-055: JSON access log
+import { requestContext } from "../src/utils/requestContext.js"; // CR-055: IDs on every log line
+import { alertApiError } from "../src/utils/errorAlerts.js"; // CR-055: 5xx → Discord
+import { jobHealth } from "../src/utils/jobRunner.js"; // CR-055: jobs on /health
 import { trustProxySetting } from "../src/utils/trustProxy.js";
 
 const app = express();
@@ -40,27 +44,9 @@ if (process.env.NODE_ENV === "development") {
   // 1. Log all HTTP requests to the terminal (or a general Winston transport)
   app.use(morgan("dev")); // 'dev' format is concise for terminal
 } else {
-  // 2. Log only error responses (4xx and 5xx) to a specific Winston transport
-  app.use(
-    morgan(
-      (tokens, req, res) => {
-        return [
-          `[${tokens.status(req, res)}]`,
-          tokens.method(req, res),
-          scrubUrl(req.originalUrl || req.url), // BUG-046: no link tokens or query
-          "-",
-          tokens["response-time"](req, res),
-          "ms",
-        ].join(" ");
-      },
-      {
-        skip: (req, res) => res.statusCode < 400,
-        stream: {
-          write: (message) => logger.error(`HTTP Error: ${message.trim()}`),
-        },
-      }
-    )
-  );
+  // 2. CR-055: one JSON access-log line per request through the logger (requestId,
+  // companyId, accountId / playerId, venueId; URL via scrubUrl — BUG-046)
+  app.use(accessLog);
 }
 
 // cors origins
@@ -81,6 +67,8 @@ app.use(...securityHeaders(options));
 
 // Generate unique request ID for tracing (must be early in the chain)
 app.use(requestIdMiddleware);
+// CR-055: every line logged during the request carries its IDs (utils/requestContext.js)
+app.use(requestContext);
 
 // Enhanced bot protection with blocking
 app.use((req, res, next) => {
@@ -164,6 +152,8 @@ app.use(compression())
 // Apply input sanitization middleware (XSS, injection prevention)
 // This runs AFTER body parsing to sanitize all incoming data
 app.use(sanitizeMiddleware);
+// CR-055: back in the request's log context (the body parsers call next() from a stream event)
+app.use(requestContext);
 
 // Serve uploaded files — only through a signed, unexpired link (see
 // utils/file/signedUrl.js). Nothing else under /public is served.
@@ -202,13 +192,19 @@ app.use((req, res, next) => {
 
 // Health check — used by orchestrators/load balancers. No auth, no CSRF.
 // The rate limiter already whitelists paths ending in /health, /ready, /live.
+// CR-055: also each background job's last success (job_runs, shared by every API process);
+// a job not done for 5× its interval makes it `degraded` (503) for the uptime monitor.
 app.get("/health", async (req, res) => {
   const dbHealthy = await db.healthCheck().catch(() => false);
-  return res.status(dbHealthy ? 200 : 503).json({
-    status: dbHealthy ? "ok" : "degraded",
+  const jobs = dbHealthy ? await jobHealth(db).catch(() => null) : null;
+  const jobsHealthy = jobs !== null && Object.values(jobs).every((job) => job.ok);
+  const healthy = dbHealthy && jobsHealthy;
+  return res.status(healthy ? 200 : 503).json({
+    status: healthy ? "ok" : "degraded",
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
-    checks: { database: dbHealthy ? "up" : "down" },
+    checks: { database: dbHealthy ? "up" : "down", jobs: jobsHealthy ? "up" : "down" },
+    jobs: jobs || {},
   });
 });
 
@@ -268,6 +264,7 @@ app.use((err, req, res, next) => {
     }
 
     const apiError = new APIError(msg, 500);
+    apiError.original = err; // CR-055: the alert names the real error, not "Internal Server Error"
     return next(apiError); // Re-throw as an APIError
   }
 
@@ -316,14 +313,16 @@ app.use((err, req, res, _next) => {
   if (statusCode >= 500) {
     logger.error("API Error (5xx)", {
       requestId: req.requestId,
-      message: err.message,
+      message: (err.original || err).message,
       statusCode,
-      stack: err.stack,
+      stack: (err.original || err).stack,
       method: req.method,
       url: scrubUrl(req.originalUrl),
       ip: req.ip,
       userAgent: req.get("User-Agent"),
     });
+    // CR-055: a Discord alert (scrubbed, at most one per kind per 10 minutes; never awaited)
+    alertApiError(req, err.original || err, statusCode);
   } else if (statusCode >= 400) {
     // Log 4xx client errors to combined log (info level)
     logger.info("API Error (4xx)", {
