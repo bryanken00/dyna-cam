@@ -38,7 +38,7 @@
 
 - [x] BUG-047: day grid, Bookings stats and tournament page stay current
 - [x] BUG-048: no double taps while Xendit loads; requests time out; a failed page load keeps the deep link; date change shows loading
-- [ ] Tried in a browser: the day grid after an Open Play change, a live tournament on two tabs, the player app throttled to Slow 3G
+- [x] Tried in a browser: the day grid after an Open Play change, a live tournament on two tabs, the player app throttled to Slow 3G — 2026-12-03, all pass (see BUG-047 / BUG-048 `fix.md`)
 
 ## Phase 5 · Player booking on phones (branch `cr/review-2026-12-03-player`)
 

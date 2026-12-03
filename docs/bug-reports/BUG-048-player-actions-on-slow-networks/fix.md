@@ -4,7 +4,7 @@
 
 ## Confirm
 
-- [ ] Reproduced items 1–4 with DevTools "Slow 3G" / offline — confirmed from the code; not run throttled
+- [x] Reproduced items 1–4 with DevTools "Slow 3G" / offline — confirmed from the code; the fixed behaviour run throttled 2026-12-03 (below)
 - [x] Root cause confirmed in bug.md
 
 ## Fix (one line per item in bug.md)
@@ -22,6 +22,10 @@
 ## Wrap-up
 
 - [x] `cd web-app && npm run lint && npm run build` passes
-- [ ] The steps in bug.md no longer reproduce on a throttled phone — to try on a phone (DevTools Slow 3G)
+- [x] The steps in bug.md no longer reproduce on a throttled phone — 2026-12-03, a 360×740 browser on Slow 3G (2 s latency, 400 kbps), not a real phone:
+  - **Busy until the page leaves:** Open Play Join and Pay now stay busy until the page leaves (about 4.1 s). Three extra taps sent no extra request, and the button is usable again after Back.
+  - **Request timeout:** a request held open gives up at 25.2 s with "Couldn't reach DGSports — check your connection."
+  - **Failed page download:** a blocked page download shows "Couldn't load this page" on the same URL, and Try again opens the booking.
+  - **Book page date change:** "Updating…" shows, and the grid is dimmed and untappable until the new day's hours arrive (2.1 s).
 - [x] Changelog entry added (`type: fixed`, `ref: BUG-048`)
 - [x] `bug.md` status set to `Fixed`, Resolution filled
