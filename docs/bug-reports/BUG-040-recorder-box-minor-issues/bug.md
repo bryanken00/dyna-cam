@@ -1,6 +1,6 @@
 # BUG-040 · Recorder box minor issues (system review 2026-12-03)
 
-> **Status:** Open · **Severity:** Low · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
+> **Status:** Fixed · **Severity:** Low · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
 > **Fix checklist:** [fix.md](fix.md)
 > **Source:** [system review 2026-12-03](../../system-review-2026-12-03.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md)
 
@@ -65,4 +65,4 @@ As listed in the summary.
 
 ## Resolution
 
-—
+Sync keeps one timer per loop; a restream that ignores the re-sign SIGTERM is SIGKILLed after 5 s; RTSP passwords with `/`, `@` or a space are masked; enroll-key messages point at the back office; camera refusal counts survive restarts (`refusals.json`) and pm2 restarts with exponential backoff.

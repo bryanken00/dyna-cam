@@ -1,6 +1,6 @@
 # BUG-038 · Recorder box can lose its kept game videos
 
-> **Status:** Open · **Severity:** Critical · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
+> **Status:** Fixed · **Severity:** Critical · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
 > **Fix checklist:** [fix.md](fix.md)
 > **Source:** [system review 2026-12-03](../../system-review-2026-12-03.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md)
 
@@ -72,4 +72,4 @@ As in the summary: the videos are deleted, the store stays broken, or the copy r
 
 ## Resolution
 
-—
+`writeJsonAtomic` now fsyncs the temp file and its folder. At start-up a kept-video folder the list doesn't name is listed again from its new `meta.json` (or folder name) instead of deleted, and the next fresh `/config` decides. `VideoStore.save()` chains past a failed write. Unhandled job-step errors back off (5 s → 5 min); a file already in the store is never copied again; and a Drive upload error forgets the kept copy only when the file itself is gone or short (`ENOENT` / `SHORT_READ`). The power-cut corruption itself stays a hypothesis until tried on box hardware; the code no longer deletes anything because of it.

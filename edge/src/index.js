@@ -12,7 +12,12 @@ import {
   loadEnvFile,
   USER_AGENT,
 } from "./config.js";
-import { CredentialsError, markRevoked, resolveCredentials } from "./credentials.js";
+import {
+  CredentialsError,
+  markRevoked,
+  resolveCredentials,
+  RevocationWatch,
+} from "./credentials.js";
 import { ffmpegMajorVersion } from "./ffmpeg.js";
 import { makeGameFile } from "./game.js";
 import { makePrivate, PRIVATE_UMASK, setupWarnings } from "./hardening.js";
@@ -280,15 +285,29 @@ async function main() {
     await recorders.stopAll();
   };
 
-  // A 401: the box was revoked. Stop recording and job work, forget the token
-  // and the cached config, write revoked.json (no automatic re-enrolment —
-  // a person deletes it), then exit.
+  // BUG-037: the API refusing the token (its own TOKEN_INVALID) counts as a
+  // revocation only once it has lasted REVOCATION_GRACE_MS with nothing getting
+  // through; until then recording goes on. Then: stop recording and job work,
+  // forget the token and the cached config, write revoked.json (no automatic
+  // re-enrolment — a person deletes it), and exit.
+  const revocation = await new RevocationWatch({
+    dataDir: settings.dataDir,
+    log: enrollLog,
+  }).load();
+  api.onAuthorized = () => {
+    revocation.accepted().catch(() => {});
+  };
   api.onUnauthorized = () => {
     if (shuttingDown) return;
-    shuttingDown = true;
-    stopWork()
-      .then(() => markRevoked({ settings, device: creds.device }))
-      .then((message) => exitAfterPause(message, enrollLog))
+    revocation
+      .refused()
+      .then((revoked) => {
+        if (!revoked || shuttingDown) return undefined;
+        shuttingDown = true;
+        return stopWork()
+          .then(() => markRevoked({ settings, device: creds.device }))
+          .then((message) => exitAfterPause(message, enrollLog));
+      })
       .catch((err) => {
         log.error("could not record the revocation", err);
         process.exit(1);

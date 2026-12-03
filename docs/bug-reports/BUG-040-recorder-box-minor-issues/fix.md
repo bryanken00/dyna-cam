@@ -4,26 +4,26 @@
 
 ## Confirm
 
-- [ ] Each of the five items reproduced (unit test or log check) and its root cause confirmed in bug.md
+- [x] Each of the five items reproduced (unit test or log check) and its root cause confirmed in bug.md
 
 ## Fix
 
-- [ ] 1 · `sync.js`: keep one timer handle per loop (overwrite instead of push); `stop()` clears those; test that `timers` stays at 2 after many runs
-- [ ] 2 · `restream.js`: after a re-sign SIGTERM, SIGKILL the child if it hasn't exited within 5 s (as `stop()` does); test with a fake child that ignores SIGTERM
-- [ ] 3 · `util.js` `maskCredentials`: mask up to the last `@` before the host (e.g. `([^\s@]*(?:@[^\s@]*)*)@` scoped to the URL), so passwords with `/`, space or `@` are hidden; tests for each case
-- [ ] 4 · `credentials.js`, `config.js`: messages say "the company's enroll key from the back office (Companies → Enroll key)" instead of `RECORDER_ENROLL_KEY`; update `edge/README.md` / `.env.example` wording if they still use the old name
-- [ ] 5 · `recorder.js`: save each camera's refusal count and next-allowed time in `DATA_DIR` (atomic write), read on start; `ecosystem.config.cjs`: add `exp_backoff_restart_delay`; test that a restart keeps the slow retry
+- [x] 1 · `sync.js`: `timers` is a Map with one handle per loop, replaced on each run; `stop()` clears them; `test/sync.test.js` runs the loops ~300 times and still has 2
+- [x] 2 · `restream.js`: after a re-sign SIGTERM, SIGKILL if the child hasn't exited within 5 s; test with a fake child that ignores SIGTERM
+- [x] 3 · `util.js` `maskCredentials`: an rtsp userinfo runs to its last `@` (passwords with `/` or `@`); `registerUrlPassword` registers each camera's password (raw and decoded) when a recorder starts, so one with a space is masked too; other URLs still stop at the first `/`; tests for each case
+- [x] 4 · `credentials.js`, `config.js`: messages name "the company's enroll key (back office → Companies → the company → Enroll key)" instead of `RECORDER_ENROLL_KEY`; the 403 message no longer says enrolment is "turned off" (the API has no such switch now); `edge/README.md` and `.env.example` already used the new wording
+- [x] 5 · `recorder.js`: each camera's refusal count, next-allowed time and message saved in its buffer folder (`refusals.json`, atomic, tied to a hash of the camera address), read on start; a good run deletes it; `ecosystem.config.cjs`: `exp_backoff_restart_delay: 5000` instead of a flat `restart_delay`; tests that a restart keeps the slow retry and a new address starts over
 
 ## Check nothing else broke
 
-- [ ] Searched `edge/src` for other `.push(setTimeout(` patterns
-- [ ] A camera that signs in fine after a refusal still resets its count (BUG-002 behaviour)
-- [ ] Normal restream stop and stall restart unchanged
+- [x] Searched `edge/src` for other `.push(setTimeout(` patterns — none
+- [x] A camera that signs in fine after a refusal still resets its count (BUG-002 behaviour) and now deletes the saved file (test)
+- [x] Normal restream stop and stall restart unchanged (existing restream tests; smoke restreams)
 
 ## Wrap-up
 
-- [ ] `cd edge && npm run lint && npm test` passes
-- [ ] `cd edge && npm run smoke` passes (recorder changed)
-- [ ] The steps in bug.md no longer reproduce
-- [ ] Changelog entry added (`type: fixed`, `ref: BUG-040`)
-- [ ] `bug.md` status set to `Fixed`, Resolution filled
+- [x] `cd edge && npm run lint && npm test` passes
+- [x] `cd edge && npm run smoke` passes (recorder changed)
+- [x] The steps in bug.md no longer reproduce
+- [x] Changelog: unreleased, so a Dev-notes line in `2026-11-25-secure-recorder-box.md` (CR-044)
+- [x] `bug.md` status set to `Fixed`, Resolution filled

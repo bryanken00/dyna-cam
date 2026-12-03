@@ -3,6 +3,16 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { isLoopbackHost, truncate } from "./util.js";
 
+/** The API's code for an unknown or revoked device token (deviceAuth.middleware.js). */
+const TOKEN_INVALID = "TOKEN_INVALID";
+
+/**
+ * BUG-037: only the API's own "token invalid" can mean revoked — a bare 401
+ * from a proxy, firewall or captive portal is a passing error.
+ */
+const isTokenRefusal = (res, envelope) =>
+  res.status === 401 && envelope?.success === false && envelope?.code === TOKEN_INVALID;
+
 /**
  * Error from the device API. `status` is the HTTP status, or 0 when the
  * request never got an answer (offline, DNS, timeout).
@@ -299,7 +309,9 @@ function driveCalls(fetchImpl, userAgent) {
  * each method returns `data` and throws ApiError otherwise.
  *
  * The token can be set later (`setToken`, after enrolling). `onUnauthorized` is
- * called on every 401 from a device route — a revoked box (index.js).
+ * called on a 401 from a device route that is the API's own envelope with code
+ * TOKEN_INVALID (BUG-037: never a bare 401), `onAuthorized` on every answer the
+ * token got through; index.js decides when refusals add up to a revocation.
  */
 export function createApi({
   apiUrl,
@@ -311,7 +323,7 @@ export function createApi({
   const base = `${apiUrl}/api/v1/device`;
   const apiOrigin = new URL(apiUrl).origin;
   let token = deviceToken;
-  const hooks = { onUnauthorized };
+  const hooks = { onUnauthorized, onAuthorized: null };
   const headersFor = (auth = true) => ({
     ...(auth && token ? { Authorization: `Device ${token}` } : {}),
     "User-Agent": userAgent,
@@ -346,9 +358,10 @@ export function createApi({
     );
     const envelope = parseEnvelope(text);
     if (!res.ok || !envelope || envelope.success === false) {
-      if (res.status === 401 && auth) hooks.onUnauthorized?.();
+      if (auth && isTokenRefusal(res, envelope)) hooks.onUnauthorized?.();
       throw envelopeError(method, pathname, res, envelope);
     }
+    if (auth && token) hooks.onAuthorized?.();
     return envelope.data ?? {};
   }
 
@@ -361,6 +374,10 @@ export function createApi({
 
     set onUnauthorized(fn) {
       hooks.onUnauthorized = fn;
+    },
+    /** After every answer the token got through (BUG-037: clears a refusal). */
+    set onAuthorized(fn) {
+      hooks.onAuthorized = fn;
     },
 
     /**

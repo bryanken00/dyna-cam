@@ -12,11 +12,11 @@
 
 ## Phase 1 · Recorder box data safety (branch `fix/review-2026-12-03-box`)
 
-- [ ] BUG-038: kept videos survive a power cut and a failed write; no folder deleted at boot; no copy loop; kept copy forgotten only for file errors
-- [ ] BUG-037: only a repeated `TOKEN_INVALID` from the API revokes the box; recording continues meanwhile
-- [ ] BUG-039: live links serve only the current live window
-- [ ] BUG-040: every line of its `fix.md` ticked
-- [ ] `cd edge && npm run lint && npm test && npm run smoke` passes
+- [x] BUG-038: kept videos survive a power cut and a failed write; no folder deleted at boot; no copy loop; kept copy forgotten only for file errors
+- [x] BUG-037: only a repeated `TOKEN_INVALID` from the API revokes the box; recording continues meanwhile
+- [x] BUG-039: live links serve only the current live window
+- [x] BUG-040: every line of its `fix.md` ticked
+- [x] `cd edge && npm run lint && npm test && npm run smoke` passes
 - [ ] Box release tried on one pilot venue for a day, then rolled out
 
 ## Phase 2 · Production safety (branch `fix/review-2026-12-03-deploy`)

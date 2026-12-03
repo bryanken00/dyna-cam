@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { backoffMs, maskCredentials, safeId, truncate } from "../src/util.js";
+import { backoffMs, maskCredentials, registerUrlPassword, safeId, truncate } from "../src/util.js";
 
 describe("maskCredentials", () => {
   it("hides the password of an RTSP URL but keeps the user and host", () => {
@@ -27,6 +27,23 @@ describe("maskCredentials", () => {
         "PUT https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=ABpAL-xyz_123 failed"
       ),
       "PUT https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=**** failed"
+    );
+  });
+
+  it("BUG-040: covers a camera password with a slash, and one with a space once registered", () => {
+    assert.equal(
+      maskCredentials("rtsp://admin:pa/ss@10.0.0.9:554/stream1 timed out"),
+      "rtsp://admin:***@10.0.0.9:554/stream1 timed out"
+    );
+    assert.doesNotMatch(maskCredentials("rtsp://admin:a/b/c@cam/x"), /a\/b\/c/);
+    // A space splits the URL in a log line: the registered password is still hidden
+    registerUrlPassword("rtsp://admin:my pass99@10.0.0.7/stream2");
+    const line = maskCredentials("Error opening rtsp://admin:my pass99@10.0.0.7/stream2");
+    assert.doesNotMatch(line, /my pass99|pass99/);
+    // Other URLs still stop at the first "/"
+    assert.equal(
+      maskCredentials("GET https://api.example/x?email=a@b.com"),
+      "GET https://api.example/x?email=a@b.com"
     );
   });
 

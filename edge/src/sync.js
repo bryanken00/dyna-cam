@@ -49,7 +49,7 @@ export class DeviceSync {
     this.logoDir = path.join(settings.dataDir, "logo");
     this.config = null;
     this.logo = { key: null, path: null };
-    this.timers = [];
+    this.timers = new Map(); // loop label → its one pending timer
     this.abort = new AbortController();
   }
 
@@ -220,6 +220,11 @@ export class DeviceSync {
     return busy ? Math.min(seconds, 15) : seconds;
   }
 
+  /**
+   * One timer handle per loop, replaced on each run (BUG-040: pushing a new one
+   * every run grew the list by thousands a day until pm2's memory limit
+   * restarted the box).
+   */
   startTimers() {
     const every = (seconds, label, fn) => {
       const run = async () => {
@@ -229,10 +234,11 @@ export class DeviceSync {
           if (!this.abort.signal.aborted) this.log.warn(`${label} failed`, err);
         }
         if (!this.abort.signal.aborted) {
-          this.timers.push(setTimeout(run, this.interval(seconds) * 1000));
+          this.timers.set(label, setTimeout(run, this.interval(seconds) * 1000));
         }
       };
-      this.timers.push(
+      this.timers.set(
+        label,
         setTimeout(run, label === "heartbeat" ? 2000 : this.interval(seconds) * 1000)
       );
     };
@@ -242,6 +248,6 @@ export class DeviceSync {
 
   stop() {
     this.abort.abort();
-    for (const timer of this.timers) clearTimeout(timer);
+    for (const timer of this.timers.values()) clearTimeout(timer);
   }
 }

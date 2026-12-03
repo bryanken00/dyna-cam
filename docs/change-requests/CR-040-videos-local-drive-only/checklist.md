@@ -26,6 +26,6 @@
 - [ ] `cd edge && npm run lint && npm test && npm run smoke` passes
 - [ ] `cd app && npx expo-doctor@latest && npx expo export --platform android --clear` passes
 - [ ] Migration applied, or noted as pending for deploy
-- [ ] Changelog entry added (`ref: CR-040`)
+- [ ] Changelog entry added (`ref: CR-040`) — mention BUG-038 (kept videos survive a damaged list, a full disk and a failed save; noted for now in the CR-003 entry)
 - [ ] Requester shown the result and signed off
 - [ ] `request.md` status set to `Done`

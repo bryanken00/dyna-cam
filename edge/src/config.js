@@ -62,7 +62,7 @@ const bool = (env, name, fallback) => {
   throw new ConfigError(`${name} must be true or false (got "${env[name]}")`);
 };
 
-/** The API's enrol key is at least this long (back: RECORDER_ENROLL_KEY). */
+/** A company's enroll key is at least this long (made in the back office, PLAN-008 phase F). */
 export const ENROLL_KEY_MIN = 32;
 const VENUE_ID = /^[A-Za-z0-9-]{1,50}$/;
 
@@ -77,13 +77,13 @@ export function parseEnrollment(env, dataDir, { hostname = os.hostname } = {}) {
   const enrolled = fs.existsSync(path.join(dataDir, "device.json"));
   if (!enrollKey && !enrolled) {
     throw new ConfigError(
-      "Missing ENROLL_KEY. Set ENROLL_KEY (the API's RECORDER_ENROLL_KEY) and VENUE_ID " +
+      "Missing ENROLL_KEY. Set ENROLL_KEY (the company's enroll key (back office → Companies → the company → Enroll key)) and VENUE_ID " +
         "(Setup → Venues → the venue → Copy ID) in .env — see .env.example."
     );
   }
   if (enrollKey && enrollKey.length < ENROLL_KEY_MIN) {
     throw new ConfigError(
-      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the API's RECORDER_ENROLL_KEY`
+      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the company's enroll key (back office → Companies → the company → Enroll key)`
     );
   }
   if (enrollKey && !venueId) {

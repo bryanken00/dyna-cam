@@ -44,7 +44,12 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   `User-Agent: DynaCamRecorder/<version>`. The API returns 403 for a missing UA or one containing
   bot, crawler, spider or scraper.
 - Envelope → `data`; failures throw `ApiError` (`status` 0 = no answer).
-- Errors: **404/409** clip gone or done → drop (game uploads: see below — a 409 may be a resume). **401**: the box was revoked — stop all work, delete
+- Errors: **404/409** clip gone or done → drop (game uploads: see below — a 409 may be a resume). **401**: only
+  the API's own envelope with `code: "TOKEN_INVALID"` counts (`api.js` `isTokenRefusal`; a bare 401 from a
+  proxy/firewall is a passing, retryable error) and only once it has lasted **10 min** with no accepted
+  request in between (`RevocationWatch`, BUG-037; first refusal kept in `token-refused.json` across
+  restarts, a refusal after a quiet spell > 10 min starts over). Until then: log, retry slowly, keep
+  recording. Then the box was revoked — stop all work, delete
   device.json + config cache, write `revoked.json` (`{ revokedAt, deviceId, name }`, 0600), log "This box was
   revoked — delete …/revoked.json (and check .env) to enrol it again", wait 1 min, exit 1. **429** →
   `Retry-After`. **0/5xx** → exponential backoff. Other 4xx on upload → `POST /fail` with `Upload rejected: <detail>`.
@@ -52,7 +57,8 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   201 `{ token, device, venue }` → device.json. **400/422** final: hash of (key, venue) kept, never resent
   until `.env` changes. **403** (`ENROLLMENT_DISABLED`) / **404** → retry every 5 min. **429** → `Retry-After`
   or 60 s. 0/5xx → backoff 2 s → 5 min. Never enrol while `revoked.json` exists (log, wait 1 min, exit 1).
-  A person-must-act exit always waits a minute first (pm2 `restart_delay` is only 5 s).
+  A person-must-act exit always waits a minute first (pm2 restarts with `exp_backoff_restart_delay`
+  from 5 s).
 - Never log a token or key: `dcb_…` masked; `ENROLL_KEY` is `registerSecret`ed so `maskCredentials`
   (every log line) hides it.
 - `logoUrl` is signed and **relative** (`new URL(logoUrl, API_URL)`, token only to the API's own
@@ -120,6 +126,14 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   (checked with each `/config` and every 5 min). Under `DISK_CRITICAL_MB`: oldest on Drive first, then
   the oldest of the rest (logged as an error). Every removal → `POST …/box-deleted` (404 = done; else
   retried). An API without `keepVideos` removes nothing.
+- **A kept game file is never lost to a bad list** (BUG-038): `adopt` also writes `videos/<id>/meta.json`;
+  at start-up a folder `videos.json` doesn't name (missing / corrupt after a power cut) is **listed
+  again** from its meta.json or folder name — never deleted while it holds `game.mp4` — and the next
+  fresh `/config` decides. `VideoStore.save` chains like `queue.js` (one failed write doesn't break the
+  next). Only `ENOENT` / `SHORT_READ` mean the file itself is bad (`forget` + make it again); any other
+  error sending to Drive keeps the copy and backs off. An error a job step doesn't handle
+  (`stepFailed`) backs off 5 s → 5 min — a whole-game copy is never redone every second; a job back at
+  `waiting` whose file is already in the store sends that copy.
 - Heartbeat `system` (CR-008, `health.js` `sampleHealth`, optional on the API): `diskFreeMb`/`diskTotalMb`
   (`fs.statfs` of `DATA_DIR`), `memFreeMb`/`memTotalMb`, `load1`, `cpus`, `uptimeSeconds`, `clockOffsetMs`
   (server − box, from `/config` and the heartbeat reply's `serverTime`), `pendingClips`/`pendingGames`/
@@ -157,7 +171,9 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
 - **Never `-use_wallclock_as_timestamps`**: it clumps frames that arrive together and the clip
   encoder drops them (half the frame rate). Keep the camera's timestamps.
 - **Mask credentials** (`maskCredentials`) in every log line and heartbeat message — RTSP passwords
-  and RTMP stream keys (≤ last 4 chars shown; `maskStreamKey` on every stderr line).
+  and RTMP stream keys (≤ last 4 chars shown; `maskStreamKey` on every stderr line). An rtsp
+  userinfo runs to its last `@` (a `/` or `@` in the password is covered), and each camera's password
+  is `registerUrlPassword`ed so one with a space is masked too (BUG-040).
 - **One RTSP connection per camera** (a C200 refuses a second): probes, previews and streams read
   the buffer (segment files / the live view). **The recorder has one output, the segment muxer —
   never a tee, never RTMP**; a stream change never restarts a recorder. Recorders log `level+warning`.
@@ -200,6 +216,9 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   ENDLIST. Segments come from the wall-clock time line (`readReplaySegments` → `buildTimeline`, timing files
   read, never moved); their URIs carry the replay query and are served only when named inside the stretch
   (`segmentInReplay`, 120 s slack before it). Nothing recorded there → 404. A live link can't ask for one.
+- **A live link serves only the live window** (BUG-039, `segmentInLiveWindow`): a segment the live playlist
+  lists now, or ≤ 30 s older than its oldest — never a court's earlier footage. Names are compared with
+  each other, never with the clock (Windows names lag it).
 - Buffer files restart their clock at 0 (`reset_timestamps`): segments are served with PTS/DTS/PCR
   + the csv content start (90 kHz) — a Transform over `createReadStream`, in place, no remux.
 - Heartbeat: `live: { url: "http(s)://<LIVE_HOST | first private IPv4>:<port>", key } | null`.
@@ -214,7 +233,7 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
 - **Every stream is a restream** of the box's OWN signed live playlist (`LiveView.localPlaylistUrl(courtId,
   exp, camera)`): the venue's court stream (`courts[].stream`, runs while the court is recorded, `exp` =
   now + 24 h) and a player's (`sessions[].stream`, in `[startMs, endMs)`, `exp` = end + 10 min); re-signed
-  with a restart 1 min before expiry. Input `-extension_picky 0 -live_start_index -3 -re`.
+  with a restart 1 min before expiry (SIGTERM, then SIGKILL after 5 s if ffmpeg ignores it — BUG-040). Input `-extension_picky 0 -live_start_index -3 -re`.
   **Never** touch or restart the recorder, never a camera connection.
 - CAM1/CAM2: `-map 0:v:0 -map 0:a? -c:v copy -c:a aac -ar 44100 -b:a 96k -f flv -flvflags no_duration_filesize`.
   STACKED: both cameras' playlists → each `scale=1280:720:force_original_aspect_ratio=decrease,pad,fps=<slower ≤ 30>`
@@ -254,7 +273,10 @@ pull them away; a game folder keeps `game.mp4` + `thumb.jpg` until `/finish`), `
 game jobs with their phase),
 `videos/` (CR-040: kept game files + `videos.json`), `config.json` (mode 600, holds camera passwords), `device.json` (0600, the token), `enroll-refused.json`
 (hashes), `revoked.json` (0600, blocks enrolment until a person deletes it), `live-key` (mode 600) and `logo/`. Every JSON write is atomic
-(`writeJsonAtomic`). Folder names from IDs go through `safeId`.
+(`writeJsonAtomic`: temp file + fsync + rename + folder fsync, BUG-038). Folder names from IDs go
+through `safeId`. A camera's refused sign-ins (BUG-002 slow retries) are kept in its buffer folder's
+`refusals.json` (tied to a hash of its address) so a restart or crash loop never signs in again early
+(BUG-040).
 
 ## Verification (run in `edge/` before reporting done)
 

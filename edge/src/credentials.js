@@ -17,13 +17,24 @@ import { backoffMs, sleep as defaultSleep, readJson, writeJsonAtomic } from "./u
  * (they count towards the API's pause for everyone); changing either in .env
  * tries again.
  *
- * A revoked box (401) writes DATA_DIR/revoked.json and never enrols again by
- * itself: a person deletes that file. The token and the key are never logged.
+ * A revoked box writes DATA_DIR/revoked.json and never enrols again by itself:
+ * a person deletes that file. The token and the key are never logged.
+ *
+ * BUG-037: "revoked" means the API itself (its JSON envelope with code
+ * TOKEN_INVALID — never a bare 401 from a proxy or firewall) has refused the
+ * token for at least REVOCATION_GRACE_MS, with no accepted request in between
+ * (`RevocationWatch`). Until then the box keeps recording on its cached config.
  */
 
 export const DEVICE_FILE = "device.json";
 export const REVOKED_FILE = "revoked.json";
 export const REFUSED_FILE = "enroll-refused.json";
+/** BUG-037: when the API first refused the token (survives a restart). */
+export const SUSPECT_FILE = "token-refused.json";
+/** How long the API must keep refusing the token before the box counts as revoked. */
+export const REVOCATION_GRACE_MS = 10 * 60_000;
+/** The API's code for an unknown or revoked device token (deviceAuth.middleware.js). */
+export const TOKEN_INVALID = "TOKEN_INVALID";
 /** Enrolment turned off on the API (403), or no answer: try again this often at most. */
 export const ENROLL_RETRY_MAX_MS = 5 * 60_000;
 
@@ -65,7 +76,7 @@ export async function markRefused(dataDir, enrollKey, venueId) {
 }
 
 const REFUSED_HINT =
-  "Check that ENROLL_KEY is exactly the API's RECORDER_ENROLL_KEY and VENUE_ID is the venue's ID " +
+  "Check that ENROLL_KEY is exactly the company's enroll key (back office → Companies → the company → Enroll key) and VENUE_ID is that company's venue's ID " +
   "(Admin → Setup → Venues → the venue → Copy ID), then restart.";
 
 /**
@@ -92,7 +103,7 @@ export async function enroll({ settings, api, agentVersion, log, sleep = default
       if (err.status === 403) {
         delay = ENROLL_RETRY_MAX_MS;
         log.error(
-          "Enrolment is turned off on the API (RECORDER_ENROLL_KEY is not set there) — trying again in 5 min"
+          "The API refused enrolment (403) — check that the company has an enroll key in the back office and is active; trying again in 5 min"
         );
       } else if (err.status === 404) {
         delay = ENROLL_RETRY_MAX_MS;
@@ -160,7 +171,64 @@ export async function resolveCredentials({
 }
 
 /**
- * After a 401 on the stored token: forget it and the cached config (it holds
+ * BUG-037: tells a real revocation from a passing refusal. `refused()` on each
+ * TOKEN_INVALID answer → true once the API has refused the token for the whole
+ * grace period; `accepted()` on any answer the token got through clears it.
+ * The first refusal is kept in DATA_DIR, so a restart doesn't restart the
+ * count — but a refusal after a quiet spell longer than the grace period
+ * starts a new count (a stale one from days ago must not revoke at once).
+ */
+export class RevocationWatch {
+  constructor({ dataDir, log, graceMs = REVOCATION_GRACE_MS, now = () => Date.now() }) {
+    this.file = path.join(dataDir, SUSPECT_FILE);
+    this.log = log;
+    this.graceMs = graceMs;
+    this.now = now;
+    this.since = null;
+    this.lastAt = null;
+    this.loggedAt = 0;
+  }
+
+  async load() {
+    const saved = await readJson(this.file, null).catch(() => null);
+    if (Number.isFinite(saved?.since)) {
+      this.since = saved.since;
+      this.lastAt = Number.isFinite(saved.lastAt) ? saved.lastAt : saved.since;
+    }
+    return this;
+  }
+
+  /** The API refused the token (TOKEN_INVALID). → true when it counts as revoked. */
+  async refused() {
+    const now = this.now();
+    if (this.since === null || now - this.lastAt > this.graceMs) this.since = now;
+    this.lastAt = now;
+    await writeJsonAtomic(this.file, { since: this.since, lastAt: now }).catch(() => {});
+    const lasted = now - this.since;
+    if (lasted >= this.graceMs) return true;
+    if (now - this.loggedAt >= 60_000) {
+      this.loggedAt = now;
+      const left = Math.ceil((this.graceMs - lasted) / 60_000);
+      this.log?.warn(
+        `the API refuses this box's token — still recording; if it keeps refusing it for ${left} more min the box counts as revoked`
+      );
+    }
+    return false;
+  }
+
+  /** A request got through with the token: any refusal so far was passing. */
+  async accepted() {
+    if (this.since === null) return;
+    this.since = null;
+    this.lastAt = null;
+    this.loggedAt = 0;
+    this.log?.info("the API accepts this box's token again");
+    await fsp.rm(this.file, { force: true }).catch(() => {});
+  }
+}
+
+/**
+ * After the API refused the stored token for the grace period: forget it and the cached config (it holds
  * the venue's camera passwords), and write revoked.json so the box doesn't
  * enrol again by itself. → the message to log.
  */
@@ -176,5 +244,6 @@ export async function markRevoked({ settings, device = null, now = () => Date.no
     },
     0o600
   );
+  await fsp.rm(path.join(settings.dataDir, SUSPECT_FILE), { force: true });
   return revokedMessage(settings.dataDir);
 }

@@ -13,7 +13,10 @@ import {
   markRevoked,
   REFUSED_FILE,
   resolveCredentials,
+  REVOCATION_GRACE_MS,
+  RevocationWatch,
   REVOKED_FILE,
+  SUSPECT_FILE,
 } from "../src/credentials.js";
 import { createLogger } from "../src/log.js";
 import { maskCredentials, registerSecret } from "../src/util.js";
@@ -136,7 +139,7 @@ describe("enrolling: errors", () => {
     assert.equal(api.calls[1].venueId, "ven-2");
   });
 
-  it("enrolment off on the API (403) retries every 5 min with a clear log", async () => {
+  it("enrolment refused (403) retries every 5 min with a clear log", async () => {
     const sleeps = [];
     const api = fakeApi([
       apiError(403, { code: "ENROLLMENT_DISABLED" }),
@@ -147,7 +150,7 @@ describe("enrolling: errors", () => {
     assert.equal(data.token, ENROLLED.token);
     assert.deepEqual(sleeps, [ENROLL_RETRY_MAX_MS, ENROLL_RETRY_MAX_MS]);
     assert.equal(ENROLL_RETRY_MAX_MS, 300_000);
-    assert.match(logged.join("\n"), /Enrolment is turned off on the API/);
+    assert.match(logged.join("\n"), /refused enrolment \(403\).*enroll key in the back office/);
     await assert.rejects(
       fs.access(path.join(dir, REFUSED_FILE)),
       "403 isn't remembered as refused"
@@ -239,5 +242,55 @@ describe("masking", () => {
     assert.ok(!lines[0].includes(secret));
     registerSecret("short"); // too short to register: nothing breaks
     assert.equal(maskCredentials("short"), "short");
+  });
+});
+
+describe("BUG-037: revoked only after the API keeps refusing the token", () => {
+  const MIN = 60_000;
+  const watch = (clock) => new RevocationWatch({ dataDir: dir, log, now: () => clock.t }).load();
+
+  it("one refusal is not a revocation; refusals for the whole grace period are", async () => {
+    const clock = { t: NOW };
+    const w = await watch(clock);
+    assert.equal(await w.refused(), false);
+    clock.t += 5 * MIN;
+    assert.equal(await w.refused(), false);
+    clock.t = NOW + REVOCATION_GRACE_MS;
+    assert.equal(await w.refused(), true);
+  });
+
+  it("an accepted request in between starts the count again", async () => {
+    const clock = { t: NOW };
+    const w = await watch(clock);
+    await w.refused();
+    clock.t += 9 * MIN;
+    await w.accepted();
+    await assert.rejects(fs.access(path.join(dir, SUSPECT_FILE)));
+    clock.t += 2 * MIN;
+    assert.equal(await w.refused(), false);
+  });
+
+  it("the count survives a restart", async () => {
+    const clock = { t: NOW };
+    await (await watch(clock)).refused();
+    clock.t += 6 * MIN;
+    await (await watch(clock)).refused();
+    clock.t = NOW + REVOCATION_GRACE_MS + 1;
+    assert.equal(await (await watch(clock)).refused(), true);
+  });
+
+  it("a refusal after a long quiet spell starts a new count (no revocation at once)", async () => {
+    const clock = { t: NOW };
+    await (await watch(clock)).refused();
+    clock.t += 3 * 24 * 60 * MIN;
+    assert.equal(await (await watch(clock)).refused(), false);
+  });
+
+  it("marking the box revoked clears the refusal record", async () => {
+    const clock = { t: NOW };
+    await (await watch(clock)).refused();
+    await markRevoked({ settings: { dataDir: dir }, now: () => NOW });
+    await assert.rejects(fs.access(path.join(dir, SUSPECT_FILE)));
+    await fs.access(path.join(dir, REVOKED_FILE));
   });
 });

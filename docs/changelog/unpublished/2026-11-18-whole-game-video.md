@@ -36,3 +36,4 @@ Drive connected, the game's folder gets the whole video.
   only: an over-the-air update, no new store build.
 - `edge/` (BUG-003): the game file drops the empty H.264 units some cameras send (Android RTSP
   camera apps), which otherwise made the video grey and unplayable. Still a copy, no re-encoding.
+- BUG-038 (fixed before release): `edge/` — a box no longer loses its kept game videos: `videos.json` and the queue are written with fsync, a damaged list is set aside and the videos are listed again from their folders (`meta.json`), and a full disk or other error while sending to Drive keeps the copy and retries instead of deleting it. Update the recorder box at every venue.

@@ -781,3 +781,155 @@ describe("JobRunner: delivery drive", () => {
     assert.equal(videos.get("sv-1"), null);
   });
 });
+
+// ─── BUG-038: kept videos survive a power cut, a full disk and odd errors ─────
+
+describe("BUG-038: kept game videos are never lost to a bad list or a failed write", () => {
+  const videosDir = () => path.join(dir, "videos");
+  const listFile = () => path.join(videosDir(), "videos.json");
+
+  it("a corrupt or empty videos.json: the kept videos are listed again, never deleted", async () => {
+    for (const broken of ['{"videos": {', ""]) {
+      const { store } = await makeStore();
+      await keep(store, "sv-1", 1200);
+      await keep(store, "sv-2", 800);
+      await fs.writeFile(listFile(), broken);
+      const errors = [];
+      const again = await new VideoStore({
+        dir: videosDir(),
+        api: fakeDrive(),
+        log: { ...silent, error: (m) => errors.push(m) },
+        now: () => T + 1000,
+      }).load();
+      for (const [id, size] of [
+        ["sv-1", 1200],
+        ["sv-2", 800],
+      ]) {
+        const kept = again.get(id);
+        assert.ok(kept, `${id} listed again (${JSON.stringify(broken)})`);
+        assert.equal((await fs.stat(kept.videoPath)).size, size);
+        assert.equal(kept.durationSeconds, 600, "from its meta.json");
+      }
+      assert.match(errors.join("\n"), /corrupt/);
+      const names = await fs.readdir(videosDir());
+      assert.ok(names.some((n) => n.startsWith("videos.json.corrupt-")));
+      await fs.rm(dir, { recursive: true, force: true });
+      await fs.mkdir(dir, { recursive: true });
+    }
+  });
+
+  it("a folder from an older box (no meta.json) is listed by its name; a hashed one is left alone", async () => {
+    await fs.mkdir(path.join(videosDir(), "sv-9"), { recursive: true });
+    await fs.writeFile(path.join(videosDir(), "sv-9", "game.mp4"), "x".repeat(50));
+    await fs.mkdir(path.join(videosDir(), "id-0123456789abcdef"), { recursive: true });
+    await fs.writeFile(path.join(videosDir(), "id-0123456789abcdef", "game.mp4"), "y");
+    const { store } = await makeStore();
+    const kept = store.get("sv-9");
+    assert.equal(kept.sizeBytes, 50);
+    assert.equal(kept.durationSeconds, null);
+    await fs.access(path.join(videosDir(), "id-0123456789abcdef", "game.mp4"));
+  });
+
+  it("a video listed again is kept or removed by the next fresh /config, like any other", async () => {
+    const { store } = await makeStore();
+    await keep(store, "listed");
+    await keep(store, "unlisted");
+    await fs.rm(listFile());
+    const api = fakeDrive();
+    const again = await new VideoStore({ dir: videosDir(), api, log: silent, now: () => T }).load();
+    await again.reconcile(
+      [{ sessionVideoId: "listed", keepUntilMs: T + DAY, onDrive: true }],
+      T + 1
+    );
+    assert.equal(again.get("listed").keepUntilMs, T + DAY);
+    assert.equal(again.get("unlisted"), null);
+    assert.deepEqual(api.state.deleted, ["unlisted"]);
+  });
+
+  it("one failed write (disk full) doesn't break the writes after it", async () => {
+    const { store } = await makeStore();
+    await fs.rm(listFile());
+    await fs.mkdir(path.join(listFile(), "blocker"), { recursive: true });
+    await assert.rejects(keep(store, "sv-1"));
+    await fs.rm(listFile(), { recursive: true });
+    await keep(store, "sv-2");
+    const saved = JSON.parse(await fs.readFile(listFile(), "utf8"));
+    assert.deepEqual(Object.keys(saved.videos).sort(), ["sv-1", "sv-2"]);
+  });
+
+  it("an unexpected step error backs off instead of re-running every second", async () => {
+    const { runner, queue, videos, made } = await makeRunner();
+    videos.adopt = async () => {
+      throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+    };
+    await runner.enqueue(driveJob());
+    runner.dispatch();
+    await Promise.all(runner.active.values());
+    assert.equal(made(), 1);
+    assert.equal(queue.get(KEY).stepErrors, 1);
+    assert.equal(queue.get(KEY).nextAttemptAt, T + 700_000 + 5000);
+    runner.dispatch();
+    assert.equal(runner.active.size, 0, "not run again before its time");
+    assert.equal(made(), 1);
+  });
+
+  it("the file moved into the store but the list wasn't saved: carries on, no second copy", async () => {
+    const { runner, queue, videos, made } = await makeRunner();
+    const save = videos.save.bind(videos);
+    let failed = false;
+    videos.save = () => {
+      if (failed) return save();
+      failed = true;
+      return Promise.reject(Object.assign(new Error("disk full"), { code: "ENOSPC" }));
+    };
+    await runner.enqueue(driveJob());
+    await runner.step(queue.get(KEY));
+    assert.equal(queue.get(KEY).phase, "uploading");
+    assert.equal(made(), 1);
+  });
+
+  it("a job back at waiting whose file is already in the store sends that copy", async () => {
+    const { runner, queue, made } = await makeRunner();
+    await runner.enqueue(driveJob());
+    await runner.step(queue.get(KEY));
+    await queue.update(KEY, { phase: "waiting" });
+    await runner.step(queue.get(KEY));
+    assert.equal(queue.get(KEY).phase, "uploading");
+    assert.equal(made(), 1);
+  });
+
+  it("an error that isn't the file's (ENOSPC, EMFILE) keeps the copy and tries again later", async () => {
+    for (const code of ["ENOSPC", "EMFILE"]) {
+      const api = fakeDrive({
+        script: {
+          chunk: (n) => (n === 1 ? Object.assign(new Error(code), { code }) : undefined),
+        },
+      });
+      const { runner, queue, videos, made } = await makeRunner({ api });
+      await runner.enqueue(driveJob());
+      await runner.step(queue.get(KEY));
+      await runner.step(queue.get(KEY));
+      assert.ok(videos.get("sv-1"), `${code}: copy kept`);
+      assert.equal(queue.get(KEY).phase, "uploading", code);
+      assert.equal(queue.get(KEY).attempts, 1);
+      assert.equal(queue.get(KEY).nextAttemptAt, T + 700_000 + 30_000);
+      await runner.step(queue.get(KEY));
+      assert.equal(queue.has(KEY), false, `${code}: sent on the next try`);
+      assert.equal(made(), 1);
+      await fs.rm(dir, { recursive: true, force: true });
+      await fs.mkdir(dir, { recursive: true });
+    }
+  });
+
+  it("a kept file shorter than recorded is made again", async () => {
+    const { runner, queue, videos, made } = await makeRunner();
+    await runner.enqueue(driveJob());
+    await runner.step(queue.get(KEY));
+    await fs.truncate(videos.get("sv-1").videoPath, 10);
+    await runner.step(queue.get(KEY));
+    assert.equal(queue.get(KEY).phase, "waiting");
+    assert.equal(videos.get("sv-1"), null);
+    await runner.step(queue.get(KEY));
+    assert.equal(made(), 2);
+  });
+});

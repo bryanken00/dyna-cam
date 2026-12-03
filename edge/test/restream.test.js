@@ -341,6 +341,31 @@ describe("Restreams (player streams): when to run", () => {
     assert.ok(Number(input.searchParams.get("exp")) * 1000 > T + 3 * 3_600_000);
     assert.notEqual(streams.statuses()[0].status, "error");
   });
+
+  it("BUG-040: an ffmpeg that ignores the re-sign SIGTERM is killed after 5 s", async () => {
+    streams.setSessions([session("a", { endMs: T + 60_000 })]);
+    await streams.tick();
+    const stuck = spawn.children[0];
+    // Stuck on an RTMP write: takes the signal, never exits
+    stuck.kill = (signal) => {
+      stuck.signals = [...(stuck.signals || []), signal];
+      if (signal === "SIGKILL") setImmediate(() => stuck.emit("close", null, signal));
+    };
+    streams.setSessions([session("a", { endMs: T + 3 * 3_600_000 })]);
+    clock.now = T + 60_000 + 600_000 - 59_000;
+    await streams.tick();
+    assert.deepEqual(stuck.signals, ["SIGTERM"]);
+    clock.now += 4000;
+    await streams.tick();
+    assert.deepEqual(stuck.signals, ["SIGTERM"], "not yet");
+    clock.now += 1000;
+    await streams.tick();
+    assert.deepEqual(stuck.signals, ["SIGTERM", "SIGKILL"]);
+    await tick();
+    await streams.tick();
+    assert.equal(spawn.children.length, 2, "restarted on its new link");
+    assert.notEqual(streams.statuses()[0].status, "error");
+  });
 });
 
 describe("Restreams (player streams): status", () => {

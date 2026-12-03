@@ -103,7 +103,12 @@ The box picks its credentials in this order:
   `.env` logs a warning and ignores it.
 
 **Revoked boxes.** A box is blocked from the API's command line
-(`npm run boxes:revoke -- <name or id>` in `back/`). The revoked box:
+(`npm run boxes:revoke -- <name or id>` in `back/`). The API then refuses its token with its own
+`TOKEN_INVALID` answer. A box counts as revoked only once the API has kept refusing it for
+**10 minutes** with nothing getting through (BUG-037): a bare 401 from a proxy, firewall or
+captive portal never counts, and a short refusal (an API deployed against the wrong database for
+a minute) only logs *"the API refuses this box's token — still recording …"* while recording goes
+on. The 10 minutes are counted across restarts (`data/token-refused.json`). Then the box:
 
 1. stops recording and job work;
 2. deletes `data/device.json` and the cached camera config (it holds the camera passwords);
@@ -631,7 +636,7 @@ clip from the court's QR page.
 | *Enrolment is turned off on the API* | An older API without an enrol key. On current APIs, generate the company's key in the back office. The box retries every 5 min. |
 | *enrolling is paused by the API* | Too many wrong keys (here or anywhere). The box waits as the API asks and tries again. |
 | *This box was revoked* | It was blocked with `npm run boxes:revoke`. If that was a mistake (or it's back from repair), delete `data/revoked.json` and `pm2 restart dyna-cam-edge` — it enrols as a new box. |
-| `DEVICE TOKEN REJECTED (401)` in the log | The box was revoked; it records that in `data/revoked.json` and stops. See the row above. |
+| `DEVICE TOKEN REJECTED (401)` / *the API refuses this box's token* in the log | The API refuses the box's token. If it keeps refusing for 10 minutes the box counts as revoked, writes `data/revoked.json` and stops (see the row above); if it was a passing problem (API restored, proxy fixed), the box carries on by itself. |
 | *DEVICE_TOKEN / PAIRING_CODE in .env is no longer used* | Harmless — delete the line. Boxes enrol with `ENROLL_KEY` and `VENUE_ID` now. |
 | 403 `BOT_BLOCKED` | Something stripped the `User-Agent` (a proxy?). The box sends `DynaCamRecorder/<version>`. |
 | Court shows *Camera not reachable — check Wi-Fi/power* | Camera powered? Same network? `ping <camera-ip>`. Weak 2.4 GHz signal at the court? |

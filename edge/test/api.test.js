@@ -52,10 +52,18 @@ before(async () => {
         });
       if (req.url.endsWith("/upload"))
         return send(200, { success: true, message: "Clip uploaded", data: { status: "Ready" } });
+      // BUG-037: a proxy's bare 401, and an envelope 401 with another code
+      if (req.url.startsWith("/api/v1/device/clips/bare/")) {
+        res.writeHead(401, { "Content-Type": "text/html" });
+        return res.end("<h1>401 Authorization Required</h1>");
+      }
+      if (req.url.startsWith("/api/v1/device/clips/other/"))
+        return send(401, { success: false, message: "Nope", code: "SOMETHING_ELSE" });
       if (req.url.endsWith("/fail"))
         return send(401, {
           success: false,
           message: "This recorder box is not registered or has been revoked",
+          code: "TOKEN_INVALID",
         });
       if (req.url.startsWith("/public/uploads/logo.png")) {
         res.writeHead(200, { "Content-Type": "image/png" });
@@ -124,6 +132,31 @@ describe("device API client", () => {
     };
     await assert.rejects(client.failClip("abc", "x"), (err) => err.status === 401);
     assert.equal(calls, 1);
+  });
+
+  it("BUG-037: a bare 401 (proxy) or another code is a passing error, not a revocation", async () => {
+    let refused = 0;
+    let accepted = 0;
+    const client = createApi({
+      apiUrl: baseUrl,
+      deviceToken: "t",
+      userAgent: "DynaCamRecorder/1.0.0",
+    });
+    client.onUnauthorized = () => {
+      refused += 1;
+    };
+    client.onAuthorized = () => {
+      accepted += 1;
+    };
+    for (const clipId of ["bare", "other"]) {
+      await assert.rejects(
+        client.failClip(clipId, "x"),
+        (err) => err.status === 401 && err.isRetryable
+      );
+    }
+    assert.equal(refused, 0);
+    await client.getConfig();
+    assert.equal(accepted, 1, "an answer the token got through");
   });
 
   it("long-polls with ?wait=", async () => {

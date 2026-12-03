@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -18,9 +19,25 @@ import {
   cameraDirName,
   courtDirName,
   maskCredentials,
+  registerUrlPassword,
   safeId,
   truncate,
+  writeJsonAtomic,
 } from "./util.js";
+
+/**
+ * BUG-040: a camera's refused sign-ins in a row and when the next try is
+ * allowed, kept in its buffer folder so a restart (or a pm2 crash loop) doesn't
+ * sign in again at once and lock a Tapo for good. Tied to the camera address
+ * (as a hash): a new address or password starts over.
+ */
+export const REFUSALS_FILE = "refusals.json";
+const addressKey = (url) =>
+  crypto
+    .createHash("sha256")
+    .update(String(url ?? ""))
+    .digest("hex")
+    .slice(0, 16);
 
 /**
  * The rolling buffer: one ffmpeg per court stream-copies the camera's video
@@ -227,6 +244,7 @@ export class CourtRecorder {
     this.camera = court.camera === 2 ? 2 : 1;
     this.name = court.name;
     this.rtspUrl = court.cameraRtspUrl;
+    registerUrlPassword(this.rtspUrl);
     // The court config this recorder runs with: echoed in the heartbeat so the
     // setup page can tell a report about a new camera address from an old one
     this.cameraVersion = court.cameraVersion ?? null;
@@ -268,8 +286,59 @@ export class CourtRecorder {
   start() {
     fs.mkdirSync(this.dir, { recursive: true });
     this.killStale();
+    const held = this.readRefusals();
+    if (held) {
+      this.refusals = held.refusals;
+      const wait = held.notBefore - Date.now();
+      if (wait > 0) {
+        this.state = "error";
+        this.message = held.message || "The camera refused the sign-in";
+        this.nextRestartDelayMs = wait;
+        this.log.warn(
+          `${this.who} refused the sign-in before this restart — waiting ${Math.round(wait / 1000)}s before trying again`
+        );
+        this.restartTimer = setTimeout(() => {
+          this.restartTimer = null;
+          this.mergeIndex().finally(() => this.spawn());
+        }, wait);
+        return;
+      }
+    }
     // A list left by the previous run is truncated by the next ffmpeg: merge it first
     this.mergeIndex().finally(() => this.spawn());
+  }
+
+  get refusalsFile() {
+    return path.join(this.dir, REFUSALS_FILE);
+  }
+
+  /** The refusals saved by an earlier run for this same address, or null. */
+  readRefusals() {
+    try {
+      const saved = JSON.parse(fs.readFileSync(this.refusalsFile, "utf8"));
+      this.refusalsSaved = true; // cleared on the first good run, whatever it holds
+      if (saved?.address !== addressKey(this.rtspUrl)) return null;
+      if (!Number.isInteger(saved.refusals) || saved.refusals < 1) return null;
+      return { ...saved, notBefore: Number(saved.notBefore) || 0 };
+    } catch {
+      return null;
+    }
+  }
+
+  saveRefusals(delay) {
+    this.refusalsSaved = true;
+    writeJsonAtomic(this.refusalsFile, {
+      address: addressKey(this.rtspUrl),
+      refusals: this.refusals,
+      notBefore: Date.now() + delay,
+      message: this.message,
+    }).catch((err) => this.log.warn(`could not save ${this.who}'s refused sign-ins`, err));
+  }
+
+  clearRefusals() {
+    if (!this.refusalsSaved) return;
+    this.refusalsSaved = false;
+    fs.rm(this.refusalsFile, { force: true }, () => {});
   }
 
   /** Fold segments.csv into index.json (see segments.js). */
@@ -353,6 +422,8 @@ export class CourtRecorder {
       this.message = describeFailure(this.lastStderr, this.refusals ? delay : null);
     }
     this.stallMessage = null;
+    if (this.refusals) this.saveRefusals(delay);
+    else this.clearRefusals();
     this.log.warn(
       `recorder for ${this.who} exited (${signal || `code ${code}`}): ${this.message}; restarting in ${Math.round(delay / 1000)}s`
     );
@@ -377,6 +448,7 @@ export class CourtRecorder {
       this.state = "ok";
       this.message = "Recording";
       this.refusals = 0; // signed in fine: a later refusal starts the slow retries over
+      this.clearRefusals();
       this.failures = now - this.startedAt >= STABLE_RUN_MS ? 0 : this.failures;
       return;
     }

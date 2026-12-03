@@ -1,6 +1,6 @@
 # BUG-037 · Recorder box un-enrols itself on any 401
 
-> **Status:** Open · **Severity:** High · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
+> **Status:** Fixed · **Severity:** High · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
 > **Fix checklist:** [fix.md](fix.md)
 > **Source:** [system review 2026-12-03](../../system-review-2026-12-03.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md)
 
@@ -50,4 +50,4 @@ a person deletes the file on site.
 
 ## Resolution
 
-—
+The box treats a 401 as a revocation only when it is the API's own envelope with `TOKEN_INVALID` (`edge/src/api.js` `isTokenRefusal`), and only once the API has kept refusing the token for 10 minutes with nothing accepted in between (`RevocationWatch` in `edge/src/credentials.js`, counted across restarts in `token-refused.json`). Until then it logs and keeps recording. A bare 401 from a proxy or firewall is a normal retryable error.

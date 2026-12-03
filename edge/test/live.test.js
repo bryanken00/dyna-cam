@@ -609,6 +609,33 @@ describe("live server", () => {
     assert.equal((await rawGet(port, `/live/court-1/replay.m3u8?${late}`)).status, 404);
   });
 
+  it("BUG-039: a live link serves only the live window, never a court's older footage", async () => {
+    // 40 segments (80 s); the live playlist lists the newest 5: T0+70 … T0+78
+    await court(path.join(bufferDir, "court-5"), { rows: steadyRows(0, 40), open: T0 + 80 });
+    const lq = `exp=${exp}&sig=${signLive(KEY, "court-5", exp)}`;
+    assert.equal((await rawGet(port, `/live/court-5/${T0 + 74}.ts?${lq}`)).status, 200);
+    assert.equal(
+      (await rawGet(port, `/live/court-5/${T0 + 50}.ts?${lq}`)).status,
+      200,
+      "a player a reload behind (≤ 30 s before the oldest listed)"
+    );
+    for (const sec of [T0, T0 + 20, T0 + 38]) {
+      const res = await rawGet(port, `/live/court-5/${sec}.ts?${lq}`);
+      assert.equal(res.status, 404, `${sec - T0}s: earlier footage`);
+      assert.equal(res.body.toString().trim(), "No such segment");
+    }
+    assert.equal(
+      (await rawGet(port, `/live/court-5/${T0 + 80}.ts?${lq}`)).status,
+      404,
+      "still open"
+    );
+    // A replay link still gets its own (older) stretch
+    const from = String(T0);
+    const to = String(T0 + 4);
+    const rq = `from=${from}&to=${to}&exp=${exp}&sig=${signReplay(KEY, "court-5", from, to, exp)}`;
+    assert.equal((await rawGet(port, `/live/court-5/${T0}.ts?${rq}`)).status, 200);
+  });
+
   it("404s a court with no segments yet, and one that stopped recording", async () => {
     const empty = `exp=${exp}&sig=${signLive(KEY, "court-3", exp)}`;
     await fs.mkdir(path.join(bufferDir, "court-3"));

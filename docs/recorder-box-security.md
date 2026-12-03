@@ -173,7 +173,9 @@ default. Tighten that, and run the box without admin rights:
 Do these **in order, the same day**:
 
 1. **Revoke it.** On the server, in `back/`: `npm run boxes:revoke -- <box name or id>`. The
-   cloud refuses it at once. If it comes back online, it stops and writes `revoked.json`.
+   cloud refuses it at once. If it comes back online, it stops and writes `revoked.json` once the
+   cloud has refused it for 10 minutes (BUG-037: a passing refusal never wipes a box) — it can
+   send nothing in the meantime.
 2. **Change every camera password at that venue** (Tapo app → the camera → Advanced → Camera
    Account), then update each court's camera address in Admin → Courts.
 3. **Reset the venue's live-stream keys** on YouTube/Facebook, then update them in Admin.

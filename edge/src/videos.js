@@ -18,12 +18,20 @@ import { readJson, safeId, writeJsonAtomic } from "./util.js";
  * Every removal is reported (POST /game-videos/:id/box-deleted), retried until
  * the API has it. A video with a job in the queue is never removed.
  *
+ * BUG-038: a folder that holds a game file is never deleted at start-up just
+ * because the list doesn't name it (the list may be missing or corrupt after a
+ * power cut). It is listed again from its own `meta.json` (written when it was
+ * adopted) or its folder name, and the next fresh /config decides, as for any
+ * other kept video.
+ *
  * `videos.json`: { videos: { [sessionVideoId]: { sessionVideoId, folder,
  * sizeBytes, durationSeconds, gaps, savedAt, touchedAt, keepUntilMs, onDrive,
  * removedAt? } } } — `removedAt` = file gone, report still owed.
  */
 
 const VIDEO_FILE = "game.mp4";
+/** Per-folder copy of the entry, so a lost videos.json can be rebuilt (BUG-038). */
+const META_FILE = "meta.json";
 /** How often the keep times and the disk are checked without a config refresh. */
 export const PRUNE_EVERY_MS = 5 * 60_000;
 
@@ -60,10 +68,23 @@ export class VideoStore {
     this.timer = null;
   }
 
-  /** Read videos.json; forget entries whose file is gone and remove stray folders. */
+  /**
+   * Read videos.json; mark entries whose file is gone. A folder the list doesn't
+   * name is listed again if it holds a game file (BUG-038) and removed only when
+   * it holds none (a copy that never finished).
+   */
   async load() {
     await fsp.mkdir(this.dir, { recursive: true });
-    const saved = await readJson(this.file, { videos: {} });
+    const saved = await readJson(
+      this.file,
+      { videos: {} },
+      {
+        onCorrupt: (movedTo) =>
+          this.log.error(
+            `the kept game video list was corrupt (moved to ${path.basename(movedTo)}) — listing the videos again from their folders`
+          ),
+      }
+    );
     this.videos = new Map(Object.entries(saved?.videos || {}));
     for (const [id, video] of this.videos) {
       if (!video.removedAt && !(await exists(this.videoPath(id)))) {
@@ -73,17 +94,54 @@ export class VideoStore {
     }
     const folders = new Set([...this.videos.keys()].map((id) => safeId(id)));
     for (const name of await fsp.readdir(this.dir).catch(() => [])) {
-      if (name === "videos.json" || name.startsWith("videos.json.")) continue;
-      if (!folders.has(name))
-        await fsp.rm(path.join(this.dir, name), { recursive: true, force: true });
+      if (name === "videos.json" || name.startsWith("videos.json.") || folders.has(name)) continue;
+      const folder = path.join(this.dir, name);
+      const stat = await fsp.stat(path.join(folder, VIDEO_FILE)).catch(() => null);
+      if (!stat?.isFile()) {
+        await fsp.rm(folder, { recursive: true, force: true });
+        continue;
+      }
+      const entry = await this.rebuild(name, stat);
+      if (entry) {
+        this.videos.set(entry.sessionVideoId, entry);
+        this.log.warn(`kept game video ${entry.sessionVideoId}: listed again from its folder`);
+      } else {
+        this.log.error(
+          `kept game video folder ${name} can't be matched to a game video — left on disk, not removed`
+        );
+      }
     }
     await this.save();
     return this;
   }
 
+  /** An entry for a folder the list lost: from its meta.json, else its name. */
+  async rebuild(name, stat) {
+    const meta = await readJson(path.join(this.dir, name, META_FILE), null).catch(() => null);
+    const id = meta?.sessionVideoId ?? (name.startsWith("id-") ? null : name);
+    if (!id || safeId(id) !== name) return null;
+    const at = this.now();
+    return {
+      sessionVideoId: id,
+      folder: name,
+      sizeBytes: stat.size,
+      durationSeconds: Number.isFinite(meta?.durationSeconds) ? meta.durationSeconds : null,
+      gaps: Array.isArray(meta?.gaps) ? meta.gaps : [],
+      savedAt: Number.isFinite(meta?.savedAt) ? meta.savedAt : Math.round(stat.mtimeMs),
+      // The next fresh /config decides: listed → its keep time; not listed → removed
+      touchedAt: at,
+      keepUntilMs: null,
+      onDrive: false,
+    };
+  }
+
+  /**
+   * Writes are chained so they land in order; a failed one (disk full) is
+   * reported to its caller and doesn't break the ones after it (BUG-038).
+   */
   save() {
     const snapshot = { videos: Object.fromEntries(this.videos) };
-    this.writing = this.writing.then(() => writeJsonAtomic(this.file, snapshot));
+    this.writing = this.writing.catch(() => {}).then(() => writeJsonAtomic(this.file, snapshot));
     return this.writing;
   }
 
@@ -106,7 +164,7 @@ export class VideoStore {
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await fsp.rename(videoPath, target);
     const at = this.now();
-    this.videos.set(id, {
+    const entry = {
       sessionVideoId: id,
       folder: safeId(id),
       sizeBytes,
@@ -116,7 +174,16 @@ export class VideoStore {
       touchedAt: at,
       keepUntilMs: null,
       onDrive: false,
-    });
+    };
+    this.videos.set(id, entry);
+    // Best effort: only used to list the video again if videos.json is lost
+    await writeJsonAtomic(path.join(path.dirname(target), META_FILE), {
+      sessionVideoId: id,
+      sizeBytes,
+      durationSeconds,
+      gaps,
+      savedAt: at,
+    }).catch((err) => this.log.warn(`kept game video ${id}: could not write its meta.json`, err));
     await this.save();
     return this.get(id);
   }

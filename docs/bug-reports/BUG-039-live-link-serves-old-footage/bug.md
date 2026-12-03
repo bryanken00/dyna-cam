@@ -1,6 +1,6 @@
 # BUG-039 · A live link can download a court's older footage
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI)
 > **Fix checklist:** [fix.md](fix.md)
 > **Source:** [system review 2026-12-03](../../system-review-2026-12-03.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md)
 
@@ -46,4 +46,4 @@ The segment is served (200) as long as its file is still in the court's folder.
 
 ## Resolution
 
-—
+A live link now serves only segments the live playlist lists, or ones at most 30 s older than its oldest (`segmentInLiveWindow` in `edge/src/live.js`); anything older is a 404. Replay links still serve their own signed stretch.

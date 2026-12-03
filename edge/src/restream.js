@@ -40,6 +40,8 @@ const LINK_AFTER_END_S = 600;
 /** …a court stream's for a day; either is re-signed (with a restart) before it expires. */
 const COURT_LINK_S = 24 * 3600;
 const RESIGN_BEFORE_MS = 60_000;
+/** A re-sign SIGTERM that ffmpeg ignores this long is followed by SIGKILL (BUG-040). */
+const RESIGN_KILL_AFTER_MS = 5000;
 /** A stream switches layout (a camera came back or went away) at most this often. */
 const LAYOUT_SWITCH_MS = 30_000;
 const STACK_WIDTH = 1280;
@@ -275,6 +277,8 @@ class Restream {
     this.block = {};
     this.errors = [];
     this.killReason = null;
+    this.killedAt = 0;
+    this.forceKilled = false;
     this.stopping = false;
   }
 
@@ -346,6 +350,8 @@ class Restream {
     this.block = {};
     this.errors = [];
     this.killReason = null;
+    this.killedAt = 0;
+    this.forceKilled = false;
     if (this.status !== "error") this.message = `Connecting to ${this.platform.name}`;
     this.log.info(`starting ${this.label} — ${this.runningLayout.toLowerCase()}`);
     let child;
@@ -429,9 +435,23 @@ class Restream {
       this.message = `Live on ${this.platform.name}${this.note ? ` (${this.note})` : ""}`;
       if (nowMs - this.startedAt >= STABLE_RUN_MS) this.failures = 0;
     }
-    if (this.killReason) return; // already being stopped
+    if (this.killReason) {
+      // Already being stopped. A re-sign asks ffmpeg to stop nicely; one stuck
+      // on an RTMP write never does, so it is killed after a few seconds (BUG-040)
+      if (
+        this.killReason === "resign" &&
+        !this.forceKilled &&
+        nowMs - this.killedAt >= RESIGN_KILL_AFTER_MS
+      ) {
+        this.forceKilled = true;
+        this.log.warn(`${this.label} didn't stop for its new link — killing it`);
+        this.child.kill("SIGKILL");
+      }
+      return;
+    }
     if (nowMs >= this.expMs - RESIGN_BEFORE_MS) {
       this.killReason = "resign";
+      this.killedAt = nowMs;
       this.child.kill("SIGTERM");
       return;
     }
