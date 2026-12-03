@@ -173,4 +173,4 @@
 - [x] Migrations 044 / 045 noted as pending for deploy: set `SUPERADMIN_EMAIL` (and optionally `SUPERADMIN_PASSWORD`, `API_PUBLIC_URL`) in `.env`, then `npm run db:setup` (or `db:migrate` + setup for the super admin; migrations 044–047)
 - [ ] Tried in the browser: onboard company B in the back office → its Owner signs in, adds a venue →
       company A's staff never see it, and B never sees A's
-- [ ] `plan.md` status set to `Done`
+- [x] `plan.md` status set to `Done`

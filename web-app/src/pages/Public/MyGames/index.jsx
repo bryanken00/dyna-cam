@@ -26,6 +26,7 @@ import CourtBand, { BandFact } from "../../../components/CourtBand";
 import Spinner from "../../../components/Spinner";
 import StatusDot from "../../../components/StatusDot";
 import SignInPrompt from "../../../components/player/SignInPrompt";
+import PayHoldButton from "../../../components/player/PayHoldButton";
 import { decodeHTML } from "../../../utils/decode-html";
 import {
   BOOKING_STATUS_TONE,
@@ -56,7 +57,12 @@ const bookingPath = (bookingUrl) => {
 };
 
 /** One booking and its games. */
-const BookingCard = ({ booking }) => (
+/**
+ * CR-057: a booking still waiting for payment shows "Pay ₱X by h:mm" with a countdown
+ * (`booking.pay`; it pays the whole order). `onPay`, `isPaying`, `payError`, `onExpired`
+ * come from the page's hook.
+ */
+const BookingCard = ({ booking, onPay, isPaying, payError, onExpired }) => (
   <div className="p-4 space-y-3" style={cardStyle}>
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
@@ -114,6 +120,22 @@ const BookingCard = ({ booking }) => (
       </ul>
     )}
 
+    {booking.pay ? (
+      <div className="space-y-1.5">
+        <PayHoldButton
+          pay={booking.pay}
+          onPay={() => onPay?.(booking.pay.manageToken)}
+          isPaying={isPaying}
+          onExpired={onExpired}
+        />
+        {payError ? (
+          <p className="m-0" role="alert" style={{ fontSize: 13, color: "var(--color-error)" }}>
+            {payError}
+          </p>
+        ) : null}
+      </div>
+    ) : null}
+
     <div className="flex items-center justify-between gap-3">
       <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
         {booking.price > 0 ? formatPeso(booking.price) : "Free"}
@@ -142,8 +164,12 @@ const MyGamesPage = () => {
     past,
     recent,
     following,
+    venuesRef,
+    venuesLoaded,
     playSpots,
     playHistory,
+    historyRef,
+    historyLoaded,
     tournamentTeams,
     hosting,
     canHost,
@@ -158,6 +184,9 @@ const MyGamesPage = () => {
     refetch,
     handleOlder,
     handleNewer,
+    payHold,
+    isPayingHold,
+    payError,
   } = useMyGamesHooks();
 
   if (!signedIn) {
@@ -218,7 +247,10 @@ const MyGamesPage = () => {
         <HostingSessions hosting={hosting} canHost={canHost} />
         <PlaySpots spots={playSpots} />
         <MyTournaments teams={tournamentTeams} />
-        <VenueShortcuts recent={recent} following={following} />
+        {/* CR-058: loads when scrolled to; once loaded, an empty one takes no room */}
+        <div ref={venuesRef} className={venuesLoaded ? "space-y-6 empty:hidden" : "space-y-6"}>
+          <VenueShortcuts recent={recent} following={following} />
+        </div>
 
         {empty ? (
           <div className="p-6" style={cardStyle}>
@@ -244,7 +276,14 @@ const MyGamesPage = () => {
                 <SectionLabel>Coming up</SectionLabel>
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                   {upcoming.map((b) => (
-                    <BookingCard key={b.bookingCode} booking={b} />
+                    <BookingCard
+                      key={b.bookingCode}
+                      booking={b}
+                      onPay={payHold}
+                      isPaying={isPayingHold}
+                      payError={b.pay ? payError : ""}
+                      onExpired={refetch}
+                    />
                   ))}
                 </div>
               </section>
@@ -278,7 +317,9 @@ const MyGamesPage = () => {
             )}
           </>
         )}
-        <PlayHistory sessions={playHistory} />
+        <div ref={historyRef} className={historyLoaded ? "empty:hidden" : undefined}>
+          <PlayHistory sessions={playHistory} />
+        </div>
       </div>
     </PublicLayout>
   );

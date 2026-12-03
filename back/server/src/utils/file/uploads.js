@@ -243,6 +243,10 @@ const formatFileSize = (bytes) => {
   return `${bytes}B`;
 };
 
+/** busboy's messages for a multipart body it can't read (cut off, bad boundary or header). */
+const MALFORMED_FORM =
+  /^(Unexpected end of (form|file)|Malformed part header|Multipart: Boundary not found|Malformed content type|Unsupported content type|Missing Content-Type)/i;
+
 const wrapMulterMethod = (multerInstance, method, options) =>
   (...args) => {
     const middleware = method.apply(multerInstance, args);
@@ -256,6 +260,10 @@ const wrapMulterMethod = (multerInstance, method, options) =>
             LIMIT_UNEXPECTED_FILE: "Unexpected file field",
           };
           return next(new APIError(messages[err.code] || err.message, 400, ERROR_CODES.VALIDATION_FAILED));
+        }
+        // CR-055: a cut-off or malformed multipart body is the client's error, not a 5xx alert
+        if (err && !(err instanceof APIError) && !err.code && MALFORMED_FORM.test(err.message || "")) {
+          return next(new APIError("The upload was incomplete — try again", 400, ERROR_CODES.VALIDATION_FAILED, true));
         }
         if (err) return next(err);
         verifyUploadedContent(req).then(() => next(), next);

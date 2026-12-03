@@ -19,7 +19,13 @@ One store for the one portal (Admin). Don't add another.
 
 | Store               | localStorage key                | Fields                                             |
 | ------------------- | ------------------------------- | -------------------------------------------------- |
-| `useAdminAuthStore` | `${VITE_STORE_KEY}-admin-auth`  | `userData`, `token`, `refreshToken`, `permissions` |
+| `useAdminAuthStore` | `${VITE_STORE_KEY}-admin-auth`  | `userData`, `token`, `permissions` |
+
+**CR-056: no refresh token in any store.** The API sets it as an HttpOnly cookie sent only to
+`/api/v1/admin/auth` (`/api/v1/backoffice/auth` for the back office, `/api/v1/player/session` for
+players); the page never sees it. `services/api/axios.js` refreshes with an empty body (the CSRF
+header still goes), under a Web Lock, and first takes an access token another tab already stored.
+The player stores keep only a `signedIn` flag (the access token in memory).
 
 ### Store shape
 
@@ -32,10 +38,8 @@ export const useAdminAuthStore = create(
     (set) => ({
       userData: null,
       token: null,
-      refreshToken: null,
       permissions: [],
       setToken: (token) => set({ token }),
-      setRefreshToken: (refreshToken) => set({ refreshToken }),
       setUserData: (userData) => set({ userData }),
       setUser: (userData) => set({ userData }),
       setPermissions: (permissions) => set({ permissions }),
@@ -43,13 +47,13 @@ export const useAdminAuthStore = create(
         set({
           userData: null,
           token: null,
-          refreshToken: null,
           permissions: [],
         }),
     }),
     {
       name: `${import.meta.env.VITE_STORE_KEY}-admin-auth`,
       storage: createJSONStorage(() => localStorage),
+      partialize: ({ userData, token, permissions }) => ({ userData, token, permissions }),
     },
   ),
 );
@@ -64,18 +68,20 @@ export const useAdminAuthStore = create(
 5. Every browser-storage key — a persisted store's `name` or a raw `localStorage` key — starts with
    `${import.meta.env.VITE_STORE_KEY}-`, so two apps built from the template on one origin never
    share a session. `vite.config.js` defines it (fallback `app`); in `index.html` it's
-   `%VITE_STORE_KEY%`.
+   `%VITE_STORE_KEY%` (in the `dgs-store-key` meta tag that `public/boot.js` reads — CR-056: no
+   inline scripts, the CSP is `script-src 'self'`).
+6. Never keep a refresh token (or any long-lived secret) in a store or in `localStorage`.
 
 ---
 
 ## Login Flow
 
-1. Call login API → receive `{ success, message, data: { user, token, refreshToken, permissions } }`
+1. Call login API → receive `{ success, message, data: { user, token, refreshToken: { expiresAt }, permissions } }`
+   (the refresh token itself arrives as an HttpOnly cookie)
 2. Store token: `setToken(data.token)`
-3. Store refresh token: `setRefreshToken(data.refreshToken.token)`
-4. Store user: `setUserData(data.user)`
-5. Store permissions: `setPermissions(data.permissions)`
-6. Navigate to `/admin/dashboard`
+3. Store user: `setUserData(data.user)`
+4. Store permissions: `setPermissions(data.permissions)`
+5. Navigate to `/admin/dashboard`
 
 The Axios interceptor reads the token from the store and attaches it as `Authorization: Bearer <token>` on every request.
 
@@ -131,11 +137,14 @@ Access tokens last 15 minutes and refresh tokens 7 days. The axios layer renews 
 on a 401, so pages never handle expiry themselves. Three responses need care:
 
 - **Change password** (`PUT /auth/me/password`) ends every session of the account and returns a
-  new one. Store its `token` and `refreshToken.token` (see `PasswordSection.jsx`), or the user is
-  signed out a few minutes later.
-- **423 `ACCOUNT_LOCKED`** on login means too many wrong passwords. Show the backend's message.
-- **401 `INVALID_CREDENTIALS`** from an authenticated form (a wrong "current password") is not an
-  expired session; the axios layer does not log the user out for it.
+  new one. Store its `token` (see `PasswordSection.jsx`; the refresh cookie is set by the reply),
+  or the user is signed out a few minutes later.
+- **429 `LOGIN_SLOW_DOWN`** (CR-056, with `Retry-After`) on login or a password change means
+  too many wrong passwords in a row — wait a few seconds. Show the backend's message. There is no
+  lock-out (423) any more.
+- **401 `INVALID_CREDENTIALS`** or **`TOTP_INVALID`** from an authenticated form (a wrong "current
+  password" or authenticator code) is not an expired session; the axios layer does not log the
+  user out for it.
 
 Usage in route files:
 

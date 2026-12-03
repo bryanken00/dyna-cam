@@ -1,8 +1,15 @@
 import { spawn } from "node:child_process";
 import { encoderSettings } from "./clipper.js";
-import { H264_COPY_CLEANUP } from "./ffmpeg.js";
+import { H264_COPY_CLEANUP, trackChild } from "./ffmpeg.js";
 import { maskStreamKey, maskStreamUrl, parseLogLine } from "./stream.js";
-import { backoffMs, maskCredentials, truncate } from "./util.js";
+import {
+  isKnownPlatformHost,
+  lookupAll,
+  resolvedStreamProblem,
+  STREAM_NOT_ALLOWED,
+  streamHost,
+} from "./streamHost.js";
+import { expBackoffMs, maskCredentials, truncate } from "./util.js";
 
 /**
  * Every live stream of the box is a restream (PLAN-002 §6.1, §7.3): its own
@@ -20,6 +27,11 @@ import { backoffMs, maskCredentials, truncate } from "./util.js";
  * Cam 2 and encodes 1280×1440 H.264 (the box's encoder, keyframe every 2 s).
  * A failure here only affects that stream. Addresses hold stream keys, which
  * are never logged or reported (masked as `…/****abcd`).
+ *
+ * BUG-045: a player's stream address is resolved and refused when any of its
+ * addresses is inside a private network (streamHost.js) — before ffmpeg starts, and
+ * again every minute while it runs. A player stream to a server other than
+ * Facebook / YouTube reports one generic failure, never ffmpeg's connection error.
  */
 
 export const MAX_SESSION_STREAMS = 4;
@@ -40,6 +52,8 @@ const LINK_AFTER_END_S = 600;
 /** …a court stream's for a day; either is re-signed (with a restart) before it expires. */
 const COURT_LINK_S = 24 * 3600;
 const RESIGN_BEFORE_MS = 60_000;
+/** A re-sign SIGTERM that ffmpeg ignores this long is followed by SIGKILL (BUG-040). */
+const RESIGN_KILL_AFTER_MS = 5000;
 /** A stream switches layout (a camera came back or went away) at most this often. */
 const LAYOUT_SWITCH_MS = 30_000;
 const STACK_WIDTH = 1280;
@@ -49,6 +63,10 @@ export const LIVE_OFF_MESSAGE = "Live view is off on this box (LIVE_PORT=0)";
 export const STACKED_CAP_MESSAGE = "Too many stacked streams on this box — choose Cam 1 or Cam 2";
 const LIVE_DOWN_MESSAGE = "Live view isn't running on this box — check the box log";
 const NO_VIDEO_MESSAGE = "No video from the camera yet";
+
+/** A player stream's address is resolved again this often (refused / not found: sooner). */
+const HOST_RECHECK_MS = 60_000;
+const HOST_RETRY_MS = 15_000;
 
 const isStreamUrl = (url) => typeof url === "string" && /^rtmps?:\/\/[^\s/]+\/\S+$/i.test(url);
 
@@ -104,7 +122,7 @@ export const maskRestreamLine = (line, url) =>
  * of one run (masked, `[component] text`, oldest first). ffmpeg's last line
  * is often generic ("Input/output error"), so the whole run is read.
  */
-export function describeRestreamFailure(errorLines, url) {
+export function describeRestreamFailure(errorLines, url, { generic = false } = {}) {
   const lines = (Array.isArray(errorLines) ? errorLines : [errorLines]).filter(Boolean);
   const t = lines.join("\n");
   const { name, site } = platformOf(url);
@@ -113,6 +131,9 @@ export function describeRestreamFailure(errorLines, url) {
     if (/\b403\b|forbidden/i.test(t)) return "The box refused its own live-view link — restarting";
     return NO_VIDEO_MESSAGE;
   }
+  // BUG-045: refused / timed out / reset would tell a player which hosts and ports
+  // answer — a player's own server only ever gets this one message
+  if (generic) return genericFailure(site);
   if (
     /\b40[134]\b|forbidden|unauthori[sz]ed|authentication|rejected|badname|bad name|invalid (stream )?key|publish\.?(denied|badname)|server error/i.test(
       t
@@ -138,6 +159,10 @@ export function describeRestreamFailure(errorLines, url) {
   const last = lines.at(-1)?.replace(/^\[[^\]]*\] /, "");
   return truncate(last ? `Stream error: ${last}` : `Stream to ${name} stopped`, 255);
 }
+
+/** The one failure a player stream to a server other than Facebook / YouTube reports. */
+export const genericFailure = (site) =>
+  `Couldn't stream to ${site} — check the address and stream key`;
 
 /** The live HLS input of one camera: kept reading and reconnecting, paced in real time. */
 const hlsInput = (url) => [
@@ -275,6 +300,8 @@ class Restream {
     this.block = {};
     this.errors = [];
     this.killReason = null;
+    this.killedAt = 0;
+    this.forceKilled = false;
     this.stopping = false;
   }
 
@@ -288,6 +315,11 @@ class Restream {
         ? `player stream for session ${this.sessionId}`
         : `court stream for ${this.name || this.courtId}`;
     return `${what} (${maskStreamUrl(this.url)})`;
+  }
+
+  /** A player's stream to their own server: failures are reported as one message (BUG-045). */
+  get generic() {
+    return this.kind === "session" && !isKnownPlatformHost(streamHost(this.url));
   }
 
   /** The layout counted against the stacked cap. */
@@ -346,13 +378,17 @@ class Restream {
     this.block = {};
     this.errors = [];
     this.killReason = null;
+    this.killedAt = 0;
+    this.forceKilled = false;
     if (this.status !== "error") this.message = `Connecting to ${this.platform.name}`;
     this.log.info(`starting ${this.label} — ${this.runningLayout.toLowerCase()}`);
     let child;
     try {
-      child = this.manager.spawnImpl(this.manager.ffmpegPath, args, {
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      child = trackChild(
+        this.manager.spawnImpl(this.manager.ffmpegPath, args, {
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+      );
     } catch (err) {
       this.errors.push(`cannot start ffmpeg: ${err.code || err.message}`);
       this.onExit(null, null, null);
@@ -408,11 +444,14 @@ class Restream {
     }
     const ranMs = now - this.startedAt;
     this.failures = ranMs >= STABLE_RUN_MS ? 1 : this.failures + 1;
-    const delay = backoffMs(this.failures, RESTART_BASE_MS, RESTART_MAX_MS);
+    const delay = expBackoffMs(this.failures, RESTART_BASE_MS, RESTART_MAX_MS);
     this.restartAt = now + delay;
-    const message = this.killReason || describeRestreamFailure(this.errors, this.url);
+    const message =
+      this.killReason || describeRestreamFailure(this.errors, this.url, { generic: this.generic });
+    const detail =
+      this.generic && !this.killReason ? describeRestreamFailure(this.errors, this.url) : "";
     this.log.debug(
-      `${this.label} exited (${signal || `code ${code}`}); retrying in ${Math.round(delay / 1000)}s`
+      `${this.label} exited (${signal || `code ${code}`})${detail ? ` — ${detail}` : ""}; retrying in ${Math.round(delay / 1000)}s`
     );
     this.setError(message);
   }
@@ -429,9 +468,23 @@ class Restream {
       this.message = `Live on ${this.platform.name}${this.note ? ` (${this.note})` : ""}`;
       if (nowMs - this.startedAt >= STABLE_RUN_MS) this.failures = 0;
     }
-    if (this.killReason) return; // already being stopped
+    if (this.killReason) {
+      // Already being stopped. A re-sign asks ffmpeg to stop nicely; one stuck
+      // on an RTMP write never does, so it is killed after a few seconds (BUG-040)
+      if (
+        this.killReason === "resign" &&
+        !this.forceKilled &&
+        nowMs - this.killedAt >= RESIGN_KILL_AFTER_MS
+      ) {
+        this.forceKilled = true;
+        this.log.warn(`${this.label} didn't stop for its new link — killing it`);
+        this.child.kill("SIGKILL");
+      }
+      return;
+    }
     if (nowMs >= this.expMs - RESIGN_BEFORE_MS) {
       this.killReason = "resign";
+      this.killedAt = nowMs;
       this.child.kill("SIGTERM");
       return;
     }
@@ -440,7 +493,7 @@ class Restream {
       this.killReason = this.lastProgressAt
         ? `Stream to ${this.platform.name} stalled — restarting`
         : this.errors.length
-          ? describeRestreamFailure(this.errors, this.url)
+          ? describeRestreamFailure(this.errors, this.url, { generic: this.generic })
           : NO_VIDEO_MESSAGE;
       this.child.kill("SIGKILL");
     }
@@ -492,6 +545,10 @@ export class Restreams {
     now = () => Date.now(),
     max = MAX_SESSION_STREAMS,
     maxStacked = DEFAULT_MAX_STACKED,
+    lookupHost = lookupAll,
+    // BUG-045's check of a player's stream address; only the smoke run swaps it, to reach
+    // its own stand-in RTMP server on 127.0.0.1
+    streamProblem = resolvedStreamProblem,
   }) {
     this.live = live;
     this.cameras = cameras;
@@ -503,6 +560,9 @@ export class Restreams {
     this.now = now;
     this.max = max;
     this.maxStacked = maxStacked;
+    this.lookupHost = lookupHost;
+    this.streamProblem = streamProblem;
+    this.hostChecks = new Map(); // player stream address → its resolve-and-check (BUG-045)
     this.courts = [];
     this.sessions = [];
     this.streams = new Map(); // job id → Restream (running, or waiting to retry)
@@ -574,11 +634,12 @@ export class Restreams {
   }
 
   /** Stop streams whose job is gone or changed, or whose layout should switch. */
-  async stopChanged(jobs, nowMs) {
+  async stopChanged(jobs, nowMs, hostProblems = new Map()) {
     for (const [id, stream] of this.streams) {
       const next = jobs.find((j) => j.id === id);
       let why = null;
       if (!next) why = "stopping";
+      else if (hostProblems.get(id)) why = `${hostProblems.get(id)} — stopping`;
       else if (next.url !== stream.url) why = "stream address changed — restarting";
       else if (next.layout !== stream.layout) why = "layout changed — restarting";
       else {
@@ -597,10 +658,35 @@ export class Restreams {
     }
   }
 
+  /**
+   * BUG-045: a player stream's address, resolved and checked; cached per address and
+   * re-checked every minute. → a message, null (fine), or undefined while the first
+   * check is still out (a slow lookup never holds up the tick).
+   */
+  async hostProblem(job, nowMs) {
+    let check = this.hostChecks.get(job.url);
+    const stale =
+      check?.done && nowMs - check.doneAt >= (check.problem ? HOST_RETRY_MS : HOST_RECHECK_MS);
+    if (!check || stale) {
+      const previous = check?.done ? check.problem : undefined;
+      const next = { done: false, problem: null, doneAt: 0, previous };
+      next.promise = this.streamProblem(job.url, this.lookupHost).then((problem) => {
+        next.done = true;
+        next.problem = problem;
+        next.doneAt = this.now();
+      });
+      this.hostChecks.set(job.url, next);
+      check = next;
+    }
+    if (!check.done) await Promise.race([check.promise, new Promise((r) => setImmediate(r))]);
+    return check.done ? check.problem : check.previous;
+  }
+
   /** Why a job can't start now, or null. */
-  cannotRun(job, planned) {
+  cannotRun(job, planned, hostProblem = null) {
     if (this.liveOff) return LIVE_OFF_MESSAGE;
     if (!isStreamUrl(job.url)) return "The stream address must start with rtmp:// or rtmps://";
+    if (hostProblem) return hostProblem;
     const players = [...this.streams.values()].filter((s) => s.kind === "session").length;
     if (job.kind === "session" && players >= this.max) {
       return `Too many player streams on this box (at most ${this.max})`;
@@ -615,24 +701,35 @@ export class Restreams {
   async tick(nowMs = this.now()) {
     if (this.stopped) return;
     const jobs = this.jobs(nowMs);
-    await this.stopChanged(jobs, nowMs);
+    const players = jobs.filter((j) => j.kind === "session");
+    const hostProblems = new Map(
+      await Promise.all(players.map(async (j) => [j.id, await this.hostProblem(j, nowMs)]))
+    );
+    for (const url of this.hostChecks.keys()) {
+      if (!players.some((j) => j.url === url)) this.hostChecks.delete(url);
+    }
+    await this.stopChanged(jobs, nowMs, hostProblems);
     this.blocked.clear();
     for (const job of jobs) {
       if (this.streams.has(job.id)) continue;
+      const host = hostProblems.get(job.id);
+      if (job.kind === "session" && host === undefined) continue; // still checking
       const planned = this.plan(job).layout;
-      const reason = this.cannotRun(job, planned);
+      const reason = this.cannotRun(job, planned, host);
       if (!reason) {
         this.streams.set(job.id, new Restream(job, this, planned));
         continue;
       }
       this.blocked.set(job.id, reason);
-      const cap = reason.startsWith("Too many");
-      if (cap && !this.warned.has(job.id)) {
+      const warnOnce = reason.startsWith("Too many") || reason === STREAM_NOT_ALLOWED;
+      if (warnOnce && !this.warned.has(job.id)) {
         this.log.warn(
-          `${job.kind === "session" ? "player" : "court"} stream not started: ${reason}`
+          job.kind === "session"
+            ? `player stream not started: ${reason} (${maskStreamUrl(job.url)})`
+            : `court stream not started: ${reason}`
         );
       }
-      if (cap) this.warned.add(job.id);
+      if (warnOnce) this.warned.add(job.id);
     }
     for (const id of this.warned) if (!this.blocked.has(id)) this.warned.delete(id);
     for (const stream of this.streams.values()) stream.tick(nowMs);

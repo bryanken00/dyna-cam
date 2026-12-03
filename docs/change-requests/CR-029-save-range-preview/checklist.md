@@ -26,4 +26,4 @@ Covered by `back/tests/save-range-preview.test.js` and `edge/test/live.test.js`;
 - [x] `cd front && npm run lint && npm run build` passes
 - [x] Changelog entry added (`ref: CR-029`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

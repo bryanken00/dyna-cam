@@ -20,6 +20,7 @@ import SectionLabel from "../../../components/SectionLabel";
 import { useChangeBackofficePassword } from "../../../services/requests/backoffice/auth";
 import { useBackofficeAuthStore } from "../../../store/backofficeStore";
 import { zStrongPassword } from "../../../utils/validation";
+import AuthenticatorSection from "./components/AuthenticatorSection";
 
 const schema = z
   .object({
@@ -38,6 +39,7 @@ const req = <span style={{ color: "var(--color-error)" }}>*</span>;
 /**
  * PLAN-008 phase B: the super admin's account — change the password. A temporary
  * password (the seeded one) keeps the back office on this page until it's changed.
+ * CR-056: and the authenticator app — status and new recovery codes.
  */
 const BackofficeAccount = () => {
   const mustChange = useBackofficeAuthStore((s) => s.userData?.mustChangePassword);
@@ -54,7 +56,7 @@ const BackofficeAccount = () => {
 
   return (
     <div className="p-4 sm:p-8 space-y-5 max-w-2xl">
-      <PageHeader title="Your account" subtitle="Change your back-office password." />
+      <PageHeader title="Your account" subtitle="Your back-office password and authenticator app." />
 
       {mustChange && (
         <Alert>
@@ -119,6 +121,8 @@ const BackofficeAccount = () => {
           </form>
         </Form>
       </div>
+
+      {!mustChange && <AuthenticatorSection />}
     </div>
   );
 };

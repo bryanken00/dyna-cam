@@ -44,11 +44,8 @@ export const useStartPlayerSession = () => {
   return useMutation({
     mutationFn: startPlayerSessionApi,
     onSuccess: (response) => {
-      const { accessToken, refreshToken } = response.data;
-      usePlayerStore.getState().setSession({
-        accessToken: accessToken.token,
-        refreshToken: refreshToken.token,
-      });
+      // CR-056: the refresh token came back as an HttpOnly cookie
+      usePlayerStore.getState().setSession({ accessToken: response.data.accessToken.token });
       queryClient.invalidateQueries({ queryKey: ["player"] });
     },
   });
@@ -58,9 +55,9 @@ export const useStartPlayerSession = () => {
 export const useSignOutPlayer = () => {
   return useMutation({
     mutationFn: async () => {
-      const { refreshToken } = usePlayerStore.getState();
+      const { signedIn } = usePlayerStore.getState();
       try {
-        if (refreshToken) await logoutPlayerApi(refreshToken);
+        if (signedIn) await logoutPlayerApi();
       } finally {
         usePlayerStore.getState().clear();
       }

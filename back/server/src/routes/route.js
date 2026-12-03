@@ -30,6 +30,9 @@ import { requireDevice } from "../middlewares/deviceAuth.middleware.js";
 // CR-006: a game's whole video, uploaded by the box in resumable chunks
 import gameVideosRoute from "../controllers/v1/device/game-videos.controller.js";
 router.use("/v1/device/game-videos", requireDevice, gameVideosRoute);
+// CR-055: a box's own serious errors → the log and a Discord alert
+import deviceErrorsRoute from "../controllers/v1/device/errors.controller.js";
+router.use("/v1/device/errors", requireDevice, deviceErrorsRoute);
 router.use("/v1/device", requireDevice, deviceRoute);
 
 // Players — no login; the court QR code / clip share link is the credential
@@ -55,6 +58,11 @@ router.use("/v1/public/clubs", clubsPublicRoute);
 router.use("/v1/public/payment-sandbox", paymentSandboxRoute); // CR-033: test checkout (PAYMENT_SANDBOX)
 router.use("/v1/public", bookingPublicRoute);
 router.use("/v1/public", publicRoute);
+
+// CR-058: link previews — nginx sends only link-preview crawlers here for the player
+// app's shared pages (/book/:token, /events/:key, /open-play/:token); HTML with OG tags
+import ogRoute from "../controllers/v1/og/og.controller.js";
+router.use("/v1/og", ogRoute);
 
 // PLAN-006: players sign in with Google — Google redirects the browser here; the
 // encrypted `state` links the callback to its start (no login)

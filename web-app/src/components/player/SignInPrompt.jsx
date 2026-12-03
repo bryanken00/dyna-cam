@@ -9,7 +9,7 @@ const PERKS = [
   {
     icon: CalendarPlus,
     title: "Book a court",
-    text: "Pick your hours at any venue near you, pay online or at the desk.",
+    text: "Pick your hours at any venue near you and pay online.",
   },
   {
     icon: PlayCircle,

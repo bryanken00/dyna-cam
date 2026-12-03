@@ -96,6 +96,9 @@ describe("players host Open Play (PLAN-009)", () => {
     assert.match(unpaid.body.message, /Pay for the booking/);
     const other = await player();
     assert.equal((await host(other, [home.long.key])).status, 404);
+    // BUG-042: let the unpaid one go, so the host can book again in the tests below
+    const cancelled = await ctx.api("POST", `/public/bookings/${home.unpaid.manageToken}/cancel`);
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
   });
 
   it("hosts on the booking's window, once; joining asks the host, who confirms", async () => {

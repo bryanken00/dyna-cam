@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Building2, CircleAlert, CirclePause, CircleCheck, Filter, Plus } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Building2, CirclePause, CircleCheck, Filter, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -19,6 +18,7 @@ import StatCard from "../../../components/StatCard";
 import CompanyFormDrawer from "./components/CompanyFormDrawer";
 import TemporaryPasswordDialog from "./components/TemporaryPasswordDialog";
 import { useCompaniesPage } from "./hooks";
+import QueryErrorAlert from "../../../components/QueryErrorAlert";
 
 const ICON = { className: "w-4.25 h-4.25", strokeWidth: 1.8 };
 
@@ -134,11 +134,7 @@ const CompaniesPage = () => {
         {/* An error keeps the toolbar (BUG-035) */}
         {error ? (
           <div className="p-4.5">
-            <Alert variant="destructive">
-              <CircleAlert />
-              <AlertTitle>Error loading companies</AlertTitle>
-              <AlertDescription>{error.response?.data?.message || error.message}</AlertDescription>
-            </Alert>
+            <QueryErrorAlert error={error} title="Couldn't load companies" onRetry={refetch} />
           </div>
         ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">

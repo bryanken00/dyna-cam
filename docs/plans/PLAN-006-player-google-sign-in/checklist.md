@@ -87,4 +87,4 @@
       game show in My games → sign out
 - [x] Changelog entry added in `docs/changelog/unpublished/` (`ref: PLAN-006`, `impact: major`:
       booking online now needs a sign-in)
-- [ ] `plan.md` status set to `Done`
+- [x] `plan.md` status set to `Done`

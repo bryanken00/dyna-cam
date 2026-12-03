@@ -334,7 +334,8 @@ never appears in the Users or Roles lists and can't be edited or assigned there;
 | `npm test`                                                   | API tests against a throwaway database (never touches `DB_DATABASE`); safe   |
 | `npm run lint` · `lint:fix`                                  | ESLint                                                                       |
 | `npm run format` · `format:check`                            | Prettier                                                                     |
-| `npm run pm2:start` · `pm2:prod` · `pm2:reload` · `pm2:stop` | PM2 process management ([`ecosystem.config.cjs`](back/ecosystem.config.cjs)) |
+| `npm run pm2:start` · `pm2:reload` · `pm2:stop` | PM2 process management ([`ecosystem.config.cjs`](back/ecosystem.config.cjs)); `NODE_ENV` comes from `.env`. Servers are deployed with `./push.sh` (release folders, `--rollback` — [runbook §12](docs/cloud-deployment-runbook.md)) |
+| `npm run secrets:reencrypt` | Re-encrypt stored secrets after rotating `DEVICE_SECRET_KEY` (CR-054, runbook §13) |
 
 `db:setup:clean` and `db:reset` destroy data. Schema changes ship as numbered migrations, so after
 pulling one, run `db:migrate` to bring a local database up to date.

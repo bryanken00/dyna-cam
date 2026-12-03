@@ -160,7 +160,8 @@ describe("step", () => {
     assert.equal(queue.get("clip-1").failReason, "Could not process the video on the recorder box");
   });
 
-  it("keeps a cut clip and backs off when the upload fails on the network", async () => {
+  it("keeps a cut clip and backs off when the upload fails on the network", async (t) => {
+    t.mock.method(Math, "random", () => 1); // CR-053: the top of the jitter range
     const api = fakeApi({ upload: new ApiError("ECONNRESET") });
     const { runner, queue } = await makeRunner({ api });
     await queue.put({ ...job("clip-1"), state: "ready", videoPath: "/x/clip.mp4", attempts: 0 });
@@ -187,13 +188,57 @@ describe("step", () => {
     assert.equal(bad.queue.get("clip-2").failReason, "Upload rejected: An mp4 video is required");
   });
 
-  it("backs off slowly on a revoked token (401)", async () => {
+  it("backs off slowly on a revoked token (401)", async (t) => {
+    t.mock.method(Math, "random", () => 1); // CR-053: the top of the jitter range
     const { runner, queue } = await makeRunner({
       api: fakeApi({ upload: new ApiError("revoked", { status: 401 }) }),
     });
     await queue.put({ ...job("clip-1"), state: "ready", videoPath: "/x/clip.mp4" });
     await runner.step(queue.get("clip-1"));
     assert.equal(queue.get("clip-1").nextAttemptAt, NOW + 30_000);
+  });
+});
+
+describe("CR-056: a suspended company", () => {
+  const suspended = (retryAfterMs = null) =>
+    new ApiError("suspended", { status: 403, code: "COMPANY_SUSPENDED", retryAfterMs });
+
+  it("keeps a job and asks again slowly (5 min, or a longer Retry-After)", async () => {
+    const { runner, queue } = await makeRunner({ api: fakeApi({ upload: suspended() }) });
+    await queue.put({ ...job("clip-1"), state: "ready", videoPath: "/x/clip.mp4" });
+    await runner.step(queue.get("clip-1"));
+    assert.equal(queue.get("clip-1").state, "ready");
+    assert.equal(queue.get("clip-1").nextAttemptAt, NOW + 5 * 60_000);
+    assert.equal(runner.retryDelay(suspended(20 * 60_000), 1, 2000, 60_000), 20 * 60_000);
+    assert.equal(runner.retryDelay(suspended(5000), 1, 2000, 60_000), 5 * 60_000);
+  });
+
+  it("says so once when polling stops, and once when it's active again", async () => {
+    const lines = [];
+    const log = {
+      ...silent,
+      warn: (m) => lines.push(["warn", m]),
+      info: (m) => lines.push(["info", m]),
+    };
+    const queue = await new JobQueue(path.join(dir, "queue.json")).load();
+    const runner = new JobRunner({
+      api: fakeApi(),
+      queue,
+      clip: async () => ({ status: "wait" }),
+      jobsDir: path.join(dir, "jobs"),
+      settings: { clipConcurrency: 1, uploadConcurrency: 1 },
+      log,
+      now: () => NOW,
+    });
+    runner.noteSuspended(false);
+    runner.noteSuspended(true);
+    runner.noteSuspended(true);
+    runner.noteSuspended(false);
+    assert.deepEqual(
+      lines.map(([level]) => level),
+      ["warn", "info"]
+    );
+    assert.match(lines[0][1], /suspended/);
   });
 });
 

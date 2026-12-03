@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { apiErrorMessage } from "../../../utils/apiError";
 import { getImageUrl, validateImageFile } from "../../../utils/upload";
+import { resizeImageFile } from "../../../utils/imageResize";
 import { zPhone } from "../../../utils/phoneFormat";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import {
@@ -20,6 +21,7 @@ import {
 import { NOT_SAID, SKILL_LEVELS } from "../../../utils/venueFacts";
 // BUG-033: the same allow-list as the sign-in page — a crafted `next` crashed the page
 import { safeNext } from "../../../utils/safeNext";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 // Mirrors playerProfileSchema: first and last name; the middle name and phone optional
 const namePart = (label) =>
@@ -50,6 +52,7 @@ export const useProfilePageHooks = () => {
   const signedIn = usePlayerSignedIn();
   const { data, isLoading, error, refetch, isFetching } = useGetPlayerMe();
   const player = data?.data?.player || null;
+  usePageTitle("Profile");
   const firstTime = !!player && !player.profileComplete;
   const cameFromPage = params.has("next");
   const saveMutation = useUpdatePlayerProfile();
@@ -109,22 +112,32 @@ export const useProfilePageHooks = () => {
 
   const handlePickPhoto = useCallback(() => photoInputRef.current?.click(), []);
 
+  // CR-058: the picture is shrunk to ~1024 px in the browser first (a 12 MB camera photo
+  // becomes a few hundred KB), then CR-052's checks and upload run on the smaller file
+  const [isPreparingPhoto, setIsPreparingPhoto] = useState(false);
+
   const handlePhotoChange = useCallback(
-    (event) => {
+    async (event) => {
       const file = event.target.files?.[0];
       event.target.value = ""; // picking the same file again still fires
       if (!file) return;
       setPhotoError("");
-      const check = validateImageFile(file, { maxSizeMB: PHOTO_MAX_MB, allowedTypes: PHOTO_TYPES });
+      if (!PHOTO_TYPES.includes(file.type)) {
+        setPhotoError("Pick a JPG, PNG or WebP picture.");
+        return;
+      }
+      setIsPreparingPhoto(true);
+      const picture = await resizeImageFile(file).finally(() => setIsPreparingPhoto(false));
+      const check = validateImageFile(picture, { maxSizeMB: PHOTO_MAX_MB, allowedTypes: PHOTO_TYPES });
       if (!check.valid) {
         setPhotoError(
-          file.size > PHOTO_MAX_MB * 1024 * 1024
+          picture.size > PHOTO_MAX_MB * 1024 * 1024
             ? `Pick a picture under ${PHOTO_MAX_MB} MB.`
             : "Pick a JPG, PNG or WebP picture.",
         );
         return;
       }
-      uploadPhotoMutation.mutate(file, {
+      uploadPhotoMutation.mutate(picture, {
         onSuccess: () => toast.success("Picture saved"),
         onError: (err) => setPhotoError(photoErrorMessage(err, "Couldn't save your picture. Please try again.")),
       });
@@ -160,7 +173,7 @@ export const useProfilePageHooks = () => {
     handlePickPhoto,
     handlePhotoChange,
     handleRemovePhoto,
-    isUploadingPhoto: uploadPhotoMutation.isPending,
+    isUploadingPhoto: isPreparingPhoto || uploadPhotoMutation.isPending,
     isRemovingPhoto: removePhotoMutation.isPending,
     photoError,
   };

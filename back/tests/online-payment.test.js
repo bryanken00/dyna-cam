@@ -31,8 +31,12 @@ describe("online payment through Xendit (PLAN-003 Phase F)", () => {
   const pub = (method, url, body) => ctx.api(method, url, { body });
   // PLAN-006: booking online needs a player signed in with Google — the body's
   // email / playerName say which player books (their account gives both)
+  // BUG-042: a player may hold one unpaid booking at a time, so each booking here is
+  // made by its own player ("bea@example.com" → "bea+3@example.com")
+  let playerNo = 0;
   const bookAsPlayer = async (url, { email = "bea@example.com", playerName = "Bea Santos", ...body }) => {
-    const player = await ctx.signInPlayer({ email, name: playerName });
+    playerNo += 1;
+    const player = await ctx.signInPlayer({ email: email.replace("@", `+${playerNo}@`), name: playerName });
     return ctx.api("POST", url, { player: player.token, body });
   };
   const webhook = (body, token = CALLBACK_TOKEN) =>
@@ -178,7 +182,7 @@ describe("online payment through Xendit (PLAN-003 Phase F)", () => {
     assert.equal(invoice.amount, 800); // 2 h × ₱400, from the server's price
     assert.equal(invoice.currency, "PHP");
     assert.equal(invoice.external_id, `booking-${booking.bookingCode}`);
-    assert.equal(invoice.payer_email, "bea@example.com");
+    assert.match(invoice.payer_email, /^bea\+\d+@example\.com$/);
     assert.ok(invoice.invoice_duration > 840 && invoice.invoice_duration <= 900);
     assert.equal(
       invoice.success_redirect_url,

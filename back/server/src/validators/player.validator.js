@@ -35,10 +35,13 @@ export const playerSessionSchema = z.object({
     .optional(),
 });
 
-// POST /player/session/refresh, /player/session/logout
-export const playerRefreshSchema = z.object({
-  refreshToken: z.string().min(20).max(2048),
-});
+// POST /player/session/refresh, /player/session/logout — CR-056: the mobile app sends its
+// refresh token; a browser sends none (its token is the HttpOnly cookie), maybe no body at all
+export const playerRefreshSchema = z
+  .object({
+    refreshToken: z.string().min(20).max(2048).optional(),
+  })
+  .default({});
 
 // GET /player/games?page=&limit=
 export const playerGamesQuerySchema = z.object({

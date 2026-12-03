@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import {
   CalendarCheck,
   CalendarClock,
+  ChevronDown,
   CircleAlert,
   CreditCard,
   Loader2,
@@ -31,6 +32,7 @@ import Spinner from "../../../components/Spinner";
 import BookingDatePicker from "../../../components/BookingDatePicker";
 import CourtSlotPicker from "../../../components/CourtSlotPicker";
 import GoogleSignInButton from "../../../components/player/GoogleSignInButton";
+import PayHoldButton from "../../../components/player/PayHoldButton";
 import { getImageUrl } from "../../../utils/upload";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatPeso } from "../../../utils/dynaCam";
@@ -58,9 +60,10 @@ const mutedIcon = { color: "var(--color-text-muted)" };
 
 /**
  * `/book/:bookingToken` (PLAN-003 Phase C) — a venue's online booking page:
- * date → length → court and start time → who's playing → Book. Phase F: Pay
- * now sends the player to Xendit's checkout (GCash, Maya, card…); Pay at the
- * desk holds the court and lands them on their booking's own page. CR-032:
+ * date → courts and hours → who's playing → Book, which sends the player to
+ * Xendit's checkout (GCash, Maya, card…; CR-046: online only). CR-057: a phone
+ * keeps the total and Review in a bar above the tabs, and an unpaid booking at
+ * any venue shows up top with its Pay button. CR-032:
  * on wide screens the picker is the left column and the details card the
  * right one, kept in view; phones keep the single column. PLAN-006: booking
  * needs a Google sign-in — anyone can browse the times; Book asks a signed-out
@@ -86,6 +89,7 @@ const BookPage = () => {
     date,
     availability,
     availabilityLoading,
+    availabilityUpdating,
     availabilityError,
     isPicked,
     picked,
@@ -98,6 +102,15 @@ const BookPage = () => {
     paymentSandbox,
     isBooking,
     bookError,
+    hold,
+    handlePayHold,
+    isPayingHold,
+    holdPayError,
+    refetchHold,
+    summaryRef,
+    summaryTotalRef,
+    showReviewBar,
+    handleReview,
   } = useBookPageHooks();
 
   if (profileRedirect) return <Navigate to={profileRedirect} replace />;
@@ -177,6 +190,48 @@ const BookPage = () => {
           )}
         </div>
 
+        {/* CR-057: one unpaid booking at a time (BUG-042) — at any venue, so say so up top */}
+        {hold ? (
+          <div
+            role="status"
+            className="p-4 space-y-3"
+            style={{ ...cardStyle, borderColor: "var(--color-warning)" }}
+          >
+            <div className="flex items-start gap-2">
+              <CreditCard className="size-5 shrink-0 mt-0.5" style={{ color: "var(--color-text-secondary)" }} />
+              <div className="min-w-0">
+                <p className="m-0" style={{ fontSize: 14.5, fontWeight: 600, color: "var(--color-text-dark)" }}>
+                  You have an unpaid booking at {decodeHTML(hold.venueName)}
+                </p>
+                <p className="m-0" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+                  {dayjs(hold.startAt).format("ddd, MMM D · h:mm A")}. Pay for it, or let it go, before booking
+                  again.
+                </p>
+                {/* Its own line: a 44 px target inside the sentence spread the lines apart */}
+                <a
+                  href={hold.bookingUrl}
+                  className="-my-1 inline-flex min-h-11 items-center hover:underline"
+                  style={{ fontSize: 13, fontWeight: 600, color: "var(--color-link)" }}
+                >
+                  See booking
+                </a>
+              </div>
+            </div>
+            <PayHoldButton
+              pay={hold}
+              onPay={handlePayHold}
+              isPaying={isPayingHold}
+              onExpired={refetchHold}
+              className="sm:max-w-sm"
+            />
+            {holdPayError ? (
+              <p role="alert" className="m-0" style={{ fontSize: 13, color: "var(--color-error)" }}>
+                {holdPayError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {!signInAvailable || !payOnline ? (
           // PLAN-006: booking online needs a Google sign-in, which this server doesn't have
           <div className="p-6" style={cardStyle}>
@@ -202,7 +257,7 @@ const BookPage = () => {
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
             {/* Left: date, then courts and hours (CR-047: tap as many as you like) */}
-            <div className="p-5 space-y-6 min-w-0" style={cardStyle}>
+            <div className="p-4 sm:p-5 space-y-6 min-w-0" style={cardStyle}>
               {/* Date */}
               <div>
                 <SectionLabel>Date</SectionLabel>
@@ -216,16 +271,33 @@ const BookPage = () => {
                   Tap every hour you want, on any court, up to closing. Hours next to each other on a court
                   are one game; you pay for everything at once.
                 </p>
-                <CourtSlotPicker
-                  availability={availability}
-                  loading={availabilityLoading}
-                  error={availabilityError}
-                  durationMinutes={60}
-                  isPicked={isPicked}
-                  onPick={handleTogglePick}
-                  emptyHint="Nothing free that day — try another date."
-                  columnsClassName="grid-cols-3 sm:grid-cols-4 xl:grid-cols-6"
-                />
+                {/* BUG-048: the last day's hours stay on screen while the new day's load */}
+                {availabilityUpdating ? (
+                  <p
+                    className="m-0 mb-2 flex items-center gap-2"
+                    role="status"
+                    style={{ fontSize: 13, color: "var(--color-text-secondary)" }}
+                  >
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                    Updating…
+                  </p>
+                ) : null}
+                <div
+                  aria-busy={availabilityUpdating}
+                  inert={availabilityUpdating}
+                  className={availabilityUpdating ? "opacity-50 transition-opacity" : "transition-opacity"}
+                >
+                  <CourtSlotPicker
+                    availability={availability}
+                    loading={availabilityLoading}
+                    error={availabilityError}
+                    durationMinutes={60}
+                    isPicked={isPicked}
+                    onPick={handleTogglePick}
+                    emptyHint="Nothing free that day — try another date."
+                    columnsClassName="grid-cols-3 sm:grid-cols-4 xl:grid-cols-6"
+                  />
+                </div>
               </div>
             </div>
 
@@ -233,7 +305,7 @@ const BookPage = () => {
                 its contents kept in view while the left side scrolls */}
             <div className="flex flex-col gap-4 min-w-0">
               {picked ? (
-                <div className="p-5 lg:flex-1" style={cardStyle}>
+                <div ref={summaryRef} className="p-5 lg:flex-1 scroll-mt-20" style={cardStyle}>
                   <div className="lg:sticky lg:top-22">
                     {/* CR-047: one game per run of neighbouring hours, all paid together */}
                     <div
@@ -249,7 +321,13 @@ const BookPage = () => {
                         style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}
                       >
                         <span>{dayjs(date).format("ddd, MMM D")}</span>
-                        <button type="button" onClick={handleClearPicks} className="hover:underline">
+                        {/* CR-057: a 44 px target, without moving the row */}
+                        <button
+                          type="button"
+                          onClick={handleClearPicks}
+                          className="-my-2.5 -mr-3 min-h-11 px-3 hover:underline"
+                          style={{ fontWeight: 600, color: "var(--color-link)" }}
+                        >
                           Clear
                         </button>
                       </div>
@@ -275,6 +353,7 @@ const BookPage = () => {
                         ))}
                       </ul>
                       <div
+                        ref={summaryTotalRef}
                         className="px-3.5 py-3 flex items-center justify-between"
                         style={{ borderTop: "1px solid var(--color-line)" }}
                       >
@@ -318,7 +397,7 @@ const BookPage = () => {
                             ) : (
                               <>
                                 <div style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-dark)" }}>
-                                  {player.name}
+                                  {decodeHTML(player.name)}
                                 </div>
                                 <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{player.email}</div>
                               </>
@@ -393,7 +472,7 @@ const BookPage = () => {
               ) : (
                 <div
                   className="hidden lg:flex lg:flex-1 p-6 flex-col items-center justify-center gap-2 text-center"
-                  style={{ ...cardStyle, borderStyle: "dashed" }}
+                  style={{ ...cardStyle, border: "1px dashed var(--color-line)" }}
                 >
                   <CalendarClock className="size-6" style={mutedIcon} />
                   <p className="m-0" style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-dark)" }}>
@@ -431,6 +510,36 @@ const BookPage = () => {
             Questions? Call {formatPhoneDisplay(page.venue.phone)}
           </p>
         )}
+
+        {/* CR-057: on a phone the summary is below every court — keep the total and a way
+            to it in view, just above the tab bar */}
+        {showReviewBar ? (
+          <>
+            <div aria-hidden className="h-20 md:hidden" />
+            <div
+              className="md:hidden fixed inset-x-0 z-30 px-3 pb-2"
+              style={{ bottom: "calc(4rem + env(safe-area-inset-bottom))" }}
+            >
+              <div
+                className="mx-auto flex max-w-xl items-center justify-between gap-3 p-2 pl-4 shadow-lg"
+                style={{ ...cardStyle, borderRadius: 16 }}
+              >
+                <div className="min-w-0" aria-live="polite">
+                  <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+                    {picked.runs.length === 1 ? "1 game" : `${picked.runs.length} games`}
+                  </div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-dark)" }}>
+                    {formatPeso(picked.total)}
+                  </div>
+                </div>
+                <Button type="button" onClick={handleReview} className="h-11 px-5">
+                  Review
+                  <ChevronDown className="size-4" />
+                </Button>
+              </div>
+            </div>
+          </>
+        ) : null}
       </div>
     </PublicLayout>
   );

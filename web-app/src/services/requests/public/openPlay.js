@@ -67,12 +67,13 @@ export const useGetOpenPlaySession = (playToken) =>
     refetchOnWindowFocus: true,
   });
 
-export const useGetMyPlaySpots = (when = "upcoming") => {
+// CR-058: `enabled: false` waits (the Play tab loads past spots when their section is in view)
+export const useGetMyPlaySpots = (when = "upcoming", { enabled = true } = {}) => {
   const signedIn = usePlayerSignedIn();
   return useQuery({
     queryKey: ["player", "playSpots", when],
     queryFn: () => getMyPlaySpotsApi(when),
-    enabled: signedIn,
+    enabled: signedIn && enabled,
     staleTime: 15 * 1000,
     retry: retryUnless401,
   });
@@ -106,23 +107,25 @@ export const useGetMyPlayQueue = (signupCode, enabled) =>
 
 // ── PLAN-009: hosting Open Play — ["player", "hostable"] · ["player", "hosted"] · ["player", "hosted", token]
 
-export const useGetHostableBookings = () => {
+// CR-058: `enabled: false` waits (the Play tab asks only when the player has a booking still to come)
+export const useGetHostableBookings = ({ enabled = true } = {}) => {
   const signedIn = usePlayerSignedIn();
   return useQuery({
     queryKey: ["player", "hostable"],
     queryFn: getHostableBookingsApi,
-    enabled: signedIn,
+    enabled: signedIn && enabled,
     staleTime: 30 * 1000,
     retry: retryUnless401,
   });
 };
 
-export const useGetMyHosted = () => {
+// CR-058: `enabled: false` waits (the Play tab asks only when the player has a booking still to come)
+export const useGetMyHosted = ({ enabled = true } = {}) => {
   const signedIn = usePlayerSignedIn();
   return useQuery({
     queryKey: ["player", "hosted"],
     queryFn: getMyHostedApi,
-    enabled: signedIn,
+    enabled: signedIn && enabled,
     staleTime: 15 * 1000,
     refetchInterval: 60 * 1000, // new requests to join
     retry: retryUnless401,

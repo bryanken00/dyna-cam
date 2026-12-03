@@ -280,7 +280,8 @@ describe("booking orders (CR-047)", () => {
     assert.equal(checkout.data.checkout.amount, order.total);
 
     // A booking paid on its own has no order block
-    const single = await book(player, { date: day(9), slots: [{ courtKey: home.courts["Court A"], startTime: "18:00" }] });
+    // (another player — BUG-042: this one still owes the order above)
+    const single = await book(await newPlayer(), { date: day(9), slots: [{ courtKey: home.courts["Court A"], startTime: "18:00" }] });
     const [one] = await rows([single.data.bookings[0].bookingCode]);
     assert.equal((await ctx.api("GET", `/public/bookings/${one.manageToken}`)).data.booking.order, null);
   });
@@ -346,5 +347,141 @@ describe("booking orders (CR-047)", () => {
     await payCheckout(res.data.checkoutUrl);
     const checkIn = await ctx.api("POST", `/public/bookings/${b.manageToken}/check-in`);
     assert.equal(checkIn.status, 201, JSON.stringify(checkIn.body));
+  });
+
+  describe("one unpaid order at a time (BUG-042)", () => {
+    it("refuses a second order while the first is unpaid, and points to it", async () => {
+      const player = await newPlayer();
+      const first = await book(player, {
+        date: day(11),
+        slots: [{ courtKey: home.courts["Court A"], startTime: "09:00" }],
+      });
+      assert.equal(first.status, 201, JSON.stringify(first.body));
+
+      const [[{ n: before }]] = await ctx.sql.query(`SELECT COUNT(*) AS n FROM bookings`);
+      const second = await book(player, {
+        date: day(11),
+        slots: [{ courtKey: home.courts["Court B"], startTime: "09:00" }],
+      });
+      assert.equal(second.status, 409);
+      assert.equal(second.body.code, "UNPAID_BOOKING");
+      assert.match(second.body.message, /Finish paying your other booking first/);
+      assert.equal(second.body.error.manageUrl, first.data.manageUrl, "a link to the unpaid one");
+      const [[{ n: after }]] = await ctx.sql.query(`SELECT COUNT(*) AS n FROM bookings`);
+      assert.equal(after, before, "nothing inserted");
+
+      // Another player behind the same address books as usual
+      const other = await book(await newPlayer(), {
+        date: day(11),
+        slots: [{ courtKey: home.courts["Court B"], startTime: "09:00" }],
+      });
+      assert.equal(other.status, 201, JSON.stringify(other.body));
+
+      // Paid → the player can book again
+      await payCheckout(first.data.checkoutUrl);
+      const third = await book(player, {
+        date: day(11),
+        slots: [{ courtKey: home.courts["Court A"], startTime: "10:00" }],
+      });
+      assert.equal(third.status, 201, JSON.stringify(third.body));
+    });
+
+    it("an expired hold no longer counts", async () => {
+      const player = await newPlayer();
+      const first = await book(player, {
+        date: day(12),
+        slots: [{ courtKey: home.courts["Court A"], startTime: "09:00" }],
+      });
+      assert.equal(first.status, 201, JSON.stringify(first.body));
+      await ctx.sql.query(
+        `UPDATE bookings SET holdExpiresAt = '2000-01-01 00:00:00' WHERE bookingCode = ?`,
+        [first.data.bookingCode]
+      );
+      const again = await book(player, {
+        date: day(12),
+        slots: [{ courtKey: home.courts["Court B"], startTime: "09:00" }],
+      });
+      assert.equal(again.status, 201, JSON.stringify(again.body));
+    });
+
+    it("takes at most 24 hours in one order", async () => {
+      const slots = Array.from({ length: 25 }, (_, i) => ({
+        courtKey: home.courts[i % 2 ? "Court B" : "Court A"],
+        startTime: `${String(Math.floor(i / 2)).padStart(2, "0")}:00`,
+      }));
+      const res = await book(await newPlayer(), { date: day(13), slots });
+      assert.equal(res.status, 400);
+      assert.match(JSON.stringify(res.body), /at most 24 hours/);
+    });
+  });
+
+  describe("pay by h:mm on Play and the Book page (CR-057)", () => {
+    const games = (player) => ctx.api("GET", "/player/games", { player: player.token });
+    const openHold = (player) => ctx.api("GET", "/player/bookings/open-hold", { player: player.token });
+
+    it("shows the whole order's total and pay-by time, until it's paid", async () => {
+      const player = await newPlayer();
+      const res = await book(player, {
+        date: day(13),
+        slots: [
+          { courtKey: home.courts["Court A"], startTime: "09:00" },
+          { courtKey: home.courts["Court B"], startTime: "09:00" },
+        ],
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      const made = await rows(res.data.bookings.map((b) => b.bookingCode));
+
+      const log = await games(player);
+      assert.equal(log.status, 200, JSON.stringify(log.body));
+      const upcoming = log.data.upcoming.filter((b) => made.some((m) => m.bookingCode === b.bookingCode));
+      assert.equal(upcoming.length, 2);
+      for (const b of upcoming) {
+        assert.equal(b.pay.total, 600, "Pay charges the whole order");
+        assert.equal(b.pay.bookings, 2);
+        assert.equal(b.pay.payBy, made[0].holdExpiresAt);
+        assert.ok(made.some((m) => m.manageToken === b.pay.manageToken), "its own link pays");
+        assert.equal(b.orderId, undefined, "no business IDs");
+      }
+
+      const hold = await openHold(player);
+      assert.equal(hold.status, 200, JSON.stringify(hold.body));
+      assert.equal(hold.data.hold.venueName, "Order Courts");
+      assert.equal(hold.data.hold.total, 600);
+      assert.equal(hold.data.hold.payBy, made[0].holdExpiresAt);
+      assert.match(hold.data.hold.bookingUrl, new RegExp(`/booking/${hold.data.hold.manageToken}$`));
+      assert.equal(JSON.stringify(hold.body).includes(made[0].bookingId), false, "no business IDs");
+
+      // Pay from there reopens the order's one checkout
+      const pay = await ctx.api("POST", `/public/bookings/${hold.data.hold.manageToken}/pay`);
+      assert.equal(pay.status, 200, JSON.stringify(pay.body));
+      const checkout = await ctx.api("GET", `/public/payment-sandbox/${pay.data.checkoutUrl.split("/").pop()}`);
+      assert.equal(checkout.data.checkout.amount, 600);
+      await payCheckout(pay.data.checkoutUrl);
+
+      assert.equal((await openHold(player)).data.hold, null, "paid → no banner");
+      const after = await games(player);
+      for (const b of after.data.upcoming) assert.equal(b.pay, null);
+    });
+
+    it("never shows another player's hold, and nothing once a hold has run out", async () => {
+      const owner = await newPlayer();
+      const res = await book(owner, {
+        date: day(13),
+        slots: [{ courtKey: home.courts["Court A"], startTime: "15:00" }],
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      assert.equal((await openHold(owner)).data.hold.total, 300);
+      assert.equal((await openHold(await newPlayer())).data.hold, null, "another player sees nothing");
+
+      await ctx.sql.query(
+        `UPDATE bookings SET holdExpiresAt = '2000-01-01 00:00:00' WHERE bookingCode = ?`,
+        [res.data.bookingCode]
+      );
+      assert.equal((await openHold(owner)).data.hold, null);
+      const log = await games(owner);
+      assert.ok(log.data.upcoming.every((b) => b.pay === null));
+
+      assert.equal((await ctx.api("GET", "/player/bookings/open-hold")).status, 401, "signed in only");
+    });
   });
 });

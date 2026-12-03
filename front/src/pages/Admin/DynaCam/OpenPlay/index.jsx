@@ -1,6 +1,5 @@
-import { CalendarSync, CircleAlert, Plus } from "lucide-react";
+import { CalendarSync, Plus } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -22,6 +21,7 @@ import SearchableSelect from "../../../../components/SearchableSelect";
 import SectionLabel from "../../../../components/SectionLabel";
 import { decodeHTML } from "../../../../utils/decode-html";
 import { formatPeso } from "../../../../utils/dynaCam";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 const ALL = "all";
 
@@ -63,11 +63,7 @@ const OpenPlayPage = () => {
   if (error) {
     return (
       <div className="p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading Open Play</AlertTitle>
-          <AlertDescription>{error.message || "Failed to load the sessions. Please try again."}</AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load Open Play" onRetry={refetch} />
       </div>
     );
   }

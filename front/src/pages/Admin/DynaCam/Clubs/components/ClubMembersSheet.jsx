@@ -1,6 +1,5 @@
-import { Check, CircleAlert, Shield, UserMinus, X } from "lucide-react";
+import { Check, Shield, UserMinus, X } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 
@@ -12,6 +11,7 @@ import { confirm } from "../../../../../store/confirmStore";
 import { decodeHTML } from "../../../../../utils/decode-html";
 import { formatPhoneDisplay } from "../../../../../utils/phoneFormat";
 import { useGetClub, useUpdateClubMember } from "../../../../../services/requests/admin/clubs";
+import QueryErrorAlert from "../../../../../components/QueryErrorAlert";
 
 /** PLAN-009 phase F — a club's members: approve who asked, make admins, take people out. Props: `{ open, clubId, onClose }`. */
 const ClubMembersSheet = ({ open, clubId, onClose }) => {
@@ -68,16 +68,7 @@ const ClubMembersSheet = ({ open, clubId, onClose }) => {
             <Spinner className="py-16" />
           ) : error ? (
             // BUG-026: a failed load is not "no members"
-            <Alert variant="destructive">
-              <CircleAlert />
-              <AlertTitle>Couldn&apos;t load the members</AlertTitle>
-              <AlertDescription>
-                {error.response?.data?.message || error.message || "Please try again."}
-                <Button variant="outline" size="sm" className="mt-2" onClick={() => refetch()}>
-                  Try again
-                </Button>
-              </AlertDescription>
-            </Alert>
+            <QueryErrorAlert error={error} title="Couldn't load the members" onRetry={refetch} />
           ) : (
             <>
               {pending.length > 0 && (

@@ -11,7 +11,12 @@ import { scheduleClipMaintenance } from "../src/jobs/clipMaintenance.js";
 import { scheduleDriveJobs } from "../src/jobs/driveJobs.js";
 import { scheduleVenueAlerts } from "../src/jobs/venueAlerts.js";
 import { scheduleBookingMaintenance } from "../src/jobs/bookingMaintenance.js";
-import { close as closeRateLimiter } from "../src/utils/rateLimiterService.js";
+import {
+  close as closeRateLimiter,
+  initMySQLPool as initRateLimiterStore,
+} from "../src/utils/rateLimiterService.js";
+import { productionModeProblem } from "../src/utils/startupGuard.js";
+import { alertError, errorKind } from "../src/utils/errorAlerts.js";
 
 const debug = debugLib("wb:server");
 
@@ -22,6 +27,15 @@ async function startupHealthChecks() {
   logger.info("Running startup health checks...");
 
   const checks = [];
+
+  // 0. CR-054: never development mode on a public (https) address
+  checks.push({
+    name: "Production mode",
+    check: () => {
+      const problem = productionModeProblem(process.env);
+      if (problem) throw new Error(problem);
+    },
+  });
 
   // 1. Database connectivity check
   checks.push({
@@ -174,7 +188,7 @@ async function gracefulShutdown(signal) {
         .catch((err) => logger.error("Database close error", err))
     );
 
-    // 2. Close rate limiter connections (Redis/MySQL if used)
+    // 2. Forget the rate limiters (the MySQL store shares the pool closed above)
     shutdownTasks.push(
       closeRateLimiter()
         .then(() => logger.info("✓ Rate limiter connections closed"))
@@ -198,16 +212,30 @@ async function gracefulShutdown(signal) {
 process.once("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.once("SIGINT", () => gracefulShutdown("SIGINT"));
 
+/**
+ * CR-055: a crash is also a Discord alert — given up to 3 seconds to go out
+ * before the process exits (pm2 restarts it).
+ */
+function exitAfterAlert(title, error) {
+  const exit = setTimeout(() => process.exit(1), 3000);
+  exit.unref();
+  alertError({
+    kind: errorKind("crash", title, error?.message),
+    title: `API crashed: ${title}`,
+    message: `${error?.name || "Error"}: ${error?.message || String(error)}`,
+  }).finally(() => process.exit(1));
+}
+
 process.once("uncaughtException", (error) => {
   console.error("FATAL: Uncaught Exception:", error);
   logger.error("Uncaught Exception", { error: error.message, stack: error.stack });
-  process.exit(1);
+  exitAfterAlert("uncaught exception", error);
 });
 
 process.once("unhandledRejection", (reason, promise) => {
   console.error("FATAL: Unhandled Promise Rejection:", reason);
   logger.error("Unhandled Rejection", { reason, promise });
-  process.exit(1);
+  exitAfterAlert("unhandled rejection", reason);
 });
 /**
  * Normalize a port into a number, string, or false.
@@ -310,6 +338,10 @@ function onListening() {
 
     // PLAN-003: expire unpaid holds, mark no-shows, mark played bookings — every minute
     stopBookingMaintenance = scheduleBookingMaintenance(db);
+
+    // CR-055: RATE_LIMIT_STORE=mysql counts in the shared `rate_limits` table (before any request)
+    initRateLimiterStore(db);
+    logger.info(`Rate limits counted in ${process.env.RATE_LIMIT_STORE === "mysql" ? "MySQL (shared)" : "memory (this process only)"}`);
 
     // Start listening only after health checks pass
     server.listen(port);

@@ -53,4 +53,4 @@
 - [x] Migration noted as pending for deploy (`npm run db:migrate`, 048)
 - [x] Changelog entry added (`ref: CR-050`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

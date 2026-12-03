@@ -1,4 +1,4 @@
-import { axiosInstance, getUserToken, userTypeAuth } from "../axios";
+import { axiosInstance } from "../axios";
 
 export const loginAdminApi = async (payload) => {
   const response = await axiosInstance.post(
@@ -8,20 +8,10 @@ export const loginAdminApi = async (payload) => {
   return response.data;
 };
 
+// CR-056: the refresh token is the HttpOnly cookie the browser sends here — the
+// backend revokes it and clears the cookie
 export const logoutAdminApi = async () => {
-  // Send the refresh token so the backend can revoke it server-side
-  const refreshToken = getUserToken(userTypeAuth.admin)?.refreshToken;
-  const response = await axiosInstance.post(
-    "/api/v1/admin/auth/logout",
-    refreshToken ? { refreshToken } : {},
-  );
-  return response.data;
-};
-
-export const refreshTokenApi = async (refreshToken) => {
-  const response = await axiosInstance.post("/api/v1/admin/auth/refresh", {
-    refreshToken,
-  });
+  const response = await axiosInstance.post("/api/v1/admin/auth/logout", {});
   return response.data;
 };
 

@@ -12,7 +12,8 @@ import { maskRtmpUrl, maskStreamUrl } from "./crypto/secretBox.js";
  *
  * Returns a copy; the input is not changed.
  */
-const SECRET_NAME_PARTS = ["password", "token", "secret", "salt", "streamkey", "apikey"];
+// BUG-046: "key" covers enrollKey, webhookKey, liveKey…; "verifier" the PKCE-style sign-in
+const SECRET_NAME_PARTS = ["password", "token", "secret", "salt", "key", "verifier"];
 const SECRET_NAMES = new Set(["pin", "code", "key", "otp"]);
 
 const STREAM_URL = /^\s*rtmps?:\/\//i;
@@ -43,4 +44,31 @@ export const redactSecrets = (data, depth = 0) => {
     }
   }
   return out;
+};
+
+/**
+ * Route families where a path segment can be the credential itself: a booking's own
+ * link, a game's share link, a TV board link, a stream-setup code, a team invite, a
+ * webhook key… (BUG-046). Staff and box routes keep their business IDs — those
+ * aren't secrets and are what a log reader needs.
+ */
+const LINK_ROUTES = /^\/api\/v1\/(public|player|pair|app|webhooks|auth\/google|oauth)(\/|$)/;
+
+/** A route's own words are lower-case ("check-in", "move-options"); a token never is. */
+const isRouteWord = (segment) => /^[a-z][a-z-]*$/.test(segment) && segment.length < 20;
+
+/**
+ * A request URL safe to log (BUG-046): no query string (Google's `code` / `state`,
+ * signed-upload signatures, filters), and on link routes every segment that isn't a
+ * route word becomes `:token`.
+ *   /api/v1/public/bookings/AbC123…/cancel?x=1 → /api/v1/public/bookings/:token/cancel
+ * @param {string} url - req.originalUrl
+ */
+export const scrubUrl = (url) => {
+  const path = String(url ?? "").split(/[?#]/)[0];
+  if (!LINK_ROUTES.test(path)) return path;
+  return path
+    .split("/")
+    .map((segment, i) => (i < 3 || !segment || isRouteWord(segment) ? segment : ":token"))
+    .join("/");
 };

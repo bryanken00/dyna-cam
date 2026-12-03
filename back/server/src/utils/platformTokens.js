@@ -38,8 +38,19 @@ export const platformTokenPair = (platformAdminId) => ({
 });
 
 /**
+ * CR-056: the password was right, the authenticator code is still to come. A
+ * short-lived token that only POST /backoffice/auth/totp[/setup] takes — it opens
+ * nothing else (requirePlatformAdmin wants type "access").
+ *   "totp"        the admin has an authenticator: send its code (or a recovery code)
+ *   "totp-setup"  the first sign-in since CR-056: confirm a new authenticator
+ */
+export const TOTP_CHALLENGE_MINUTES = 5;
+export const platformChallenge = (platformAdminId, purpose) =>
+  sign(platformAdminId, purpose, `${TOTP_CHALLENGE_MINUTES}m`);
+
+/**
  * @param {string} token
- * @param {"access"|"refresh"} type
+ * @param {"access"|"refresh"|"totp"|"totp-setup"} type
  * @returns {{ sub: string, jti: string }}
  * @throws {APIError} 401 TOKEN_EXPIRED / TOKEN_INVALID
  */

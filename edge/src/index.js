@@ -12,14 +12,20 @@ import {
   loadEnvFile,
   USER_AGENT,
 } from "./config.js";
-import { CredentialsError, markRevoked, resolveCredentials } from "./credentials.js";
-import { ffmpegMajorVersion } from "./ffmpeg.js";
+import {
+  CredentialsError,
+  markRevoked,
+  resolveCredentials,
+  RevocationWatch,
+} from "./credentials.js";
+import { ffmpegMajorVersion, runningFfmpegCount } from "./ffmpeg.js";
 import { makeGameFile } from "./game.js";
 import { makePrivate, PRIVATE_UMASK, setupWarnings } from "./hardening.js";
-import { sampleHealth } from "./health.js";
+import { countRestarts, sampleHealth } from "./health.js";
 import { JobRunner } from "./jobs.js";
 import { LiveView } from "./live.js";
-import { createLogger, setLogLevel } from "./log.js";
+import { ErrorReporter } from "./errorReport.js";
+import { createLogger, setErrorSink, setLogLevel } from "./log.js";
 import { gameKey, JobQueue } from "./queue.js";
 import { RecorderManager } from "./recorder.js";
 import { Restreams } from "./restream.js";
@@ -120,16 +126,24 @@ function createServices({ settings, api, recorders, encoder, jobsDir, live, stre
     api,
     log: createLogger("videos"),
     isBusy: (id) => queue.has(gameKey(id)),
-    diskCriticalMb: settings.diskCriticalMb,
+    // CR-053: the box's critical / emergency levels, and a cleanup as soon as the disk is critical
+    diskLevels: () => recorders.diskLevels(),
   });
+  recorders.onDiskCritical = () => videos.freeDiskNow();
   sync.videos = videos;
-  // CR-008: the box's own health in every heartbeat (disk, memory, clock, backlog)
+  // CR-008: the box's own health in every heartbeat (disk, memory, clock, backlog);
+  // CR-053: + agent uptime/memory/restarts, ffmpeg count, disk errors, buffer/jobs size
+  const restarts = countRestarts(settings.dataDir);
   sync.health = (clockOffsetMs) =>
     sampleHealth({
       dataDir: settings.dataDir,
       queueEntries: () => queue.list(),
       videoStats: () => videos.stats(),
       clockOffsetMs,
+      diskReport: () => recorders.diskReport(),
+      jobsDir,
+      restarts,
+      ffmpegCount: runningFfmpegCount,
     });
   jobs = new JobRunner({
     api,
@@ -143,6 +157,8 @@ function createServices({ settings, api, recorders, encoder, jobsDir, live, stre
         // Both cameras' folders: stacked when both have the window
         segmentsDirs: recorders.courtDirs(entry.courtId),
         courtKnown: sync.courtKnown(entry.courtId),
+        // CR-053: windows moved onto the box's clock (or refused beyond 30 s)
+        clockOffsetMs: sync.clockOffsetMs,
         workDir,
         logoPath: sync.logoPath,
         encoder,
@@ -156,6 +172,7 @@ function createServices({ settings, api, recorders, encoder, jobsDir, live, stre
         segmentsDirs: recorders.courtDirs(entry.courtId),
         // A camera-2 job on a court without camera 2 fails at once
         courtCameras: sync.courtCameras(entry.courtId),
+        clockOffsetMs: sync.clockOffsetMs,
         workDir,
         settings,
         signal,
@@ -232,6 +249,8 @@ async function main() {
     exitIfNoKey(err, enrollLog)
   );
   api.setToken(creds.token);
+  // CR-055: error lines also go to the API (its log + a Discord alert), throttled
+  setErrorSink(new ErrorReporter({ send: api.reportError, agentVersion: AGENT_VERSION }).report);
   if (creds.device) {
     log.info(
       `recorder box ${creds.device.name || ""} (enrolled ${creds.device.enrolledAt || creds.device.pairedAt || "earlier"})`
@@ -280,15 +299,29 @@ async function main() {
     await recorders.stopAll();
   };
 
-  // A 401: the box was revoked. Stop recording and job work, forget the token
-  // and the cached config, write revoked.json (no automatic re-enrolment —
-  // a person deletes it), then exit.
+  // BUG-037: the API refusing the token (its own TOKEN_INVALID) counts as a
+  // revocation only once it has lasted REVOCATION_GRACE_MS with nothing getting
+  // through; until then recording goes on. Then: stop recording and job work,
+  // forget the token and the cached config, write revoked.json (no automatic
+  // re-enrolment — a person deletes it), and exit.
+  const revocation = await new RevocationWatch({
+    dataDir: settings.dataDir,
+    log: enrollLog,
+  }).load();
+  api.onAuthorized = () => {
+    revocation.accepted().catch(() => {});
+  };
   api.onUnauthorized = () => {
     if (shuttingDown) return;
-    shuttingDown = true;
-    stopWork()
-      .then(() => markRevoked({ settings, device: creds.device }))
-      .then((message) => exitAfterPause(message, enrollLog))
+    revocation
+      .refused()
+      .then((revoked) => {
+        if (!revoked || shuttingDown) return undefined;
+        shuttingDown = true;
+        return stopWork()
+          .then(() => markRevoked({ settings, device: creds.device }))
+          .then((message) => exitAfterPause(message, enrollLog));
+      })
       .catch((err) => {
         log.error("could not record the revocation", err);
         process.exit(1);

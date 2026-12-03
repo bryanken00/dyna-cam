@@ -2,6 +2,8 @@ import { useCallback, useMemo, useState } from "react";
 import dayjs from "dayjs";
 
 import { usePlayerSignedIn } from "../../../store/playerStore";
+import { usePayHold } from "../../../hooks/usePayHold";
+import { useInViewOnce } from "../../../hooks/useInViewOnce";
 import {
   useGetPlayerFollows,
   useGetPlayerGames,
@@ -14,6 +16,7 @@ import { teamLine } from "../../../utils/tournaments";
 import { decodeHTML } from "../../../utils/decode-html";
 import { formatTimeRange, manilaNowDayjs } from "../../../utils/dynaCam";
 import { getImageUrl } from "../../../utils/upload";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /** The soonest thing still to play — a booking or an Open Play spot — in a few words, or null. */
 const nextUp = (bookings, spots) => {
@@ -47,15 +50,20 @@ const toTile = (v) => ({
 export const useMyGamesHooks = () => {
   const signedIn = usePlayerSignedIn();
   const [page, setPage] = useState(1);
+  usePageTitle("Play");
 
   const { data: meData } = useGetPlayerMe();
   const { data, isLoading, isFetching, error, refetch } = useGetPlayerGames(page);
   const log = data?.data || null;
   const pagination = log?.pagination || { page: 1, pages: 0, total: 0 };
 
+  // CR-058: the lower sections load when the player scrolls to them, not with the page
+  const [venuesRef, venuesInView] = useInViewOnce();
+  const [historyRef, historyInView] = useInViewOnce();
+
   // PLAN-009 phase B: Book again and Following
-  const { data: recentData } = useGetRecentVenues();
-  const { data: followsData } = useGetPlayerFollows();
+  const { data: recentData } = useGetRecentVenues({ enabled: venuesInView });
+  const { data: followsData } = useGetPlayerFollows({ enabled: venuesInView });
   const recent = useMemo(() => (recentData?.data?.venues || []).map(toTile), [recentData]);
   const following = useMemo(() => (followsData?.data?.venues || []).map(toTile), [followsData]);
   // PLAN-009 phase C: my Open Play spots still to come
@@ -78,7 +86,7 @@ export const useMyGamesHooks = () => {
     [teamsData],
   );
   // PLAN-009 phase D: Open Play sessions gone to, with their games
-  const { data: pastSpotsData } = useGetMyPlaySpots("past");
+  const { data: pastSpotsData } = useGetMyPlaySpots("past", { enabled: historyInView });
   const playHistory = useMemo(
     () =>
       (pastSpotsData?.data?.spots || []).map((s) => {
@@ -114,9 +122,13 @@ export const useMyGamesHooks = () => {
     [spotsData],
   );
 
-  // PLAN-009: Open Play I host on my bookings, and whether a booking could host one
-  const { data: hostedData } = useGetMyHosted();
-  const { data: hostableData } = useGetHostableBookings();
+  // PLAN-009: Open Play I host on my bookings, and whether a booking could host one.
+  // CR-058: both need a booking still to come (hosting is on one, and cancelling it cancels
+  // the session), so a player with none doesn't ask. Past page 1 the log has no upcoming
+  // list; what was loaded stays on screen.
+  const hasUpcoming = (log?.upcoming || []).length > 0;
+  const { data: hostedData } = useGetMyHosted({ enabled: hasUpcoming });
+  const { data: hostableData } = useGetHostableBookings({ enabled: hasUpcoming });
   const hosting = useMemo(
     () =>
       (hostedData?.data?.sessions || [])
@@ -139,16 +151,27 @@ export const useMyGamesHooks = () => {
   const handleOlder = useCallback(() => setPage((p) => p + 1), []);
   const handleNewer = useCallback(() => setPage((p) => Math.max(1, p - 1)), []);
 
+  // CR-057: "Pay ₱X by h:mm" on a booking still waiting for payment (the whole order)
+  const { payHold, isPayingHold, payError } = usePayHold();
+
   return {
     signedIn,
     player: meData?.data?.player || null,
+    payHold,
+    isPayingHold,
+    payError,
     // Upcoming ones come with page 1 only
     upcoming: page === 1 ? log?.upcoming || [] : [],
     past: log?.past || [],
     recent,
     following,
+    venuesRef,
+    // Until seen, the section stays on the page (empty) so it can be scrolled to
+    venuesLoaded: venuesInView,
     playSpots,
     playHistory,
+    historyRef,
+    historyLoaded: historyInView,
     tournamentTeams,
     hosting,
     canHost,

@@ -1,6 +1,6 @@
 # BUG-002 · Recorder box keeps a locked camera locked
 
-> **Status:** Fixing · **Severity:** High · **Reported:** 2026-11-18 · **Reported by:** bryanken00
+> **Status:** Fixed · **Severity:** High · **Reported:** 2026-11-18 · **Reported by:** bryanken00
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -60,3 +60,5 @@ The recorder now tells a refused sign-in from a drop-out (`failureKind`) and wai
 after 5 → 10 → 15 min, instead of every ≤ 30 s; Wi-Fi drop-outs still reconnect within 30 s,
 and a changed camera address still restarts at once. The court page now says "The camera is
 locked … Restart the camera …" and when the box tries again.
+
+Set `Fixed` on 2026-12-03 in PLAN-011 housekeeping: the fix is in `edge/src/recorder.js` (`failureKind`, `restartDelayMs`) and on `main`, noted as a Dev note on the recorder box's unpublished entry (`2026-11-17-qr-replay-clips.md`); the real-camera check (the box waits minutes after a `400`) wasn't recorded.

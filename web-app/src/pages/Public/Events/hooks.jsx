@@ -5,6 +5,7 @@ import { decodeHTML } from "../../../utils/decode-html";
 import { formatPeso } from "../../../utils/dynaCam";
 import { levelRange } from "../../../utils/openPlay";
 import { useGetTournaments } from "../../../services/requests/public/tournaments";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /** "12" / "12–13" / "30–2" — the days of an event, under its month. */
 const dayRange = (start, end) => {
@@ -19,6 +20,7 @@ const dayRange = (start, end) => {
  */
 export const useEventsHooks = () => {
   const { data, isLoading, error, refetch, isFetching } = useGetTournaments();
+  usePageTitle("Tournaments");
   const events = useMemo(
     () =>
       (data?.data?.tournaments || []).map((t) => ({

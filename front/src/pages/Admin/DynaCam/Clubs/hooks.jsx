@@ -4,22 +4,39 @@ import { Copy, Pencil, Trash2, Users } from "lucide-react";
 
 import RowActions from "../../../../components/RowActions";
 import StatusDot from "../../../../components/StatusDot";
+import { useDebounce } from "../../../../hooks/useDebounce";
 import { usePermissions } from "../../../../hooks/usePermissions";
 import { confirm } from "../../../../store/confirmStore";
 import { copyText } from "../../../../utils/clipboard";
 import { decodeHTML } from "../../../../utils/decode-html";
-import { useDeleteClub, useGetClubs } from "../../../../services/requests/admin/clubs";
+import { useDeleteClub, useGetClubOptions, useGetClubs } from "../../../../services/requests/admin/clubs";
 
-/** PLAN-009 phase F — DGSports → Clubs: the company's clubs, their members and the club drawer. */
+/**
+ * PLAN-009 phase F — DGSports → Clubs: the company's clubs, their members and the club drawer.
+ * CR-059: searched by name, filtered by venue and paged on the server.
+ */
 export const useClubsHooks = () => {
   const { hasPermission } = usePermissions();
   const canWrite = hasPermission("clubs", null, "write");
-  const { data, isLoading, isFetching, error, refetch } = useGetClubs();
+  const [search, setSearch] = useState("");
+  const [venueId, setVenueId] = useState("");
+  const [pagination, setPagination] = useState({ current: 1, pageSize: 20 });
+  const debouncedSearch = useDebounce(search.trim(), 400);
+  const { data: optionsData } = useGetClubOptions();
+  const venues = optionsData?.data?.venues || [];
+  const { data, isLoading, isFetching, error, refetch } = useGetClubs({
+    search: debouncedSearch || undefined,
+    venueId: venueId || undefined,
+    page: pagination.current,
+    pageSize: pagination.pageSize,
+  });
   const remove = useDeleteClub();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [membersOf, setMembersOf] = useState(null);
   const clubs = data?.data?.clubs || [];
+  const total = data?.data?.pagination?.total || 0;
+  const filtered = Boolean(debouncedSearch || venueId);
 
   const handleCopy = useCallback(async (c) => {
     const ok = await copyText(c.shareUrl);
@@ -94,6 +111,20 @@ export const useClubsHooks = () => {
 
   return {
     canWrite,
+    search,
+    handleSearch: (v) => {
+      setSearch(v);
+      setPagination((p) => ({ ...p, current: 1 }));
+    },
+    venues,
+    venueId,
+    handleVenue: (v) => {
+      setVenueId(v);
+      setPagination((p) => ({ ...p, current: 1 }));
+    },
+    filtered,
+    pagination: { ...pagination, total },
+    handleTableChange: (next) => setPagination({ current: next.current, pageSize: next.pageSize }),
     clubs,
     columns,
     isLoading,

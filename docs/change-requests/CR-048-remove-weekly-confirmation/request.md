@@ -1,6 +1,6 @@
 # CR-048 · Remove the weekly schedule confirmation and the days-ahead limit
 
-> **Status:** In progress · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** S
+> **Status:** Done · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** S
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [CR-043](../CR-043-confirm-weekly-schedule/request.md) (what this takes back), [PLAN-003](../../plans/PLAN-003-court-booking/plan.md) (court booking)
 
 ## Requested change
@@ -85,3 +85,4 @@ any open day without waiting for staff.
   setting, no last date; the date strips show a month at a time with More dates.
 - 2026-11-26: The long date strip became a week picker (‹ ›, Monday to Sunday) with a **Calendar**
   button that opens a month view (bryanken00 picked it over a month grid or a week strip alone).
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

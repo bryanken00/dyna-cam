@@ -1,5 +1,4 @@
-import { CircleAlert } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+
 import {
   Select,
   SelectContent,
@@ -16,6 +15,7 @@ import PaginationFooter from "../../../components/PaginationFooter";
 import RefreshButton from "../../../components/RefreshButton";
 import { decodeHTML } from "../../../utils/decode-html";
 import { actionLabel, useActivityPage } from "./hooks";
+import QueryErrorAlert from "../../../components/QueryErrorAlert";
 
 const ALL = "all";
 
@@ -59,11 +59,7 @@ const ActivityPage = () => {
   if (error) {
     return (
       <div className="p-4 sm:p-8">
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading activity</AlertTitle>
-          <AlertDescription>{error.response?.data?.message || error.message}</AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load activity" onRetry={refetch} />
       </div>
     );
   }

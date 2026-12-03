@@ -105,6 +105,69 @@ describe("venue health and alerts", () => {
     assert.equal(bad.status, 400);
   });
 
+  it("CR-053: stores the box's agent, disk and clock details; older boxes leave them out", async () => {
+    const MORE = {
+      agentUptimeSeconds: 7200,
+      rssMb: 142,
+      restarts: 3,
+      ffmpegProcesses: 14,
+      lastDiskError: "ENOSPC writing queue.json",
+      lastDiskErrorAt: 1_794_881_000_000,
+      bufferMb: 812,
+      jobsMb: 2300,
+      diskCriticalMb: 5120,
+      diskCritical: false,
+      writeKbps: 6100,
+      clockStatus: "corrected",
+    };
+    const res = await beat({
+      cameras: [{ courtId, status: "ok" }],
+      system: { ...HEALTHY, ...MORE },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const [[row]] = await ctx.sql.query(`SELECT lastStatus FROM devices WHERE venueId = ?`, [
+      venueId,
+    ]);
+    const status = typeof row.lastStatus === "string" ? JSON.parse(row.lastStatus) : row.lastStatus;
+    for (const [key, value] of Object.entries(MORE))
+      assert.deepEqual(status.system[key], value, key);
+
+    // A later box's new clock word never fails a heartbeat; nonsense numbers still do
+    const later = await beat({ cameras: [], system: { ...HEALTHY, clockStatus: "drifting" } });
+    assert.equal(later.status, 200, JSON.stringify(later.body));
+    for (const wrong of [{ rssMb: -1 }, { diskCritical: "yes" }, { restarts: 1.5 }]) {
+      const res400 = await beat({ cameras: [], system: { ...HEALTHY, ...wrong } });
+      assert.equal(res400.status, 400, JSON.stringify(wrong));
+    }
+
+    // Back to an older box's heartbeat for the tests below
+    const old = await beat({ cameras: [{ courtId, status: "ok" }], system: HEALTHY });
+    assert.equal(old.status, 200);
+  });
+
+  it("CR-053: the alerts say when the box frees space and what its clock does to games", async () => {
+    const { boxProblems } = await ctx.importFromBack("server/src/utils/venueHealth.js");
+    const box = { deviceId: "d1", venueId, name: "Box", online: true };
+    const problems = (system) =>
+      boxProblems(
+        box,
+        { cameras: [], capabilities: ["drive-direct"], system },
+        new Map(),
+        SETTINGS
+      );
+    // 30% free, but under the box's own critical level: freeing space
+    const [disk] = problems({ ...HEALTHY, diskFreeMb: 30_000, diskCritical: true });
+    assert.equal(disk.kind, "DISK_LOW");
+    assert.match(disk.message, /deleting old footage to keep recording/);
+    assert.equal(problems({ ...HEALTHY, diskFreeMb: 30_000, diskCritical: false }).length, 0);
+    const corrected = problems({ ...HEALTHY, clockOffsetMs: 10_000, clockStatus: "corrected" });
+    assert.match(corrected[0].message, /10\.0s behind the server — the box corrects games/);
+    const refused = problems({ ...HEALTHY, clockOffsetMs: -45_000, clockStatus: "refused" });
+    assert.match(refused[0].message, /45\.0s ahead of the server — games and saves are NOT cut/);
+    const older = problems({ ...HEALTHY, clockOffsetMs: 5000 });
+    assert.match(older[0].message, /clips will be cut at the wrong moment/);
+  });
+
   it("finds nothing wrong with a healthy box", async () => {
     sent = [];
     mailed = [];
@@ -327,6 +390,10 @@ describe("venue health and alerts", () => {
       assert.equal(shown.name, "Venue Box");
       assert.equal(shown.online, true);
       assert.equal(shown.system.diskTotalMb, 100_000);
+      // CR-053: this box's last heartbeat had none of the new fields → null ("—" on the card)
+      assert.equal(shown.system.rssMb, null);
+      assert.equal(shown.system.clockStatus, null);
+      assert.equal(shown.system.diskCritical, null);
       assert.deepEqual(shown.cameras[0], {
         courtId,
         courtName: "Court 1",

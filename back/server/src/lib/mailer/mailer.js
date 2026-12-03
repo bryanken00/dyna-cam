@@ -46,6 +46,13 @@ const recipients = (to) =>
  * id; throws with SendGrid's reason on any refusal (bad key, unverified
  * sender, …). The API key is never logged.
  */
+/**
+ * CR-055: SendGrid's answer is worth retrying — 429 (rate limited) or 5xx (its own
+ * outage). Network errors and timeouts are temporary too (set where they happen).
+ * @param {number} status
+ */
+export const isTemporarySendFailure = (status) => status === 429 || status >= 500;
+
 const sendViaSendgrid = async ({ to, subject, html, text }) => {
   const base = (process.env.SENDGRID_API_URL || "https://api.sendgrid.com").replace(/\/+$/, "");
   let res;
@@ -68,9 +75,11 @@ const sendViaSendgrid = async ({ to, subject, html, text }) => {
       }),
     });
   } catch (err) {
-    throw new Error(
+    const error = new Error(
       `Could not reach SendGrid (${err.name === "TimeoutError" ? "timed out" : err.message})`
     );
+    error.temporary = true; // CR-055: network error or timeout — worth trying again
+    throw error;
   }
   if (!res.ok) {
     let reason = `HTTP ${res.status}`;
@@ -82,6 +91,9 @@ const sendViaSendgrid = async ({ to, subject, html, text }) => {
     }
     const error = new Error(`SendGrid refused the email: ${reason}`.slice(0, 250));
     error.status = res.status;
+    // CR-055: 429 and 5xx are SendGrid's own trouble (try again); any other 4xx is about
+    // this email — a bad address, an unverified sender — and won't change by retrying
+    error.temporary = isTemporarySendFailure(res.status);
     throw error;
   }
   return res.headers.get("x-message-id") || null;
@@ -109,7 +121,8 @@ const htmlToText = (html) =>
  * @param {string} opts.html
  * @param {string} [opts.text]
  * @param {boolean} [opts.throwOnError=false]
- * @returns {Promise<{ sent: boolean }>}
+ * @returns {Promise<{ sent: boolean, temporary?: boolean }>} `temporary` (CR-055) on a
+ *   failure worth retrying: SendGrid unreachable, timed out, 429 or 5xx
  */
 export const sendMail = async ({ to, subject, html, text, throwOnError = false }) => {
   const plain = text || htmlToText(html);
@@ -129,9 +142,14 @@ export const sendMail = async ({ to, subject, html, text, throwOnError = false }
     });
     return { sent: true };
   } catch (error) {
-    logger.error("Failed to send email", { to, subject, error: error.message });
+    logger.error("Failed to send email", {
+      to,
+      subject,
+      error: error.message,
+      temporary: Boolean(error.temporary),
+    });
     if (throwOnError) throw error;
-    return { sent: false };
+    return { sent: false, temporary: Boolean(error.temporary) };
   }
 };
 

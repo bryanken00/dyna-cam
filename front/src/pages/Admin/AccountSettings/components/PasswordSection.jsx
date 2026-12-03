@@ -57,16 +57,15 @@ const PasswordSection = () => {
       },
       {
         onSuccess: (response) => {
-          const { userData, setUserData, setToken, setRefreshToken } =
+          const { userData, setUserData, setToken } =
             useAdminAuthStore.getState();
 
           // Changing the password ends every session of the account. The
           // response carries a new session for this device — store it, or the
           // user would be signed out when the old access token expires.
+          // (CR-056: its refresh token came back as an HttpOnly cookie.)
           const session = response?.data;
           if (session?.token) setToken(session.token);
-          if (session?.refreshToken?.token)
-            setRefreshToken(session.refreshToken.token);
 
           // A forced password change is now done — unlock the rest of the app
           if (userData?.mustChangePassword) {

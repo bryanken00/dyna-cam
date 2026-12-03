@@ -52,6 +52,7 @@ import {
   playerMoveSchema,
   publicBookingSchema,
 } from "../../../validators/public.validator.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * PLAN-003 Phase C — the player's booking pages, mounted at /api/v1/public with
@@ -83,9 +84,33 @@ const FORMAT = "YYYY-MM-DD HH:mm:ss";
 const createBookingLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_BOOK_POINTS || "5", 10),
   duration: 60,
-  keyGenerator: (req) => `public-book:${req.ip}`,
+  keyGenerator: (req) => `public-book:${getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
+// BUG-042: and per player, once they're known — one account can't spread over networks
+const playerBookingLimiter = dynamicLimiter({
+  points: parseInt(process.env.RATE_LIMIT_PUBLIC_BOOK_POINTS || "5", 10),
+  duration: 60,
+  keyGenerator: (req) => `public-book-player:${req.player?.playerId || getClientKey(req)}`,
+  message: "Too many tries — wait a minute and try again.",
+});
+
+/**
+ * BUG-042: the player's online booking still waiting for payment (its hold not yet
+ * expired), if any. The owner decided (2026-12-03) that every unpaid order must be
+ * paid — or let go — before the player books again, at any venue.
+ */
+const openUnpaidBooking = async (conn, playerId, now) => {
+  const [rows] = await conn.execute(
+    `SELECT manageToken FROM bookings
+     WHERE playerId = ? AND status = 'Pending' AND paymentStatus = 'Unpaid'
+       AND holdExpiresAt IS NOT NULL AND holdExpiresAt > ?
+     ORDER BY startAt
+     LIMIT 1`,
+    [playerId, now]
+  );
+  return rows[0] || null;
+};
 
 /** A court's public key: stable while the venue keeps its link, says nothing about the court. */
 const courtKey = (bookingToken, courtId) => hashToken(`${bookingToken}:${courtId}`).slice(0, 16);
@@ -97,8 +122,9 @@ const moveCourtKey = (manageToken, courtId) =>
 /**
  * The venue an online booking link belongs to (Active, online booking on), or null.
  * PLAN-008: a suspended company's venues take no online bookings — their link is a 404.
+ * CR-058: also the link preview's lookup (controllers/v1/og), so the two agree.
  */
-const findVenue = async (db, bookingToken) => {
+export const findVenue = async (db, bookingToken) => {
   const rows = await db.query(
     `SELECT v.venueId, v.name, v.address, v.latitude, v.longitude, v.phone, v.logoUrl,
             v.deskHoldMinutes, v.onlineHoldMinutes, v.cancelCutoffHours, v.checkInEarlyMinutes
@@ -294,12 +320,15 @@ router.get(
  * their profile yet (first sign-in) gets 409 PROFILE_INCOMPLETE. The booking
  * is theirs (playerId).
  * Pay at the desk: the slot is held until deskHoldMinutes before the start.
+ * BUG-042: a player with an unpaid online booking (hold not expired) gets 409
+ * UNPAID_BOOKING with that booking's `manageUrl` — pay it or let it go first.
  * 201 { bookingCode, manageToken, manageUrl } — the player's own booking page.
  */
 router.post(
   "/book/:bookingToken/bookings",
   createBookingLimiter,
   requirePlayer,
+  playerBookingLimiter,
   validateParams(bookingTokenParamsSchema),
   validateBody(publicBookingSchema),
   catchAsync(async (req, res) => {
@@ -358,6 +387,19 @@ router.post(
     let refused = null;
     try {
       conn = await req.db.beginTransaction();
+      // BUG-042: one unpaid order at a time. The player's row is locked first, so two
+      // requests at once can't both pass the check (then the courts, in createBooking).
+      await conn.execute(`SELECT playerId FROM players WHERE playerId = ? FOR UPDATE`, [playerId]);
+      const unpaid = await openUnpaidBooking(conn, playerId, getCurrentTimestampLocal());
+      if (unpaid) {
+        await req.db.rollback(conn);
+        return res.sendError(
+          "Finish paying your other booking first — or let it go — before booking again",
+          { manageUrl: bookingManageUrl(unpaid.manageToken) },
+          409,
+          ERROR_CODES.UNPAID_BOOKING
+        );
+      }
       if (planned.length > 1) orderId = await createOrder(conn, { venueId: venue.venueId, playerId });
       for (const run of planned) {
         const result = await createBooking(conn, {
@@ -701,7 +743,7 @@ router.get(
 const changeLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_CHANGE_POINTS || "10", 10),
   duration: 60,
-  keyGenerator: (req) => `public-booking-change:${req.ip}`,
+  keyGenerator: (req) => `public-booking-change:${getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
 
@@ -912,7 +954,7 @@ router.post(
 const payLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_PAY_POINTS || "10", 10),
   duration: 60,
-  keyGenerator: (req) => `public-pay:${req.ip}`,
+  keyGenerator: (req) => `public-pay:${getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
 
@@ -971,7 +1013,7 @@ router.post(
 const checkInLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_CHECKIN_POINTS || "10", 10),
   duration: 60,
-  keyGenerator: (req) => `public-checkin:${req.ip}`,
+  keyGenerator: (req) => `public-checkin:${getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
 

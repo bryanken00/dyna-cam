@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router";
 import dayjs from "dayjs";
 import { toast } from "sonner";
 
+import { useLeavingPage } from "../../../hooks/useLeavingPage";
 import { confirm } from "../../../store/confirmStore";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import { copyText } from "../../../utils/clipboard";
@@ -18,6 +19,7 @@ import {
   useWithdrawTeam,
 } from "../../../services/requests/public/tournaments";
 import { useProfileRedirect } from "../../../services/requests/public/player";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 const errorText = (err) =>
   apiErrorMessage(err) || (err?.response ? "Something went wrong — please try again." : "Couldn't reach DGSports — check your connection.");
@@ -37,6 +39,7 @@ export const useEventHooks = () => {
   const { data, isLoading, error, refetch, isFetching } = useGetTournament(tournamentKey);
   const { data: teamsData } = useGetMyTeams();
   const register = useRegisterTeam();
+  const { leaving, leaveTo } = useLeavingPage(); // BUG-048
   const pay = usePayTeam();
   const withdraw = useWithdrawTeam();
   // BUG-027: each division's own team name, by its key
@@ -47,6 +50,7 @@ export const useEventHooks = () => {
   );
 
   const raw = data?.data || null;
+  usePageTitle(raw?.tournament?.name ? decodeHTML(raw.tournament.name) : "", "Tournament");
   const myTeams = (teamsData?.data?.teams || []).filter(
     (t) => t.tournament.key === tournamentKey && ["Pending", "Registered"].includes(t.status),
   );
@@ -85,7 +89,7 @@ export const useEventHooks = () => {
         { tournamentKey, divisionKey: division.key, name: (teamNames[division.key] || "").trim() },
         {
           onSuccess: (res) => {
-            if (res?.data?.checkoutUrl) window.location.assign(res.data.checkoutUrl);
+            if (res?.data?.checkoutUrl) leaveTo(res.data.checkoutUrl);
             else toast.success(res?.message || "Registered");
             setTeamNames((names) => ({ ...names, [division.key]: "" }));
           },
@@ -93,7 +97,7 @@ export const useEventHooks = () => {
         },
       );
     },
-    [register, tournamentKey, teamNames],
+    [register, tournamentKey, teamNames, leaveTo],
   );
 
   const handleTeamName = useCallback(
@@ -106,13 +110,13 @@ export const useEventHooks = () => {
       setActionError("");
       pay.mutate(team.teamCode, {
         onSuccess: (res) => {
-          if (res?.data?.checkoutUrl) window.location.assign(res.data.checkoutUrl);
+          if (res?.data?.checkoutUrl) leaveTo(res.data.checkoutUrl);
           else if (res?.data?.paid) toast.success("Paid");
         },
         onError: (err) => setActionError(errorText(err)),
       });
     },
-    [pay],
+    [pay, leaveTo],
   );
 
   const handleCopyInvite = useCallback(async (team) => {
@@ -167,8 +171,8 @@ export const useEventHooks = () => {
     handlePay,
     handleCopyInvite,
     handleWithdraw,
-    isRegistering: register.isPending,
-    isPaying: pay.isPending,
+    isRegistering: register.isPending || leaving,
+    isPaying: pay.isPending || leaving,
     isWithdrawing: withdraw.isPending,
     actionError,
     isLoading,

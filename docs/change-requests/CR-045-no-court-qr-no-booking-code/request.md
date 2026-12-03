@@ -1,6 +1,6 @@
 # CR-045 · No court QR, no booking code for players
 
-> **Status:** In progress · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** M
+> **Status:** Done · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [PLAN-006](../../plans/PLAN-006-player-google-sign-in/plan.md) (players sign in with Google), [CR-034](../CR-034-court-qr-booking-only/request.md) (court QR check-in by booking code), [CR-030](../CR-030-player-booking-entry/request.md) (Find my booking), [CR-027](../CR-027-player-start-game-qr/request.md) (court QR)
 
 ## Requested change
@@ -89,3 +89,7 @@ don't need booking code anymore.")
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-26 | Asked directly; court QR removed fully, no booking code for players, emails explain starting the camera |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

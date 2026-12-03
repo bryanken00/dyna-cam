@@ -9,6 +9,8 @@ import { toRate } from "../../../utils/bookingPrice.js";
 import { hoursList, loadVenueHours } from "../../../utils/courtTimeline.js";
 import { updateBookingSettingsSchema } from "../../../validators/booking-settings.validator.js";
 import { callerCompany } from "../../../utils/companyScope.js";
+import { venuePaysOnline } from "../../../utils/companyPayments.js";
+import { playerSignInConfigured } from "../../../utils/googleSignIn.js";
 
 /**
  * PLAN-003 Phase A — a venue's court-booking setup: the online booking link,
@@ -28,13 +30,32 @@ const toTime = (hhmm) => `${hhmm}:00`;
 /** The company's venue (not Deleted) or null. */
 const findVenue = async (db, venueId, companyId) => {
   const rows = await db.query(
-    `SELECT v.venueId, v.name, v.phone, v.logoUrl, v.bookingToken, v.displayToken, ${RULE_COLUMNS}
+    `SELECT v.venueId, v.name, v.status, v.phone, v.logoUrl, v.bookingToken, v.displayToken, ${RULE_COLUMNS}
      FROM venues v
      WHERE v.venueId = ? AND v.companyId = ? AND v.status != 'Deleted'
      LIMIT 1`,
     [venueId, companyId]
   );
   return rows[0] || null;
+};
+
+/**
+ * CR-060: can players book this venue online — and if not, why? The same rules as the
+ * player app's venue list (`GET /public/venues`) and booking page: an Active venue with
+ * its booking link on, an Active court, opening hours and prices, a company that takes
+ * online payment, and player sign-in with Google set up. Yes / no only — no account details.
+ */
+const onlineBookingChecks = async (db, venue, { hours, rates, courts }) => {
+  const checks = [
+    { key: "venueActive", ok: venue.status === "Active" },
+    { key: "bookingLink", ok: Boolean(venue.bookingToken) },
+    { key: "activeCourt", ok: courts.some((c) => c.status === "Active") },
+    { key: "openingHours", ok: hoursList(hours).length > 0 },
+    { key: "prices", ok: rates.length > 0 },
+    { key: "onlinePayment", ok: await venuePaysOnline(db, venue.venueId) },
+    { key: "playerSignIn", ok: playerSignInConfigured() },
+  ];
+  return { ready: checks.every((c) => c.ok), checks };
 };
 
 /**
@@ -88,6 +109,7 @@ router.get(
         checkInEarlyMinutes: venue.checkInEarlyMinutes,
         hours: hoursList(hours),
         rates: rates.map(toRate),
+        onlineBooking: await onlineBookingChecks(req.db, venue, { hours, rates, courts }),
       },
       courts,
     });

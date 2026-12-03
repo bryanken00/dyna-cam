@@ -16,6 +16,7 @@ import {
   streamLayoutSchema,
   streamSetupParamsSchema,
 } from "../../../validators/public.validator.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * A player's own live stream (PLAN-002 Phase G) — mounted at
@@ -36,7 +37,7 @@ const router = express.Router();
 const setupLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_STREAM_SETUP_POINTS || "30", 10),
   duration: 60,
-  keyGenerator: (req) => `stream-setup:${req.ip}`,
+  keyGenerator: (req) => `stream-setup:${getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
 

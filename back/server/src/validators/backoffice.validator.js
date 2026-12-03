@@ -107,3 +107,23 @@ export const activityQuerySchema = (actions) =>
     page: queryInt(1),
     pageSize: queryInt(20, { max: 100 }),
   });
+
+// CR-056: the second sign-in step — the challenge from /login and a 6-digit
+// authenticator code or a recovery code (ABCDE-FGHIJ)
+export const totpSignInSchema = z.object({
+  challenge: z.string().min(20).max(2048),
+  code: z
+    .string()
+    .trim()
+    .min(6, "Enter the 6-digit code")
+    .max(20, "Enter the 6-digit code or a recovery code")
+    .regex(/^[A-Za-z0-9 -]+$/, "Enter the 6-digit code or a recovery code"),
+});
+
+// POST /auth/me/recovery-codes — new recovery codes need a code from the authenticator
+export const totpCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app"),
+});

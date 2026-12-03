@@ -8,7 +8,7 @@ import BackofficeRoute from "./pageRoutes/BackofficeRoute";
 
 const LandingPage = lazy(() => import("../pages/LandingPage"));
 // Developer page: every shared component in both themes. Not linked from the product.
-const ComponentGallery = lazy(() => import("../pages/ComponentGallery"));
+const ComponentGallery = import.meta.env.DEV ? lazy(() => import("../pages/ComponentGallery")) : null;
 // Player pages (PLAN-001) — no login; the QR code / share link is the credential.
 const PublicCourt = lazy(() => import("../pages/Public/Court"));
 const PublicClip = lazy(() => import("../pages/Public/Clip"));
@@ -42,14 +42,17 @@ const RootRoutes = () => {
             </Suspense>
           }
         />
-        <Route
-          path="/components"
-          element={
-            <Suspense fallback={<ComponentLoader />}>
-              <ComponentGallery />
-            </Suspense>
-          }
-        />
+        {/* BUG-049: the component gallery is a developer page — not in a release build */}
+        {import.meta.env.DEV && (
+          <Route
+            path="/components"
+            element={
+              <Suspense fallback={<ComponentLoader />}>
+                <ComponentGallery />
+              </Suspense>
+            }
+          />
+        )}
         <Route
           path="/court/:qrToken"
           element={

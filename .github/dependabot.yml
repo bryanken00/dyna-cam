@@ -1,0 +1,63 @@
+# CR-055: weekly dependency update pull requests for the five package.json folders (CI checks
+# each one). Minor and patch updates of a folder come together in one pull request; majors
+# come alone, so a breaking change is reviewed on its own.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /back
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Manila
+    open-pull-requests-limit: 5
+    groups:
+      back-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /edge
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Manila
+    open-pull-requests-limit: 5
+    groups:
+      edge-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /front
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Manila
+    open-pull-requests-limit: 5
+    groups:
+      front-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web-app
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Manila
+    open-pull-requests-limit: 5
+    groups:
+      web-app-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The Expo app: its native packages move together with the Expo SDK (`npx expo install
+  # --fix`), so only security updates come from here; SDK upgrades are done by hand.
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Manila
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

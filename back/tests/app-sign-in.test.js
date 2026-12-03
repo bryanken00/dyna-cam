@@ -57,6 +57,37 @@ describe("mobile app sign-in (PLAN-009)", () => {
     assert.equal((await redeem({ code: wrong.code, verifier: other })).status, 400);
   });
 
+  it("CR-056: the app keeps its refresh token in the body (no cookie); a web one in the body is refused", async () => {
+    const app = await signInFromGoogle(ctx.db, identity(), { challenge: CHALLENGE, forApp: true });
+    const session = await redeem({ code: app.code, verifier: VERIFIER });
+    assert.equal(session.status, 200, JSON.stringify(session.body));
+    const refreshToken = session.data.refreshToken.token;
+    assert.ok(refreshToken, "the app gets its token");
+    assert.equal(ctx.refreshCookieOf(session, "player"), undefined, "and no cookie");
+
+    const next = await ctx.api("POST", "/player/session/refresh", { body: { refreshToken } });
+    assert.equal(next.status, 200, JSON.stringify(next.body));
+    assert.ok(next.data.refreshToken.token, "rotated, still in the body");
+    assert.equal(ctx.refreshCookieOf(next, "player"), undefined);
+    const out = await ctx.api("POST", "/player/session/logout", {
+      body: { refreshToken: next.data.refreshToken.token },
+    });
+    assert.equal(out.status, 200);
+    const ended = await ctx.api("POST", "/player/session/refresh", {
+      body: { refreshToken: next.data.refreshToken.token },
+    });
+    assert.equal(ended.status, 401);
+
+    // A web sign-in's token, lifted from its cookie and sent like the app's: refused
+    const web = await signInFromGoogle(ctx.db, identity());
+    const webSession = await redeem({ code: web.code });
+    const lifted = ctx.refreshCookieOf(webSession, "player");
+    assert.ok(lifted);
+    assert.equal(webSession.data.refreshToken.token, undefined);
+    const misuse = await ctx.api("POST", "/player/session/refresh", { body: { refreshToken: lifted } });
+    assert.equal(misuse.status, 401);
+  });
+
   it("leaves the web's codes as they were (no challenge, no verifier needed)", async () => {
     const web = await signInFromGoogle(ctx.db, identity());
     assert.equal((await redeem({ code: web.code })).status, 200);

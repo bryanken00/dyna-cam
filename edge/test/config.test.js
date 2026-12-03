@@ -83,7 +83,7 @@ describe("loadConfig", () => {
       (err) => {
         assert.ok(err instanceof ConfigError);
         assert.match(err.message, /at least 32 characters/);
-        assert.match(err.message, /RECORDER_ENROLL_KEY/);
+        assert.match(err.message, /company's enroll key/);
         assert.ok(!err.message.includes(short));
         return true;
       }

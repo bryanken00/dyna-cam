@@ -1,6 +1,6 @@
 # CR-050 · Venue address from the PH address list, with a map pin
 
-> **Status:** In progress · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** M
+> **Status:** Done · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [PLAN-001](../../plans/PLAN-001-court-replay-cameras/plan.md) (venues), [PLAN-003](../../plans/PLAN-003-court-booking/plan.md) (booking pages, emails)
 
 ## Requested change
@@ -104,3 +104,4 @@ pin gets players to the right gate with one tap.
 - 2026-11-26: Created and approved.
 - 2026-11-26: Added Near me on `/book` (bryanken00: "possible near me? getting my current long
   lat"); not in the venue form (decided).
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

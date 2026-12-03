@@ -14,3 +14,4 @@ picture says how far ("20 s behind").
 - edge/: the live playlist lists `LIVE_DVR_SECONDS` (default 60) of the buffer instead of the
   newest 5 segments — update the recorder box at every venue. Old boxes keep working with ~10 s.
 - app/: live view controls (JavaScript only, next app update). No API change.
+- BUG-039 (fixed before release): `edge/` — a live link only serves the segments in the live playlist (plus 30 s slack), not any older footage in the court's buffer; replay links keep their own stretch. Update the recorder box at every venue.

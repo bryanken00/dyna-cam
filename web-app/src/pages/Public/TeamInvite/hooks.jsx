@@ -8,6 +8,7 @@ import { decodeHTML } from "../../../utils/decode-html";
 import { dateRange } from "../../../utils/tournaments";
 import { useGetTeamInvite, useJoinTeam } from "../../../services/requests/public/tournaments";
 import { useProfileRedirect } from "../../../services/requests/public/player";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /**
  * `/team-invite/:inviteToken` (PLAN-009 phase E): the link a captain sends their
@@ -23,6 +24,7 @@ export const useTeamInviteHooks = () => {
   const join = useJoinTeam();
   const [joinError, setJoinError] = useState("");
   const invite = data?.data?.invite || null;
+  usePageTitle("Team invite", invite ? decodeHTML(invite.tournamentName) : "");
 
   const handleJoin = useCallback(() => {
     setJoinError("");

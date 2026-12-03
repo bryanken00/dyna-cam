@@ -60,8 +60,12 @@ describe("public booking pages (PLAN-003 Phase C)", () => {
     pub("GET", `/public/book/${token}/availability?date=${date}&durationMinutes=${durationMinutes}`);
   // PLAN-006: booking online needs a player signed in with Google — the name and
   // email are the player's, so `email` / `playerName` here pick which player books
+  // BUG-042: one unpaid booking per player at a time — without an `email`, each
+  // booking here is made by a player of its own
+  let playerNo = 0;
   const bookOnline = async (token, courtKey, hoursFromNow, body = {}) => {
-    const { email = "bea@example.com", playerName = "Bea Santos", ...rest } = body;
+    playerNo += 1;
+    const { email = `bea+${playerNo}@example.com`, playerName = "Bea Santos", ...rest } = body;
     const player = await ctx.signInPlayer({ email, name: playerName });
     return ctx.api("POST", `/public/book/${token}/bookings`, {
       player: player.token,

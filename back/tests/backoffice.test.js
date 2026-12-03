@@ -53,43 +53,49 @@ describe("back office (PLAN-008 phase B)", () => {
     await ctx?.stop();
   });
 
-  it("signs the seeded super admin in with SUPERADMIN_PASSWORD — no forced change", async () => {
+  it("signs the seeded super admin in with SUPERADMIN_PASSWORD — no forced change, then the authenticator (CR-056)", async () => {
     const wrong = await ctx.api("POST", "/backoffice/auth/login", {
       body: { email: SUPERADMIN.email, password: "Not-The-Passw0rd" },
     });
     assert.equal(wrong.status, 401);
 
+    // The right password alone signs nobody in: it asks for the authenticator
     const first = await ctx.api("POST", "/backoffice/auth/login", {
       body: { email: SUPERADMIN.email, password: SUPERADMIN.password },
     });
     assert.equal(first.status, 200, JSON.stringify(first.body));
-    assert.equal(first.data.admin.mustChangePassword, false);
-    assert.ok(first.data.refreshToken.token);
-    assert.equal((await bo("GET", "/companies", undefined, first.data.token)).status, 200);
+    assert.equal(first.data.totpRequired, true);
+    assert.equal(first.data.setupRequired, true, "no authenticator yet: set one up");
+    assert.match(first.data.setup.secret, /^[A-Z2-7]{32}$/);
+    assert.match(first.data.setup.otpauthUri, /^otpauth:\/\/totp\/DGSports/);
+    assert.equal(first.data.token, undefined);
+    assert.equal(ctx.refreshCookieOf(first, "backoffice"), undefined, "no session yet");
+    assert.equal((await bo("GET", "/companies", undefined, first.data.challenge)).status, 401);
 
     su = await ctx.superAdmin();
     assert.equal(su.admin.mustChangePassword, false);
+    assert.equal(su.recoveryCodes.length, 10);
     assert.equal((await bo("GET", "/companies")).status, 200);
 
-    // Refresh rotates; the old refresh token then ends every session
-    const refreshed = await ctx.api("POST", "/backoffice/auth/refresh", { body: { refreshToken: su.refreshToken } });
+    // Refresh by cookie rotates; the old refresh token then ends every session
+    const cookie = (token) => ({ cookies: ctx.refreshCookie(token, "backoffice") });
+    const refreshed = await ctx.api("POST", "/backoffice/auth/refresh", cookie(su.refreshToken));
     assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body));
-    const reused = await ctx.api("POST", "/backoffice/auth/refresh", { body: { refreshToken: su.refreshToken } });
+    assert.equal(refreshed.data.refreshToken.token, undefined, "never in the body");
+    const reused = await ctx.api("POST", "/backoffice/auth/refresh", cookie(su.refreshToken));
     assert.equal(reused.status, 401);
-    const afterReuse = await ctx.api("POST", "/backoffice/auth/refresh", {
-      body: { refreshToken: refreshed.data.refreshToken.token },
-    });
+    const afterReuse = await ctx.api(
+      "POST",
+      "/backoffice/auth/refresh",
+      cookie(ctx.refreshCookieOf(refreshed, "backoffice"))
+    );
     assert.equal(afterReuse.status, 401);
 
     // Sign in again for the rest
-    const again = await ctx.api("POST", "/backoffice/auth/login", {
-      body: { email: SUPERADMIN.email, password: SUPERADMIN.password },
-    });
-    assert.equal(again.status, 200);
-    su = { token: again.data.token, refreshToken: again.data.refreshToken.token };
+    su = await ctx.signInSuperAdmin(SUPERADMIN.email, SUPERADMIN.password);
   });
 
-  it("locks a super admin out after too many wrong passwords", async () => {
+  it("slows a super admin's sign-in after a few wrong passwords — never a lock (CR-056)", async () => {
     const { hashPassword } = await ctx.importFromBack("server/src/utils/hashing/argonHash.js");
     await ctx.sql.query(
       `INSERT INTO platform_admins (platformAdminId, firstName, lastName, email, password, status,
@@ -97,17 +103,36 @@ describe("back office (PLAN-008 phase B)", () => {
        VALUES ('pa-lockout', 'Lock', 'Out', 'lockout@dgsports.test', ?, 'Active', 0, NOW(), NOW())`,
       [await hashPassword("Right-Passw0rd-123")]
     );
+    const unknown = await ctx.api("POST", "/backoffice/auth/login", {
+      body: { email: "nobody@dgsports.test", password: "Wrong-Passw0rd-123" },
+    });
     let last;
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       last = await ctx.api("POST", "/backoffice/auth/login", {
         body: { email: "lockout@dgsports.test", password: "Wrong-Passw0rd-123" },
       });
     }
-    assert.equal(last.status, 423);
+    assert.equal(last.status, 401);
+    assert.equal(last.body.message, unknown.body.message, "one message for both");
+    // The wait after the 4th is a second: held longer, so the next try always comes too early
+    await ctx.sql.query(
+      `UPDATE platform_admins SET lockedUntil = DATE_ADD(lockedUntil, INTERVAL 60 SECOND) WHERE platformAdminId = 'pa-lockout'`
+    );
+    const tooSoon = await ctx.api("POST", "/backoffice/auth/login", {
+      body: { email: "lockout@dgsports.test", password: "Right-Passw0rd-123" },
+    });
+    assert.equal(tooSoon.status, 429);
+    assert.equal(tooSoon.body.code, "LOGIN_SLOW_DOWN");
+    assert.ok(Number(tooSoon.headers.get("retry-after")) >= 1);
+
+    await ctx.sql.query(
+      `UPDATE platform_admins SET lockedUntil = '2020-01-01 00:00:00' WHERE platformAdminId = 'pa-lockout'`
+    );
     const right = await ctx.api("POST", "/backoffice/auth/login", {
       body: { email: "lockout@dgsports.test", password: "Right-Passw0rd-123" },
     });
-    assert.equal(right.status, 423);
+    assert.equal(right.status, 200);
+    assert.equal(right.data.totpRequired, true);
   });
 
   it("keeps staff and back-office tokens apart", async () => {

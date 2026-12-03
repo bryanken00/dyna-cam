@@ -9,7 +9,7 @@ import StatusDot from "../../../../components/StatusDot";
 import { usePermissions } from "../../../../hooks/usePermissions";
 import { copyText } from "../../../../utils/clipboard";
 import { decodeHTML } from "../../../../utils/decode-html";
-import { useGetTournaments } from "../../../../services/requests/admin/tournaments";
+import { useGetTournamentOptions, useGetTournaments } from "../../../../services/requests/admin/tournaments";
 
 export const TOURNAMENT_TONE = {
   Draft: "muted",
@@ -37,11 +37,15 @@ export const useTournamentsHooks = () => {
   const canWrite = hasPermission("tournaments", null, "write");
   const navigate = useNavigate();
   const [status, setStatus] = useState("");
+  const [venueId, setVenueId] = useState("");
   const [pagination, setPagination] = useState({ current: 1, pageSize: 20 });
   const [formOpen, setFormOpen] = useState(false);
 
+  const { data: optionsData } = useGetTournamentOptions();
+  const venues = optionsData?.data?.venues || [];
   const { data, isLoading, isFetching, error, refetch } = useGetTournaments({
     status: status || undefined,
+    venueId: venueId || undefined, // CR-059
     page: pagination.current,
     pageSize: pagination.pageSize,
   });
@@ -127,6 +131,13 @@ export const useTournamentsHooks = () => {
       setStatus(v);
       setPagination((p) => ({ ...p, current: 1 }));
     },
+    venues,
+    venueId,
+    handleVenue: (v) => {
+      setVenueId(v);
+      setPagination((p) => ({ ...p, current: 1 }));
+    },
+    filtered: Boolean(status || venueId),
     tournaments,
     columns,
     pagination: { ...pagination, total },

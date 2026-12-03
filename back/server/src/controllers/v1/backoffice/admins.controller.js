@@ -22,7 +22,10 @@ import {
  *   - the last Active super admin can't be deactivated (409);
  *   - a deactivated admin's sessions end and their token stops at the next request
  *     (requirePlatformAdmin reads the status every time);
- *   - an unknown or Deleted admin → 404.
+ *   - an unknown or Deleted admin → 404;
+ *   - CR-056: another super admin can reset someone's authenticator (lost phone and
+ *     recovery codes): their secret and recovery codes go, their sessions end, and they
+ *     set up a new one at their next sign-in. Never your own.
  * Every change is written to the back office's audit trail.
  */
 const router = express.Router();
@@ -34,13 +37,15 @@ const adminView = (a, selfId) => ({
   email: a.email,
   status: a.status,
   mustChangePassword: Boolean(a.mustChangePassword),
+  // CR-056: has set up the authenticator app (two-step sign-in)
+  totpEnabled: Boolean(a.totpEnabledAt),
   lastSignInAt: a.lastSignInAt || null,
   isSelf: a.platformAdminId === selfId,
   dateCreated: a.dateCreated,
 });
 
 const ADMIN_COLUMNS = `a.platformAdminId, a.firstName, a.lastName, a.email, a.status, a.mustChangePassword,
-  a.dateCreated,
+  a.totpEnabledAt, a.dateCreated,
   (SELECT MAX(t.dateCreated) FROM platform_audit_trail t
    WHERE t.platformAdminId = a.platformAdminId AND t.action = 'LOGIN') AS lastSignInAt`;
 
@@ -273,6 +278,56 @@ router.post(
     });
     noIdempotencyCache(res);
     return res.sendSuccess("Password reset", { email: admin.email, temporaryPassword: password });
+  })
+);
+
+/**
+ * POST /:platformAdminId/reset-authenticator — CR-056: for a super admin who lost their
+ * phone and recovery codes. Their secret and recovery codes are removed and their
+ * sessions end; at their next sign-in they set up a new authenticator. Not yourself.
+ */
+router.post(
+  "/:platformAdminId/reset-authenticator",
+  validateParams(platformAdminIdParamsSchema),
+  catchAsync(async (req, res) => {
+    if (req.params.platformAdminId === req.platformAdmin.platformAdminId) {
+      return res.sendError("Another super admin has to reset your authenticator", 409);
+    }
+    const admin = await findAdmin(req.db, req.params.platformAdminId);
+    if (!admin) return res.sendError("Super admin not found", 404);
+
+    const now = getCurrentTimestampLocal();
+    let conn;
+    try {
+      conn = await req.db.beginTransaction();
+      await conn.execute(
+        `UPDATE platform_admins
+         SET totpSecret = NULL, totpEnabledAt = NULL, totpLastStep = NULL, dateUpdated = ?
+         WHERE platformAdminId = ? AND status != 'Deleted'`,
+        [now, admin.platformAdminId]
+      );
+      await conn.execute(
+        `UPDATE platform_admin_recovery_codes SET status = 'Deleted', dateUpdated = ?
+         WHERE platformAdminId = ? AND status = 'Active'`,
+        [now, admin.platformAdminId]
+      );
+      await conn.execute(
+        `UPDATE platform_admin_refresh_tokens SET revokedAt = ?, dateUpdated = ?
+         WHERE platformAdminId = ? AND revokedAt IS NULL`,
+        [now, now, admin.platformAdminId]
+      );
+      await req.db.commit(conn);
+    } catch (err) {
+      if (conn) await req.db.rollback(conn);
+      throw err;
+    }
+
+    await recordPlatformAudit(req, {
+      action: "ADMIN_TOTP_RESET",
+      description: `Reset the authenticator of super admin ${fullName(admin)} (${admin.email})`,
+      metadata: { platformAdminId: admin.platformAdminId },
+    });
+    return res.sendSuccess("Authenticator reset", { platformAdminId: admin.platformAdminId });
   })
 );
 

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- CR-058: what the service worker shows for a page when the phone has no
+         connection at all. Plain HTML and CSS, no script (the site's CSP is
+         script-src 'self'); "Try again" reloads the page the player asked for.
+         Every path is absolute: this is served in place of /book/…, /me/games, … -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>You're offline · DGSports</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      /* The app's tokens (src/index.css) — this page can't load the app's stylesheet */
+      :root {
+        --color-canvas: #f4f7fb;
+        --color-surface: #ffffff;
+        --color-line: #d9e2ee;
+        --color-text-dark: #0b2333;
+        --color-text-secondary: #556779;
+        --color-btn-bg: #174f8a;
+        --color-btn-text: #ffffff;
+        --radius-card: 20px;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --color-canvas: #0b2333;
+          --color-surface: #10304a;
+          --color-line: #22496b;
+          --color-text-dark: #eef4fa;
+          --color-text-secondary: #a5b7c9;
+          --color-btn-bg: #e2f41f;
+          --color-btn-text: #0b2333;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+          max(16px, env(safe-area-inset-left));
+        background: var(--color-canvas);
+        color: var(--color-text-dark);
+        font-family: "Onest Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 420px;
+        padding: 32px 24px;
+        text-align: center;
+        background: var(--color-surface);
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-card);
+      }
+      img {
+        display: block;
+        margin: 0 auto 20px;
+        border-radius: 16px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        font-weight: 700;
+      }
+      p {
+        margin: 0 0 24px;
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--color-text-secondary);
+      }
+      a.button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 48px;
+        padding: 0 28px;
+        border-radius: 999px;
+        background: var(--color-btn-bg);
+        color: var(--color-btn-text);
+        font-size: 16px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a.button:focus-visible {
+        outline: 2px solid var(--color-text-dark);
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icon-192.png" alt="" width="72" height="72" />
+      <h1>You're offline</h1>
+      <p>
+        DGSports needs a connection to load this page. Check your mobile data or Wi-Fi, then try
+        again.
+      </p>
+      <!-- An empty href is this page's own address: the page the player asked for -->
+      <a class="button" href="">Try again</a>
+    </main>
+  </body>
+</html>

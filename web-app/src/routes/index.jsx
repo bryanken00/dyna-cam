@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import { Suspense, lazy } from "react";
 import { ComponentLoader } from "../components/LoadingFallback";
+import ErrorBoundary from "../components/ErrorBoundary";
 
 // PLAN-009: the player app. The paths are the ones the main app used before
 // (PLAN-003 / PLAN-006 / CR-030), so booking links in emails, the Xendit return
@@ -32,7 +33,13 @@ const Clubs = lazy(() => import("../pages/Public/Clubs"));
 const Club = lazy(() => import("../pages/Public/Club"));
 const Coaching = lazy(() => import("../pages/Public/Coaching"));
 
-const page = (element) => <Suspense fallback={<ComponentLoader />}>{element}</Suspense>;
+// BUG-048: each page has its own boundary — a page that failed to download offers Try
+// again on its own URL (or reloads once by itself), and another page clears it
+const page = (element) => (
+  <ErrorBoundary>
+    <Suspense fallback={<ComponentLoader />}>{element}</Suspense>
+  </ErrorBoundary>
+);
 
 const RootRoutes = () => {
   return (

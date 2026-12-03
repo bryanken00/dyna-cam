@@ -1,6 +1,6 @@
 # CR-027 · Players start their own game from the court QR
 
-> **Status:** In progress · **Requested:** 2026-11-20 · **Requested by:** bryanken00 · **Size:** L
+> **Status:** Done · **Requested:** 2026-11-20 · **Requested by:** bryanken00 · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [PLAN-001](../../plans/PLAN-001-court-replay-cameras/plan.md) (court QR sign, 60-second clips, court button), [PLAN-002](../../plans/PLAN-002-setup-menu-device-pairing/plan.md) (Setup → Court), [CR-016](../CR-016-game-time-limit/request.md) (game time), [CR-013](../CR-013-save-last-minutes/request.md) (saves per game), [CR-015](../CR-015-pay-before-download/request.md) (free games), [CR-025](../CR-025-live-view-player-page/request.md) (the game page)
 
 ## Revisions
@@ -10,6 +10,7 @@
   on session, it can capture the whole game — exactly what's on session."* Now the court's **one**
   QR sign starts a game, and the 60-second save is removed everywhere, including the court's Wi-Fi
   button. The separate Start-a-game QR is dropped (migration `029` removes its column).
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded. Its court-QR start was later removed by CR-045 (players start recording from their booking's page).
 
 ## Requested change
 

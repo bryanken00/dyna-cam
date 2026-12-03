@@ -104,3 +104,7 @@ Decided when the build was asked for (2026-11-25); change any of them and the gu
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-25 | Asked directly ("implement this") |
 | Signed off (build) | bryanken00 | 2026-11-25 | Code, tests and guide accepted; Done after the real-box acceptance checks and the venue rollout |
+
+## Revisions
+
+- 2026-12-03 — PLAN-011 housekeeping: left In progress. The build shipped and was signed off on 2026-11-25, on the condition that it stays open until the box checks are done; still open: every venue box updated and hardened per the security guide (own non-admin account, firewall, private files, no stray `data-local-backup/`), each box's `.env` checked for an `https://` `API_URL`, and nothing answering on port 8089. The "enrolment off on the cloud" check no longer applies: PLAN-008 phase F replaced the shared `RECORDER_ENROLL_KEY` with each company's own enroll key.

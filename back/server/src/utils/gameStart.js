@@ -28,7 +28,7 @@ import { findConflict } from "./courtTimeline.js";
  * @param {string|null} [game.bookingId] - PLAN-003: the booking being checked in (its own
  *   slot doesn't block it, and the game is linked to it)
  * @returns {Promise<{ ok: true, sessionId: string, shareToken: string, payCode: string|null }
- *   | { ok: false, reason: "COURT_NOT_FOUND"|"NO_CAMERA"|"BUSY", busyFrom?: string,
+ *   | { ok: false, reason: "COURT_NOT_FOUND"|"COMPANY_SUSPENDED"|"NO_CAMERA"|"BUSY", busyFrom?: string,
  *       conflict?: { type: "GAME"|"BOOKING"|"CLOSURE", from, until, id, code? } }>}
  *   busyFrom: the start of the earliest thing in the way (BUSY only)
  */
@@ -51,13 +51,18 @@ export const bookCourt = async (
   }
 ) => {
   const [courts] = await conn.execute(
-    `SELECT c.courtId, c.venueId, c.cameraRtspUrl IS NOT NULL AS hasCamera
-     FROM courts c JOIN venues v ON v.venueId = c.venueId
+    `SELECT c.courtId, c.venueId, c.cameraRtspUrl IS NOT NULL AS hasCamera,
+            co.status AS companyStatus
+     FROM courts c
+     JOIN venues v ON v.venueId = c.venueId
+     JOIN companies co ON co.companyId = v.companyId
      WHERE c.courtId = ? AND c.status = 'Active' AND v.status = 'Active'
      LIMIT 1 FOR UPDATE`,
     [courtId]
   );
   if (courts.length === 0) return { ok: false, reason: "COURT_NOT_FOUND" };
+  // CR-056: a suspended company's courts start no new game (one already running finishes)
+  if (courts[0].companyStatus !== "Active") return { ok: false, reason: "COMPANY_SUSPENDED" };
   if (!courts[0].hasCamera) return { ok: false, reason: "NO_CAMERA" };
 
   // An open game waiting for a device has a rolling endAt ahead of now, so it

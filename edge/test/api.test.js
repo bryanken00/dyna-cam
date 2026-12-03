@@ -28,6 +28,13 @@ before(async () => {
           data: { courts: [{ courtId: "c1" }] },
         });
       }
+      // CR-056: a suspended company's box asking for new work
+      if (req.url.startsWith("/api/v1/device/jobs?wait=1")) {
+        res.writeHead(403, { "Content-Type": "application/json", "Retry-After": "300" });
+        return res.end(
+          JSON.stringify({ success: false, message: "suspended", code: "COMPANY_SUSPENDED" })
+        );
+      }
       if (req.url.startsWith("/api/v1/device/jobs"))
         return send(200, { success: true, message: "Jobs", data: { jobs: [] } });
       if (req.url.startsWith("/api/v1/device/courts/court-1/snapshot")) {
@@ -52,10 +59,18 @@ before(async () => {
         });
       if (req.url.endsWith("/upload"))
         return send(200, { success: true, message: "Clip uploaded", data: { status: "Ready" } });
+      // BUG-037: a proxy's bare 401, and an envelope 401 with another code
+      if (req.url.startsWith("/api/v1/device/clips/bare/")) {
+        res.writeHead(401, { "Content-Type": "text/html" });
+        return res.end("<h1>401 Authorization Required</h1>");
+      }
+      if (req.url.startsWith("/api/v1/device/clips/other/"))
+        return send(401, { success: false, message: "Nope", code: "SOMETHING_ELSE" });
       if (req.url.endsWith("/fail"))
         return send(401, {
           success: false,
           message: "This recorder box is not registered or has been revoked",
+          code: "TOKEN_INVALID",
         });
       if (req.url.startsWith("/public/uploads/logo.png")) {
         res.writeHead(200, { "Content-Type": "image/png" });
@@ -124,6 +139,55 @@ describe("device API client", () => {
     };
     await assert.rejects(client.failClip("abc", "x"), (err) => err.status === 401);
     assert.equal(calls, 1);
+  });
+
+  it("BUG-037: a bare 401 (proxy) or another code is a passing error, not a revocation", async () => {
+    let refused = 0;
+    let accepted = 0;
+    const client = createApi({
+      apiUrl: baseUrl,
+      deviceToken: "t",
+      userAgent: "DynaCamRecorder/1.0.0",
+    });
+    client.onUnauthorized = () => {
+      refused += 1;
+    };
+    client.onAuthorized = () => {
+      accepted += 1;
+    };
+    for (const clipId of ["bare", "other"]) {
+      await assert.rejects(
+        client.failClip(clipId, "x"),
+        (err) => err.status === 401 && err.isRetryable
+      );
+    }
+    assert.equal(refused, 0);
+    await client.getConfig();
+    assert.equal(accepted, 1, "an answer the token got through");
+  });
+
+  it("CR-056: a suspended company is a pause — retryable, slow, never a revocation", async () => {
+    let refused = 0;
+    const client = createApi({
+      apiUrl: baseUrl,
+      deviceToken: "t",
+      userAgent: "DynaCamRecorder/1.0.0",
+    });
+    client.onUnauthorized = () => {
+      refused += 1;
+    };
+    await assert.rejects(client.getJobs(1), (err) => {
+      assert.ok(err instanceof ApiError);
+      assert.equal(err.status, 403);
+      assert.equal(err.isSuspended, true);
+      assert.equal(err.isRetryable, true);
+      assert.equal(err.isGone, false);
+      assert.equal(err.retryAfterMs, 300_000);
+      return true;
+    });
+    assert.equal(refused, 0);
+    // Any other 403 is still final
+    assert.equal(new ApiError("no", { status: 403, code: "FORBIDDEN" }).isRetryable, false);
   });
 
   it("long-polls with ?wait=", async () => {

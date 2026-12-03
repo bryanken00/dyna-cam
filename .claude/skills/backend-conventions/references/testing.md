@@ -7,8 +7,8 @@ install.
 cd back && npm test
 ```
 
-There is no CI workflow in the repository: run `npm test` (and `npm run lint`) yourself before
-reporting a backend change done.
+CI (`.github/workflows/ci.yml`, CR-055) runs `npm run lint` and `npm test` on every push against a
+MySQL service container, but still run them yourself before reporting a backend change done.
 
 ---
 
@@ -91,6 +91,8 @@ What `startTestApp()` returns:
 | `markGamePaid(sessionId, amount)` | CR-046: a game paid in cash at the desk before cash was removed, stored directly (a `CASH` payment, the game Paid) — the API can't record one any more. |
 | `payBooking(bookingId)` | CR-046: pay a held booking online the way a player does (its booking page's Pay → the built-in test checkout → settled), so it's Confirmed / Paid. There's no cash: staff bookings are `payment: "Hold"` (a pay link) or `"Free"`. |
 | `login(email, password)` | Sign in as anyone; throws if it fails. Returns `{ token, refreshToken, user }`. |
+| `signInSuperAdmin(email, password)` / `superAdmin()` | CR-056: a super admin's two-step back-office sign-in (password, then the authenticator — set up on the first sign-in, its secret kept in `ctx.totpSecrets`). Returns `{ token, refreshToken, admin, secret, recoveryCodes? }`; `superAdmin()` is the seeded one, signed in once and reused. |
+| `refreshCookieOf(response, kind)` / `refreshCookie(token, kind)` | CR-056: refresh tokens are HttpOnly cookies (`kind` `staff` / `backoffice` / `player`). Every helper's `refreshToken` comes from the cookie; send one back with `api(…, { cookies: ctx.refreshCookie(token) })`. `api()` returns `headers` and the `cookies` the reply set. |
 | `issueResetToken(accountId)` | Store a password-reset link for the account, as forgot-password would have emailed it, and return the token to send to `/auth/reset-password`. |
 | `sql` | A raw `mysql2` connection to the test database — for checking what was (not) written. |
 | `importFromBack(path)` | Import an app module in the same process (e.g. to call a helper directly). |

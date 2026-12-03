@@ -1,6 +1,6 @@
 # CR-028 · The courtside device's controls on the game page
 
-> **Status:** In progress · **Requested:** 2026-11-20 · **Requested by:** bryanken00 · **Size:** M
+> **Status:** Done · **Requested:** 2026-11-20 · **Requested by:** bryanken00 · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [CR-025](../CR-025-live-view-player-page/request.md) (live view and Save on the game page — this lifts its "no End game" rule), [CR-027](../CR-027-player-start-game-qr/request.md) (players start their own game), [CR-013](../CR-013-save-last-minutes/request.md) (saves), [PLAN-002](../../plans/PLAN-002-setup-menu-device-pairing/plan.md) Phase G (player's own stream)
 
 ## Requested change
@@ -60,3 +60,7 @@ after it ends, as on the device).
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-20 | Asked directly; chose all four controls knowing the link holder gets them |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

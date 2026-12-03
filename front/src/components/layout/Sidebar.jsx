@@ -36,6 +36,8 @@ import { useWindowSize } from "../../hooks/useWindowSize";
 // Shared widths — imported by BasicLayout so the content offset stays in sync.
 export const SIDEBAR_WIDTH = 256;
 export const RAIL_WIDTH = 72;
+/** BUG-049: below this width the sidebar is a drawer — BasicLayout and Sidebar both use it. */
+export const MOBILE_NAV_BELOW = 992;
 
 const isRouteActive = (pathname, route) =>
   pathname === route || pathname.startsWith(route + "/");
@@ -764,7 +766,7 @@ const Sidebar = ({
   const close = () => handleCollapse(false);
 
   // Mobile → off-canvas drawer (collapsed === open)
-  if (width <= 992) {
+  if (width < MOBILE_NAV_BELOW) {
     return (
       <Sheet
         open={collapsed}

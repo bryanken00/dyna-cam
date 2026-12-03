@@ -49,8 +49,12 @@ export const ERROR_CODES = {
   PASSWORD_CHANGE_REQUIRED: 'PASSWORD_CHANGE_REQUIRED',
   COMPANY_SUSPENDED: 'COMPANY_SUSPENDED', // PLAN-008: the user's company isn't Active
 
-  // Locked (423)
+  // Locked (423) — unused since CR-056 (sign-in slows down instead: LOGIN_SLOW_DOWN)
   ACCOUNT_LOCKED: 'ACCOUNT_LOCKED',
+
+  // CR-056: account security
+  LOGIN_SLOW_DOWN: 'LOGIN_SLOW_DOWN', // 429: too many wrong passwords lately — wait Retry-After
+  TOTP_INVALID: 'TOTP_INVALID', // 401: a wrong or used authenticator / recovery code
 
   // Not Found (404)
   USER_NOT_FOUND: 'USER_NOT_FOUND',
@@ -85,6 +89,9 @@ export const ERROR_CODES = {
   PLAYER_SIGN_IN_OFF: 'PLAYER_SIGN_IN_OFF',
   // PLAN-006: a player must complete their profile (name, phone) before booking
   PROFILE_INCOMPLETE: 'PROFILE_INCOMPLETE',
+  // BUG-042: the player still has an unpaid online booking (order) — pay it first
+  UNPAID_BOOKING: 'UNPAID_BOOKING',
+  FIND_GAME_RETIRED: 'FIND_GAME_RETIRED',
 
   // Server Errors (500)
   INTERNAL_ERROR: 'INTERNAL_ERROR',

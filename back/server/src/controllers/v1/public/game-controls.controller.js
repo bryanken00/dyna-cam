@@ -25,6 +25,7 @@ import {
   previewQuerySchema,
   sessionTokenParamsSchema,
 } from "../../../validators/public.validator.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * CR-028: the courtside device's controls on the game's page — mounted at
@@ -46,7 +47,7 @@ const router = express.Router();
 const controlLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_CONTROL_POINTS || "20", 10),
   duration: 60,
-  keyGenerator: (req) => `public-control:${req.ip}`,
+  keyGenerator: (req) => `public-control:${getClientKey(req)}`,
   message: "Too many tries — wait a moment and try again.",
 });
 

@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { usePlayerSignedIn } from "../../store/playerStore";
 import { useGetNotifications, useReadNotifications } from "../../services/requests/public/notifications";
 import { manilaNowDayjs } from "../../utils/dynaCam";
+import { decodeHTML } from "../../utils/decode-html";
 
 /** "just now" · "5 min ago" · "3 h ago" · "Nov 27" */
 const ago = (at) => {
@@ -60,7 +61,7 @@ const NotificationBell = () => {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="icon-btn relative w-9 h-9 shrink-0"
+          className="icon-btn relative size-11 shrink-0"
           aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
         >
           <Bell className="w-4.5 h-4.5" />
@@ -109,11 +110,11 @@ const NotificationBell = () => {
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block" style={{ fontSize: 13.5, fontWeight: n.read ? 400 : 600, color: "var(--color-text-dark)" }}>
-                      {n.title}
+                      {decodeHTML(n.title)}
                     </span>
                     {n.body && (
                       <span className="block" style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>
-                        {n.body}
+                        {decodeHTML(n.body)}
                       </span>
                     )}
                     <span className="block mt-0.5" style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}>

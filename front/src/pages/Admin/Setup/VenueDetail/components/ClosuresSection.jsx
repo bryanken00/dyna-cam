@@ -1,11 +1,11 @@
-import { CircleAlert, Plus } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SetupSection from "../../CourtSetup/components/SetupSection";
 import DataTable from "../../../../../components/DataTable";
 import PaginationFooter from "../../../../../components/PaginationFooter";
 import RefreshButton from "../../../../../components/RefreshButton";
 import StatusToggle from "../../../../../components/StatusToggle";
+import QueryErrorAlert from "../../../../../components/QueryErrorAlert";
 
 const WHEN_OPTIONS = [
   { v: "upcoming", label: "Upcoming" },
@@ -54,13 +54,7 @@ const ClosuresSection = ({
       </div>
 
       {error ? (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading closures</AlertTitle>
-          <AlertDescription>
-            {error.message || "Failed to load closures. Please try again."}
-          </AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load closures" onRetry={onRefresh} />
       ) : isEmpty ? (
         <p
           className="m-0 py-8 text-center"

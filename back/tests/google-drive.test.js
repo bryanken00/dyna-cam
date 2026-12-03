@@ -230,12 +230,12 @@ describe("Google Drive per court", () => {
         `SELECT driveRefreshToken, driveConnectedBy FROM courts WHERE courtId = ?`,
         [home.courtId]
       );
-      assert.ok(row.driveRefreshToken.startsWith("v1:"), "encrypted at rest");
+      assert.ok(row.driveRefreshToken.startsWith("v2:"), "encrypted at rest");
       assert.doesNotMatch(row.driveRefreshToken, /refresh-/);
       assert.equal(row.driveConnectedBy, admin.accountId);
 
       const list = await call("GET", `/admin/courts?venueId=${home.venueId}`);
-      assert.doesNotMatch(JSON.stringify(list.body), /refresh-|v1:/);
+      assert.doesNotMatch(JSON.stringify(list.body), /refresh-|v[12]:/);
 
       const [audit] = await ctx.sql.query(
         `SELECT accountId, description, metadata FROM audit_trail

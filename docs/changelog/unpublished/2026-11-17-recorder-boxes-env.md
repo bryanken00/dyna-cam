@@ -23,3 +23,4 @@ stream is live.
   `BOX_NAME`) in `.env`; `PAIRING_CODE` is gone. Boxes that already have `data/device.json` keep
   working. A revoked box stops and stays stopped until `data/revoked.json` is deleted.
 - `front/`: Recorder Boxes page removed (old links go to Setup → Venues).
+- BUG-037 (fixed before release): `edge/` — a box un-enrols itself only when the API has refused its token (401 `TOKEN_INVALID`) for 10 minutes with nothing accepted in between (`DATA_DIR/token-refused.json` keeps the count over a restart); any other 401 (a proxy, a captive portal) is retried and recording goes on. `boxes:revoke` now takes effect after those 10 minutes. Update the recorder box at every venue.

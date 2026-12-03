@@ -7,7 +7,9 @@ module.exports = {
       cwd: __dirname,
       watch: false,
       autorestart: true,
-      restart_delay: 5000,
+      // BUG-040: a box that keeps crashing waits longer each time (pm2 resets it
+      // after a steady run); cameras keep their own refused-sign-in wait on disk
+      exp_backoff_restart_delay: 5000,
       max_memory_restart: "400M",
       // Time for the graceful shutdown to stop every ffmpeg child
       kill_timeout: 15000,

@@ -85,4 +85,4 @@
   - [ ] Venue form on a throttled connection keeps the barangay / city (BUG-031)
 - [x] Every bug BUG-011 – BUG-027 set to `Fixed`, each with its changelog entry
 - [x] [qa-security-review-2026-11-30.md](../../qa-security-review-2026-11-30.md) updated with what was fixed
-- [ ] `plan.md` status set to `Done`
+- [x] `plan.md` status set to `Done`

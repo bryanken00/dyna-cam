@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import dayjs from "dayjs";
 
+import { useLeavingPage } from "../../../hooks/useLeavingPage";
 import { confirm } from "../../../store/confirmStore";
 import { copyText } from "../../../utils/clipboard";
 import { formatPeso, hourMinutes } from "../../../utils/dynaCam";
@@ -17,6 +18,7 @@ import {
   useMoveMyBooking,
   usePayBookingOnline,
 } from "../../../services/requests/public/bookings";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /** A failed check-in or Pay → the sentence under the button. */
 const actionErrorMessage = (error) => {
@@ -39,8 +41,10 @@ export const useBookingPageHooks = () => {
   const { manageToken } = useParams();
   const { data, isLoading, error, refetch, isFetching } = useGetMyBooking(manageToken);
   const booking = data?.data?.booking || null;
+  usePageTitle("Booking", booking?.venue?.name ? decodeHTML(booking.venue.name) : "");
 
   const checkInMutation = useCheckInBooking();
+  const { leaving, leaveTo } = useLeavingPage(); // BUG-048: check-in opens the game page
   const [checkInError, setCheckInError] = useState("");
 
   // BUG-021: back from the checkout — "done" (paid, or so it seems) or "failed" (cancelled
@@ -202,14 +206,14 @@ export const useBookingPageHooks = () => {
       onSuccess: (response) => {
         const shareToken = response?.data?.shareToken;
         // PLAN-009: the game's page stays on the main app
-        if (shareToken) window.location.assign(gamePageUrl(shareToken));
+        if (shareToken) leaveTo(gamePageUrl(shareToken));
       },
       onError: (err) => {
         setCheckInError(actionErrorMessage(err));
         refetch();
       },
     });
-  }, [checkInMutation, manageToken, refetch]);
+  }, [checkInMutation, manageToken, refetch, leaveTo]);
 
   return {
     booking,
@@ -227,7 +231,7 @@ export const useBookingPageHooks = () => {
     refetch,
     handleCopyLink,
     handleCheckIn,
-    isCheckingIn: checkInMutation.isPending,
+    isCheckingIn: checkInMutation.isPending || leaving,
     checkInError,
     // Waiting for an online payment to land (back from the checkout)
     awaitingPayment:

@@ -22,4 +22,6 @@ export const listPaymentsQuerySchema = z.object({
   status: queryEnum(["Paid", "Refunded"]),
   dateFrom: optionalDate(),
   dateTo: optionalDate(),
+  // CR-059: a booking / game / Open Play / team code, a player's name or email
+  search: z.string().trim().max(100).optional().default(""),
 });

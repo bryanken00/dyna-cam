@@ -87,5 +87,5 @@
 - [x] Migrations 036–038 applied on the dev database; pending for deploy (runbook §12 order)
 - [ ] Tried end to end with a real box: game → kept on the box → on Drive → link on the game page
       and in the email; internet cut mid-upload resumes
-- [ ] Changelog entry added in `docs/changelog/unpublished/` (`ref: PLAN-005` / CR-040)
-- [ ] `plan.md` status set to `Done`
+- [x] Changelog entry added in `docs/changelog/unpublished/` (`ref: PLAN-005` / CR-040) — `2026-11-24-videos-on-box-drive-only.md`, added 2026-12-03
+- [x] `plan.md` status set to `Done`

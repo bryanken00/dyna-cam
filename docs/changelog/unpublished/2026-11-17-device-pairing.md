@@ -23,3 +23,4 @@ cash, and the Clips and Payments pages show which phone did it.
 - `edge/`: update every recorder box. `PAIRING_CODE` in `.env` pairs on first start and saves the
   token to `DATA_DIR/device.json`; an existing `DEVICE_TOKEN` keeps working.
 - `front/`: new Paired Apps page and pairing-key dialogs.
+- BUG-043 (fixed before release): wrong keys are counted per client (IP, or IPv6 /64) and per kind — after `PAIR_CLIENT_MAX_FAILURES` (default 10) in 10 minutes that client alone gets 429; device pairing and box enrolment count apart. `PAIR_MAX_FAILURES` (100) only logs an alarm now — nobody can pause pairing for every company. Tests: `back/tests/pairing-limits.test.js`, `back/tests/pairing-pause.test.js`.

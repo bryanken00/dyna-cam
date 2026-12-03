@@ -58,4 +58,4 @@
 - [ ] Migration 042 applied, or noted as pending for deploy (pending: `npm run db:migrate`)
 - [x] Changelog entry added (`ref: CR-046`, `impact: major`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

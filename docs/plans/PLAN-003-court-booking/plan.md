@@ -1,6 +1,6 @@
 # PLAN-003 · Court booking, end to end
 
-> **Status:** In progress · **Created:** 2026-11-23 · **Owner:** — · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Done · **Created:** 2026-11-23 · **Owner:** — · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [PLAN-001](../PLAN-001-court-replay-cameras/plan.md) (venues, courts, games),
 > [CR-005](../../change-requests/CR-005-start-stop-from-device/request.md) (booking ahead removed),
 > [CR-015](../../change-requests/CR-015-pay-before-download/request.md) (desk payments, pay codes),
@@ -558,3 +558,4 @@ check-in endpoints:
   changelog queued; migrations `027`–`034` applied to the dev database. Still open before `Done`:
   the end-to-end browser check (desk flow, an online payment in Xendit test mode, a cancel with
   refund, a move).
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded. Since replaced: desk pay and cash (CR-046), the court QR + booking-code check-in (CR-045), and the one Dyna Cam Xendit account (each company's own, PLAN-008 phase C). Still unconfirmed: the Xendit refund call in test mode (Open questions).

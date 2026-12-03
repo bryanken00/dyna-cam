@@ -159,6 +159,20 @@ describe("player's own live stream", () => {
       }
     });
 
+    it("refuses an address inside a private network or on another port (BUG-045)", async () => {
+      // (a few through the route — the setup link's rate limit is shared; the full list is
+      // in stream-host.test.js)
+      for (const url of [
+        "rtmp://192.168.1.1/live/key",
+        "rtmp://[::1]/live/key",
+        "rtmp://live.example.com:8080/live/key",
+      ]) {
+        const res = await setup("PUT", code, { platform: "OTHER", url });
+        assert.equal(res.status, 400, url);
+        assert.match(JSON.stringify(res.body), /isn't allowed/, url);
+      }
+    });
+
     it("takes YouTube and any other RTMP address too", async () => {
       const yt = await setup("PUT", code, { platform: "YOUTUBE", streamKey: "abcd-efgh-ijkl-mnop" });
       assert.equal(yt.status, 200);

@@ -22,6 +22,8 @@ import {
 // New booking, closures, rates) — refresh them too, or a new court can't be picked
 const invalidatePickers = (queryClient) => {
   queryClient.invalidateQueries({ queryKey: ["bookings", "options"] });
+  // BUG-047: a court added, stopped or removed changes the Bookings day grid's columns
+  queryClient.invalidateQueries({ queryKey: ["bookings", "day"] });
   queryClient.invalidateQueries({ queryKey: ["bookingSettings"] });
   queryClient.invalidateQueries({ queryKey: ["payments", "options"] });
   // BUG-035: Open Play, Tournaments and Clubs pick venues and courts too

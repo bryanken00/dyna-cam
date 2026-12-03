@@ -19,6 +19,7 @@ const retryUnless404 = (count, error) => error?.response?.status !== 404 && coun
 const invalidateMyGames = (queryClient) => {
   queryClient.invalidateQueries({ queryKey: ["player", "games"] });
   queryClient.invalidateQueries({ queryKey: ["player", "hostable"] });
+  queryClient.invalidateQueries({ queryKey: ["player", "openHold"] }); // CR-057
 };
 
 // Query: the venue's booking page

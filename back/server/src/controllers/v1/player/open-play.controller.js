@@ -42,6 +42,7 @@ import {
   signupCodeParamsSchema,
   updateHostedSchema,
 } from "../../../validators/open-play.validator.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * PLAN-009 phase C — a signed-in player's Open Play (mounted at /api/v1/player/play,
@@ -70,7 +71,7 @@ const FORMAT = "YYYY-MM-DD HH:mm:ss";
 const joinLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_BOOK_POINTS || "5", 10),
   duration: 60,
-  keyGenerator: (req) => `play-join:${req.player?.playerId || req.ip}`,
+  keyGenerator: (req) => `play-join:${req.player?.playerId || getClientKey(req)}`,
   message: "Too many tries — wait a minute and try again.",
 });
 

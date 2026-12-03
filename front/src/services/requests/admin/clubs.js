@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createClubApi,
   deleteClubApi,
@@ -27,7 +27,12 @@ const useClubMutation = (mutationFn, failure) => {
 };
 
 export const useGetClubs = (filters = {}) =>
-  useQuery({ queryKey: ["clubs", "list", filters], queryFn: () => getClubsApi(filters), staleTime: 30 * 1000 });
+  useQuery({
+    queryKey: ["clubs", "list", filters],
+    queryFn: () => getClubsApi(filters),
+    staleTime: 30 * 1000,
+    placeholderData: keepPreviousData,
+  });
 export const useGetClub = (clubId) =>
   useQuery({ queryKey: ["clubs", "one", clubId], queryFn: () => getClubApi(clubId), enabled: !!clubId, staleTime: 15 * 1000 });
 export const useCreateClub = () => useClubMutation(createClubApi, "Couldn't add the club");

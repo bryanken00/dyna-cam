@@ -1,6 +1,6 @@
 # PLAN-008 · Multi-company SaaS: companies, company-wide Admin, and a back office
 
-> **Status:** In progress · **Created:** 2026-11-26 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Done · **Created:** 2026-11-26 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [PLAN-001](../PLAN-001-court-replay-cameras/plan.md) (venues, courts, boxes), [PLAN-003](../PLAN-003-court-booking/plan.md) (booking, Xendit), [PLAN-006](../PLAN-006-player-google-sign-in/plan.md) (players)
 
 ## Goal
@@ -321,3 +321,4 @@ Still open:
 - 2026-11-26: Phase F built (`047_company_enroll_keys.sql`, back-office Box enroll key card and the
   company's boxes, `/pair/enroll` per company); `RECORDER_ENROLL_KEY` removed; `setup.sh` asks for
   the super admin and no longer wires a shared key.
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

@@ -61,6 +61,38 @@ const minutesText = (seconds) => {
 };
 
 /**
+ * The DISK_LOW message, or null: under the free-space share, or (CR-053) under
+ * the box's own critical level, where it deletes old footage to keep recording.
+ */
+const diskLowMessage = (box, system, settings) => {
+  const { diskFreeMb, diskTotalMb } = system;
+  if (!Number.isFinite(diskFreeMb) || !Number.isFinite(diskTotalMb) || diskTotalMb <= 0) {
+    return null;
+  }
+  const freeing = system.diskCritical === true;
+  if ((diskFreeMb / diskTotalMb) * 100 >= settings.diskFreePercent && !freeing) return null;
+  const percent = Math.round((diskFreeMb / diskTotalMb) * 100);
+  const note = freeing ? " — the box is deleting old footage to keep recording" : "";
+  return `${box.name} has ${percent}% disk left (${(diskFreeMb / 1024).toFixed(1)} GB)${note}`;
+};
+
+/** CR-053: what the clock does to games on an updated box (older ones send no clockStatus). */
+const CLOCK_EFFECTS = {
+  corrected: "the box corrects games and saves for it; check its NTP",
+  refused: "games and saves are NOT cut until its time is fixed",
+};
+
+/** The CLOCK_OFF message, or null. */
+const clockOffMessage = (box, system, settings) => {
+  const offset = system.clockOffsetMs;
+  if (!Number.isFinite(offset) || Math.abs(offset) <= settings.clockMs) return null;
+  const seconds = (Math.abs(offset) / 1000).toFixed(1);
+  const way = offset > 0 ? "behind" : "ahead of";
+  const effect = CLOCK_EFFECTS[system.clockStatus] ?? "clips will be cut at the wrong moment";
+  return `${box.name}'s clock is ${seconds}s ${way} the server — ${effect}`.slice(0, 255);
+};
+
+/**
  * Problems a box's heartbeat shows. Pure, so it is unit-tested directly.
  *
  * @param {object} box      { deviceId, venueId, name, online }
@@ -98,28 +130,22 @@ export const boxProblems = (box, status, courts, settings) => {
   }
 
   const system = status.system || {};
-  if (
-    Number.isFinite(system.diskFreeMb) &&
-    Number.isFinite(system.diskTotalMb) &&
-    system.diskTotalMb > 0 &&
-    (system.diskFreeMb / system.diskTotalMb) * 100 < settings.diskFreePercent
-  ) {
-    const percent = Math.round((system.diskFreeMb / system.diskTotalMb) * 100);
+  const disk = diskLowMessage(box, system, settings);
+  if (disk) {
     problems.push({
       ...base,
       kind: "DISK_LOW",
       alertKey: `DISK_LOW:${box.deviceId}`,
-      message: `${box.name} has ${percent}% disk left (${(system.diskFreeMb / 1024).toFixed(1)} GB)`,
+      message: disk,
     });
   }
-  if (Number.isFinite(system.clockOffsetMs) && Math.abs(system.clockOffsetMs) > settings.clockMs) {
-    const seconds = (Math.abs(system.clockOffsetMs) / 1000).toFixed(1);
-    const way = system.clockOffsetMs > 0 ? "behind" : "ahead of";
+  const clock = clockOffMessage(box, system, settings);
+  if (clock) {
     problems.push({
       ...base,
       kind: "CLOCK_OFF",
       alertKey: `CLOCK_OFF:${box.deviceId}`,
-      message: `${box.name}'s clock is ${seconds}s ${way} the server — clips will be cut at the wrong moment`,
+      message: clock,
     });
   }
   // CR-040 Phase 4: only a box that sends games straight to Google Drive gets them

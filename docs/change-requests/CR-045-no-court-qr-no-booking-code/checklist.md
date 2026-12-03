@@ -41,4 +41,4 @@
 - [x] Docs: root `CLAUDE.md` (court QR / Find my booking lines), cloud runbook go-live checklist
 - [x] Changelog entry added (`ref: CR-045`, `impact: major`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

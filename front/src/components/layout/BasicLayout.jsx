@@ -12,7 +12,7 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { useWindowSize } from "../../hooks/useWindowSize";
 import { filterNavigationByPermissions } from "../../utils/filterNavigation";
 import { useLogoutAdminAuth } from "../../services/requests/admin/auth";
-import Sidebar, { RAIL_WIDTH, SIDEBAR_WIDTH } from "./Sidebar";
+import Sidebar, { MOBILE_NAV_BELOW, RAIL_WIDTH, SIDEBAR_WIDTH } from "./Sidebar";
 
 // Derive a readable page title from the current pathname + nav tree
 const getPageTitle = (pathname, navigations, defaultTitle = "Dashboard") => {
@@ -55,7 +55,7 @@ export const PortalLayout = ({
   const { width } = useWindowSize();
   const location = useLocation();
 
-  const isMobile = width < 992;
+  const isMobile = width < MOBILE_NAV_BELOW;
   const filteredNavigations = navigations;
 
   const { group, title } = getPageTitle(location.pathname, filteredNavigations, defaultTitle);

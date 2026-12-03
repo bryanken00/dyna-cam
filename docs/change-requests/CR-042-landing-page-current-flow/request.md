@@ -1,6 +1,6 @@
 # CR-042 · Landing page matches today's player flow
 
-> **Status:** In progress · **Requested:** 2026-11-24 · **Requested by:** bryanken00 · **Size:** S
+> **Status:** Done · **Requested:** 2026-11-24 · **Requested by:** bryanken00 · **Size:** S
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [CR-011](../CR-011-pickleball-landing-page/request.md) (the landing page), [CR-030](../CR-030-player-booking-entry/request.md), [CR-034](../CR-034-court-qr-booking-only/request.md), [CR-039](../CR-039-new-game-always-free/request.md), [CR-040](../CR-040-videos-local-drive-only/request.md), [CR-041](../CR-041-resume-booked-game/request.md)
 
 ## Requested change
@@ -67,3 +67,7 @@ Players and venues read the home page first; it should promise exactly what the 
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-24 | asked directly |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

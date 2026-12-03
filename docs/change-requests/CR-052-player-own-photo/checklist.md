@@ -37,4 +37,4 @@
 - [ ] Migration applied, or noted as pending for deploy — 058 pending: `cd back && npm run db:migrate`
 - [x] Changelog entry added (`ref: CR-052`)
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

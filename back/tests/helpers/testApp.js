@@ -38,6 +38,12 @@ export const SUPERADMIN = { email: "superadmin@dgsports.test", password: "Test-S
 export const TEMPORARY_PASSWORD = "Temp-First-Passw0rd";
 // What a staff user made by createStaff() chooses at first login
 export const STAFF_PASSWORD = "Test-Staff-Passw0rd";
+// CR-056: the refresh cookies' names in tests (not Secure, so no __Secure- prefix)
+export const REFRESH_COOKIE = {
+  staff: "dgs_staff_refresh",
+  backoffice: "dgs_backoffice_refresh",
+  player: "dgs_player_refresh",
+};
 
 // Smallest byte sequences that pass the upload content checks
 export const PNG = Buffer.concat([
@@ -160,6 +166,11 @@ export const loadTestEnv = (overrides = {}) => {
       `tpl-sandbox-${process.pid}-${crypto.randomBytes(4).toString("hex")}.json`
     ),
     RATE_LIMIT_PUBLIC_PAY_POINTS: "1000",
+    // CR-056: plain (not Secure) refresh cookies, named as REFRESH_COOKIE
+    COOKIE_SECURE: "false",
+    COOKIE_DOMAIN: "",
+    COOKIE_SAME_SITE: "",
+    ALLOW_CROSS_SITE_CSRF: "",
     SUPERADMIN_EMAIL: SUPERADMIN.email,
     SUPERADMIN_PASSWORD: SUPERADMIN.password,
     // The app runs from a temp directory, so key paths must be absolute
@@ -228,13 +239,22 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
    *   [name, value] or [name, Buffer, mimeType, filename]
    * @param {string} [options.token] - access token
    * @param {string} [options.player] - PLAN-006: a player access token (`Authorization: Player …`)
+   * @param {Object} [options.cookies] - CR-056: cookies to send, { name: value }
    * @param {Object} [options.headers]
-   * @returns {Promise<{ status: number, body: any, data: any }>}
+   * @returns {Promise<{ status: number, body: any, data: any, headers: Headers,
+   *   cookies: Object<string, { value: string, attributes: string }> }>} `cookies`: what the
+   *   reply set (an empty value = cleared)
    */
-  const api = async (method, url, { body, form, token, player, headers = {} } = {}) => {
+  const api = async (method, url, { body, form, token, player, cookies, headers = {} } = {}) => {
     const init = { method, headers: { ...headers } };
     if (token) init.headers.Authorization = `Bearer ${token}`;
     if (player) init.headers.Authorization = `Player ${player}`;
+    if (cookies) {
+      init.headers.Cookie = Object.entries(cookies)
+        .filter(([, value]) => value)
+        .map(([name, value]) => `${name}=${value}`)
+        .join("; ");
+    }
 
     if (form) {
       const formData = new FormData();
@@ -253,8 +273,30 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
 
     const response = await fetch(`${baseUrl}/api/v1${url}`, init);
     const parsed = await response.json().catch(() => null);
-    return { status: response.status, body: parsed, data: parsed?.data };
+    const setCookies = {};
+    for (const line of response.headers.getSetCookie()) {
+      const [pair, ...attributes] = line.split(";");
+      const at = pair.indexOf("=");
+      setCookies[pair.slice(0, at).trim()] = {
+        value: decodeURIComponent(pair.slice(at + 1).trim()),
+        attributes: attributes.join(";").trim(),
+      };
+    }
+    return {
+      status: response.status,
+      body: parsed,
+      data: parsed?.data,
+      headers: response.headers,
+      cookies: setCookies,
+    };
   };
+
+  /** CR-056: the refresh token a reply put in its HttpOnly cookie (or undefined). */
+  const refreshCookieOf = (response, kind = "staff") =>
+    response.cookies?.[REFRESH_COOKIE[kind]]?.value || undefined;
+
+  /** CR-056: the Cookie a refresh / sign-out sends, as `api()`'s `cookies` option. */
+  const refreshCookie = (refreshToken, kind = "staff") => ({ [REFRESH_COOKIE[kind]]: refreshToken });
 
   /**
    * Fetch a non-API path (e.g. an upload link). Returns the raw Response.
@@ -270,7 +312,7 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
     }
     return {
       token: response.data.token,
-      refreshToken: response.data.refreshToken.token,
+      refreshToken: refreshCookieOf(response),
       user: response.data.user,
     };
   };
@@ -363,20 +405,18 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
     // A new account must choose its own password before it can do anything
     // else, so do what the user would do at first login.
     const first = await login(email, TEMPORARY_PASSWORD);
-    const changed = expectOk(
-      await api("PUT", "/admin/auth/me/password", {
-        token: first.token,
-        body: { currentPassword: TEMPORARY_PASSWORD, newPassword: STAFF_PASSWORD },
-      }),
-      "staff user's first password change"
-    );
+    const changedReply = await api("PUT", "/admin/auth/me/password", {
+      token: first.token,
+      body: { currentPassword: TEMPORARY_PASSWORD, newPassword: STAFF_PASSWORD },
+    });
+    const changed = expectOk(changedReply, "staff user's first password change");
 
     return {
       accountId,
       email,
       roleId,
       token: changed.token,
-      refreshToken: changed.refreshToken.token,
+      refreshToken: refreshCookieOf(changedReply),
       user: { ...first.user, mustChangePassword: false },
     };
   };
@@ -511,7 +551,7 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
         throw new Error(`signInPlayer(${email}) profile → ${saved.status}: ${JSON.stringify(saved.body)}`);
       }
     }
-    return { token, refreshToken: res.data.refreshToken.token, email };
+    return { token, refreshToken: refreshCookieOf(res, "player"), email };
   };
 
   /**
@@ -576,13 +616,11 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
       throw err;
     }
     const first = await login(email, TEMPORARY_PASSWORD);
-    const changed = expectOk(
-      await api("PUT", "/admin/auth/me/password", {
-        token: first.token,
-        body: { currentPassword: TEMPORARY_PASSWORD, newPassword: STAFF_PASSWORD },
-      }),
-      "company Owner's first password change"
-    );
+    const changedReply = await api("PUT", "/admin/auth/me/password", {
+      token: first.token,
+      body: { currentPassword: TEMPORARY_PASSWORD, newPassword: STAFF_PASSWORD },
+    });
+    const changed = expectOk(changedReply, "company Owner's first password change");
     return {
       companyId: made.companyId,
       slug: made.slug,
@@ -591,31 +629,56 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
         accountId: made.ownerAccountId,
         email,
         token: changed.token,
-        refreshToken: changed.refreshToken.token,
+        refreshToken: refreshCookieOf(changedReply),
         user: { ...first.user, mustChangePassword: false },
       },
     };
   };
 
   /**
+   * CR-056: a super admin's whole two-step sign-in — password, then the authenticator
+   * (set up on the first sign-in: its secret is kept here, like the admin's phone keeps
+   * it). A code is accepted once per 30 s, so the last-used step is cleared first (a
+   * test signs in faster than a person). Throws if a step fails.
+   * @returns {{ token, refreshToken, admin, secret, recoveryCodes? }}
+   */
+  const totpSecrets = new Map(); // email → base32 secret
+  const signInSuperAdmin = async (email, password) => {
+    const { totpCode } = await importFromBack("server/src/utils/totp.js");
+    const first = await api("POST", "/backoffice/auth/login", { body: { email, password } });
+    if (first.status !== 200 || !first.data?.challenge) {
+      throw new Error(`super admin login failed: ${first.status} ${JSON.stringify(first.body)}`);
+    }
+    if (first.data.setupRequired) totpSecrets.set(email, first.data.setup.secret);
+    const secret = totpSecrets.get(email);
+    if (!secret) throw new Error(`signInSuperAdmin(${email}): no authenticator secret known`);
+    await sql.query(`UPDATE platform_admins SET totpLastStep = NULL WHERE email = ?`, [email]);
+    const second = await api(
+      "POST",
+      first.data.setupRequired ? "/backoffice/auth/totp/setup" : "/backoffice/auth/totp",
+      { body: { challenge: first.data.challenge, code: totpCode(secret) } }
+    );
+    if (second.status !== 200) {
+      throw new Error(`super admin code refused: ${second.status} ${JSON.stringify(second.body)}`);
+    }
+    return {
+      token: second.data.token,
+      refreshToken: refreshCookieOf(second, "backoffice"),
+      admin: second.data.admin,
+      secret,
+      recoveryCodes: second.data.recoveryCodes,
+    };
+  };
+
+  /**
    * PLAN-008: the seeded super admin's back-office session (signed in once, then
    * reused). Its password is SUPERADMIN_PASSWORD — no forced change for this account.
-   * @returns {{ token, refreshToken, admin }}
+   * @returns {{ token, refreshToken, admin, secret }}
    */
   let superAdminSession;
   const superAdmin = async () => {
     if (superAdminSession) return superAdminSession;
-    const signedIn = await api("POST", "/backoffice/auth/login", {
-      body: { email: SUPERADMIN.email, password: SUPERADMIN.password },
-    });
-    if (signedIn.status !== 200) {
-      throw new Error(`super admin login failed: ${signedIn.status} ${JSON.stringify(signedIn.body)}`);
-    }
-    superAdminSession = {
-      token: signedIn.data.token,
-      refreshToken: signedIn.data.refreshToken.token,
-      admin: signedIn.data.admin,
-    };
+    superAdminSession = await signInSuperAdmin(SUPERADMIN.email, SUPERADMIN.password);
     return superAdminSession;
   };
 
@@ -625,6 +688,10 @@ export async function startTestApp({ env = {}, keepFirstPasswordFlag = false } =
     login,
     owner,
     superAdmin,
+    signInSuperAdmin,
+    totpSecrets,
+    refreshCookieOf,
+    refreshCookie,
     ownerRoleId,
     createStaff,
     createCompany,

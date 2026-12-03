@@ -2,6 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { DEVICE_CAPABILITIES } from "./config.js";
 import { probeVideo } from "./ffmpeg.js";
+import { CLOCK_REFUSE_MS, clockCorrection, clockText } from "./clock.js";
 import { clockOffset } from "./health.js";
 import { courtCameras } from "./recorder.js";
 import { backoffMs, readJson, sleep, writeJsonAtomic } from "./util.js";
@@ -49,7 +50,7 @@ export class DeviceSync {
     this.logoDir = path.join(settings.dataDir, "logo");
     this.config = null;
     this.logo = { key: null, path: null };
-    this.timers = [];
+    this.timers = new Map(); // loop label → its one pending timer
     this.abort = new AbortController();
   }
 
@@ -70,10 +71,12 @@ export class DeviceSync {
 
   /** First config: from the API, else from the cache, else keep trying. */
   async init() {
+    let lastError = null;
     try {
       await this.refresh();
       return;
     } catch (err) {
+      lastError = err;
       this.log.warn("could not load config from the API", err);
     }
     const cached = await readJson(this.cacheFile, null);
@@ -83,13 +86,17 @@ export class DeviceSync {
       return;
     }
     for (let attempt = 1; !this.abort.signal.aborted; attempt += 1) {
-      const delay = backoffMs(attempt, 5000, 60_000);
+      // CR-053: jittered, or the API's own Retry-After (429/503)
+      const delay = lastError?.retryAfterMs
+        ? Math.min(lastError.retryAfterMs, 600_000)
+        : backoffMs(attempt, 5000, 60_000);
       this.log.warn(`no config yet — retrying in ${Math.round(delay / 1000)}s`);
       await sleep(delay, this.abort.signal);
       try {
         await this.refresh();
         return;
       } catch (err) {
+        lastError = err;
         this.log.warn("config fetch failed", err);
       }
     }
@@ -100,6 +107,7 @@ export class DeviceSync {
     const config = await this.api.getConfig(this.abort.signal);
     const receivedAt = Date.now();
     this.checkClock(config.serverTime, sentAt, receivedAt);
+    this.noteCompany(config.companySuspended === true);
     await this.apply(config);
     try {
       await this.videos?.reconcile(config.keepVideos, sentAt);
@@ -116,6 +124,24 @@ export class DeviceSync {
       sessions: (config.sessions || []).map(({ stream: _stream, ...session }) => session),
       clip: config.clip,
     });
+  }
+
+  /**
+   * CR-056: /config says whether the venue's company is suspended on DGSports. The
+   * box keeps recording and finishes the games /config still lists; GET /jobs hands
+   * out nothing new until it is active again. Logged once each way.
+   */
+  noteCompany(suspended) {
+    if (Boolean(this.companySuspended) === suspended) return;
+    const first = this.companySuspended === undefined;
+    this.companySuspended = suspended;
+    if (suspended) {
+      this.log.warn(
+        "the venue's company is suspended on DGSports — this box finishes its games and takes nothing new"
+      );
+    } else if (!first) {
+      this.log.info("the venue's company is active on DGSports again");
+    }
   }
 
   async apply(config, { fromCache = false } = {}) {
@@ -135,14 +161,24 @@ export class DeviceSync {
     if (!fromCache) await this.updateLogo(config.venue?.logoUrl ?? null);
   }
 
-  /** Clips are matched to the camera by wall clock — a drifting box cuts the wrong moment. */
+  /**
+   * Games and clips are matched to the camera by wall clock. CR-053: the
+   * offset kept here moves their windows onto the box's clock (clock.js) up to
+   * 30 s; beyond that the box refuses to cut them until the clock is fixed.
+   */
   checkClock(serverTime, sentAt, receivedAt) {
     const skew = clockOffset(serverTime, sentAt, receivedAt);
     if (skew === null) return;
     this.clockOffsetMs = skew;
-    if (Math.abs(skew) > CLOCK_SKEW_WARN_MS + (receivedAt - sentAt) / 2) {
+    if (Math.abs(skew) <= CLOCK_SKEW_WARN_MS + (receivedAt - sentAt) / 2) return;
+    const { status } = clockCorrection(skew);
+    if (status === "refused") {
+      this.log.error(
+        `${clockText(skew)} — more than ${CLOCK_REFUSE_MS / 1000}s: games and saves are NOT cut until it is fixed. Check NTP (chronyc tracking).`
+      );
+    } else {
       this.log.warn(
-        `box clock is ${(skew / 1000).toFixed(1)}s ${skew > 0 ? "behind" : "ahead of"} the server — clips will be cut at the wrong moment. Check NTP (chronyc tracking).`
+        `${clockText(skew)} — game and clip windows are moved to match. Check NTP (chronyc tracking).`
       );
     }
   }
@@ -220,6 +256,11 @@ export class DeviceSync {
     return busy ? Math.min(seconds, 15) : seconds;
   }
 
+  /**
+   * One timer handle per loop, replaced on each run (BUG-040: pushing a new one
+   * every run grew the list by thousands a day until pm2's memory limit
+   * restarted the box).
+   */
   startTimers() {
     const every = (seconds, label, fn) => {
       const run = async () => {
@@ -229,10 +270,11 @@ export class DeviceSync {
           if (!this.abort.signal.aborted) this.log.warn(`${label} failed`, err);
         }
         if (!this.abort.signal.aborted) {
-          this.timers.push(setTimeout(run, this.interval(seconds) * 1000));
+          this.timers.set(label, setTimeout(run, this.interval(seconds) * 1000));
         }
       };
-      this.timers.push(
+      this.timers.set(
+        label,
         setTimeout(run, label === "heartbeat" ? 2000 : this.interval(seconds) * 1000)
       );
     };
@@ -242,6 +284,6 @@ export class DeviceSync {
 
   stop() {
     this.abort.abort();
-    for (const timer of this.timers) clearTimeout(timer);
+    for (const timer of this.timers.values()) clearTimeout(timer);
   }
 }

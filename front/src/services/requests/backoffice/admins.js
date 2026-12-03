@@ -5,6 +5,7 @@ import {
   deactivateAdminApi,
   getAdminsApi,
   reactivateAdminApi,
+  resetAdminAuthenticatorApi,
   resetAdminPasswordApi,
   updateAdminApi,
 } from "../../api/backoffice/admins";
@@ -60,3 +61,10 @@ export const useReactivateAdmin = () =>
 // Mutation: → data.temporaryPassword (shown once by the page)
 export const useResetAdminPassword = () =>
   useAdminMutation(resetAdminPasswordApi, { success: "Password reset", failure: "Failed to reset the password" });
+
+// Mutation: CR-056 — signs them out; they set up a new authenticator at their next sign-in
+export const useResetAdminAuthenticator = () =>
+  useAdminMutation(resetAdminAuthenticatorApi, {
+    success: "Authenticator reset",
+    failure: "Failed to reset the authenticator",
+  });

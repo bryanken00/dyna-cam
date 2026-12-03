@@ -68,7 +68,16 @@ const VenueCard = ({ v, signedIn, onFollow, followPending }) => {
           style={{ background: "var(--color-brand-blue-soft)" }}
         >
           {v.logo ? (
-            <img src={v.logo} alt="" className="h-full w-full object-contain p-2" />
+            // CR-058: a set size (the 64 px tile) so the list doesn't jump as logos arrive; off-screen ones wait
+            <img
+              src={v.logo}
+              alt=""
+              width={64}
+              height={64}
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-contain p-2"
+            />
           ) : (
             <span style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 700, color: "var(--color-brand-blue)" }}>
               {v.name.charAt(0).toUpperCase()}

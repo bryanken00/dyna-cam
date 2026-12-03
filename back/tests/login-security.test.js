@@ -1,4 +1,4 @@
-// Sign-in hardening (review finding F6): per-account lockout, the password
+// Sign-in hardening (review finding F6; CR-056: a slow-down, not a lock): the password
 // rule, passwords stored exactly as typed, short token lifetimes, and that a
 // password change keeps the caller signed in while ending other sessions.
 
@@ -49,51 +49,121 @@ describe("login security", () => {
 
   after(() => ctx?.stop());
 
-  describe("account lockout", () => {
+  // CR-056: no lock any more — a growing wait per account, one reply for every failure
+  describe("sign-in slow-down", () => {
     let user;
+    // The running wait is moved into the past, as if the person had waited it out
+    const waitItOut = (email) =>
+      ctx.sql.query(
+        `UPDATE credentials SET lockedUntil = '2020-01-01 00:00:00'
+         WHERE email = ? AND lockedUntil IS NOT NULL`,
+        [email]
+      );
+    const resetTries = (email) =>
+      ctx.sql.query(
+        `UPDATE credentials SET failedLoginAttempts = 0, lockedUntil = NULL WHERE email = ?`,
+        [email]
+      );
 
     before(async () => {
       user = await createUser("Lock-Me-Out-1!");
       assert.equal(user.response.status, 201);
     });
 
-    it("counts wrong passwords and locks the account on the fifth", async () => {
+    it("gives a wrong email, a wrong password and a deactivated account the same reply", async () => {
+      const off = await createUser("Turned-Off-Pass-1!");
+      const offId = (await credentialOf(off.email)).accountId;
+      await ctx.sql.query(`UPDATE users SET status = 'Inactive' WHERE accountId = ?`, [offId]);
+
+      const replies = [
+        await signIn("nobody-here@example.test", "wrong-password"),
+        await signIn(user.email, "wrong-password"),
+        await signIn(off.email, off.password),
+      ];
+      for (const reply of replies) {
+        assert.equal(reply.status, 401);
+        assert.deepEqual(
+          { message: reply.body.message, code: reply.body.code },
+          { message: "Invalid email or password", code: "INVALID_CREDENTIALS" }
+        );
+      }
+      await ctx.sql.query(`UPDATE users SET status = 'Active' WHERE accountId = ?`, [offId]);
+      await resetTries(user.email);
+    });
+
+    it("makes the next try wait a little after a few wrong passwords: 429 with Retry-After, never 423", async () => {
       for (let attempt = 1; attempt <= 4; attempt++) {
         const response = await signIn(user.email, "wrong-password");
         assert.equal(response.status, 401, `attempt ${attempt}`);
       }
-      assert.equal((await credentialOf(user.email)).failedLoginAttempts, 4);
-
-      const fifth = await signIn(user.email, "wrong-password");
-      assert.equal(fifth.status, 423);
-      assert.equal(fifth.body.code, "ACCOUNT_LOCKED");
-      assert.ok((await credentialOf(user.email)).lockedUntil);
-    });
-
-    it("refuses even the correct password while locked", async () => {
-      const response = await signIn(user.email, user.password);
-      assert.equal(response.status, 423);
-    });
-
-    it("lets the user in again once the lock has run out", async () => {
+      const credential = await credentialOf(user.email);
+      assert.equal(credential.failedLoginAttempts, 4);
+      assert.ok(credential.lockedUntil, "the next try has to wait");
+      const { getCurrentTimestampLocal } = await ctx.importFromBack("server/src/utils/dateUtils.js");
+      const [[{ wait }]] = await ctx.sql.query(
+        `SELECT TIMESTAMPDIFF(SECOND, ?, lockedUntil) AS wait FROM credentials WHERE email = ?`,
+        [getCurrentTimestampLocal(), user.email]
+      );
+      assert.ok(wait <= 1, `a short wait after the 4th (${wait} s)`);
+      // Held longer, so the next try always comes too early on a slow machine
       await ctx.sql.query(
-        `UPDATE credentials SET lockedUntil = '2020-01-01 00:00:00' WHERE email = ?`,
+        `UPDATE credentials SET lockedUntil = DATE_ADD(lockedUntil, INTERVAL 60 SECOND) WHERE email = ?`,
         [user.email]
       );
+
+      const tooSoon = await signIn(user.email, user.password);
+      assert.equal(tooSoon.status, 429);
+      assert.equal(tooSoon.body.code, "LOGIN_SLOW_DOWN");
+      const retryAfter = Number(tooSoon.headers.get("retry-after"));
+      assert.ok(retryAfter >= 1 && retryAfter <= 61, `Retry-After ${retryAfter}`);
+      assert.equal(
+        (await credentialOf(user.email)).failedLoginAttempts,
+        4,
+        "a refused try isn't counted"
+      );
+    });
+
+    it("the right password still works after ten wrong ones, once the short wait has passed", async () => {
+      for (let attempt = 1; attempt <= 10; attempt++) {
+        await waitItOut(user.email);
+        assert.equal((await signIn(user.email, "wrong-password")).status, 401, `attempt ${attempt}`);
+      }
+      const { getCurrentTimestampLocal } = await ctx.importFromBack("server/src/utils/dateUtils.js");
+      const [[{ ahead }]] = await ctx.sql.query(
+        `SELECT TIMESTAMPDIFF(SECOND, ?, lockedUntil) AS ahead FROM credentials WHERE email = ?`,
+        [getCurrentTimestampLocal(), user.email]
+      );
+      assert.ok(ahead > 0 && ahead <= 60, `the wait is capped (${ahead} s)`);
+
+      await waitItOut(user.email);
       assert.equal((await signIn(user.email, user.password)).status, 200);
       const credential = await credentialOf(user.email);
       assert.equal(credential.failedLoginAttempts, 0);
       assert.equal(credential.lockedUntil, null);
     });
 
+    it("an unknown email slows down on the same schedule", async () => {
+      const email = "no-such-person@example.test";
+      for (let attempt = 1; attempt <= 6; attempt++) {
+        assert.equal((await signIn(email, "wrong-password")).status, 401, `attempt ${attempt}`);
+        // after the 4th, 5th and 6th the next waits 1, 2 and 4 s: wait them out, as a person would
+        if (attempt >= 4) await new Promise((resolve) => setTimeout(resolve, 2 ** (attempt - 4) * 1000 + 100));
+      }
+      // after the 7th the wait is 8 s: the next one always comes too early
+      assert.equal((await signIn(email, "wrong-password")).status, 401, "attempt 7");
+      const tooSoon = await signIn(email, "wrong-password");
+      assert.equal(tooSoon.status, 429);
+      assert.equal(tooSoon.body.code, "LOGIN_SLOW_DOWN");
+    });
+
     it("starts counting from zero after a successful sign-in", async () => {
       await signIn(user.email, "wrong-password");
       await signIn(user.email, "wrong-password");
       assert.equal((await signIn(user.email, user.password)).status, 200);
-      for (let attempt = 1; attempt <= 4; attempt++) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
         assert.equal((await signIn(user.email, "wrong-password")).status, 401);
       }
-      assert.equal((await signIn(user.email, user.password)).status, 200, "four is not five");
+      assert.equal((await signIn(user.email, user.password)).status, 200, "three are free");
     });
   });
 
@@ -172,7 +242,7 @@ describe("login security", () => {
     it("keeps the caller signed in after a password change and ends other sessions", async () => {
       const user = await createUser("First-Login-Pass-2!");
       const here = (await signIn(user.email, user.password)).data;
-      const elsewhere = (await signIn(user.email, user.password)).data;
+      const elsewhere = ctx.refreshCookieOf(await signIn(user.email, user.password));
 
       const change = await ctx.api("PUT", "/admin/auth/me/password", {
         token: here.token,
@@ -181,13 +251,9 @@ describe("login security", () => {
       assert.equal(change.status, 200);
 
       const refresh = (refreshToken) =>
-        ctx.api("POST", "/admin/auth/refresh", { body: { refreshToken } });
-      assert.equal(
-        (await refresh(change.data.refreshToken.token)).status,
-        200,
-        "new session works"
-      );
-      assert.equal((await refresh(elsewhere.refreshToken.token)).status, 401, "other device ended");
+        ctx.api("POST", "/admin/auth/refresh", { cookies: ctx.refreshCookie(refreshToken) });
+      assert.equal((await refresh(ctx.refreshCookieOf(change))).status, 200, "new session works");
+      assert.equal((await refresh(elsewhere)).status, 401, "other device ended");
 
       const [[flag]] = await ctx.sql.query(
         `SELECT mustChangePassword FROM credentials WHERE email = ?`,
@@ -196,10 +262,14 @@ describe("login security", () => {
       assert.equal(flag.mustChangePassword, 0);
     });
 
-    it("clears a lock when the password is reset", async () => {
+    it("clears the wait when the password is reset", async () => {
       const user = await createUser("Reset-Clears-Lock-1!");
-      for (let attempt = 1; attempt <= 5; attempt++) await signIn(user.email, "wrong-password");
-      assert.equal((await signIn(user.email, user.password)).status, 423);
+      for (let attempt = 1; attempt <= 4; attempt++) await signIn(user.email, "wrong-password");
+      await ctx.sql.query(
+        `UPDATE credentials SET lockedUntil = DATE_ADD(lockedUntil, INTERVAL 60 SECOND) WHERE email = ?`,
+        [user.email]
+      );
+      assert.equal((await signIn(user.email, user.password)).status, 429);
 
       const token = await ctx.issueResetToken((await credentialOf(user.email)).accountId);
 

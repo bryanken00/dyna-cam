@@ -4,12 +4,10 @@ import dayjs from "dayjs";
 import {
   CalendarClock,
   CalendarDays,
-  CircleAlert,
   Clapperboard,
   Filter,
   Radio,
 } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -33,6 +31,7 @@ import SearchableSelect from "../../../../components/SearchableSelect";
 import DataTable from "../../../../components/DataTable";
 import FilterField from "../../../../components/FilterField";
 import { BOOKINGS_PATH, manilaNow } from "../../../../utils/dynaCam";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 const ALL = "all";
 /** CR-016: a recording game this close to its end counts as "Ending soon". */
@@ -254,15 +253,7 @@ const SessionsPage = () => {
         {/* Table + custom pagination footer — an error keeps the toolbar (BUG-035) */}
         {error ? (
           <div className="p-4.5">
-            <Alert variant="destructive">
-              <CircleAlert />
-              <AlertTitle>Error loading sessions</AlertTitle>
-              <AlertDescription>
-                {error.response?.data?.message ||
-                  error.message ||
-                  "Failed to load sessions. Please try again."}
-              </AlertDescription>
-            </Alert>
+            <QueryErrorAlert error={error} title="Couldn't load sessions" onRetry={refetch} />
           </div>
         ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">

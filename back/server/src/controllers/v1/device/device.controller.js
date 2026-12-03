@@ -11,6 +11,7 @@ import { materializeSessionParts } from "../../../utils/sessions.js";
 import { upload } from "../../../utils/file/uploads.js";
 import { removeSnapshotFile, snapshotUploadFolder } from "../../../utils/file/snapshotFiles.js";
 import { heartbeatSchema, jobsQuerySchema } from "../../../validators/device-api.validator.js";
+import { companySuspendedReply } from "../../../middlewares/deviceAuth.middleware.js";
 
 /**
  * Recorder-box API (PLAN-001) — mounted at /api/v1/device behind
@@ -154,6 +155,9 @@ router.get(
         onDrive: row.driveStatus === "Uploaded",
       })),
       clip: { preSeconds: CLIP_PRE_SECONDS, postSeconds: CLIP_POST_SECONDS },
+      // CR-056: the venue's company is suspended — the box finishes the games listed
+      // here and sends their videos, but GET /jobs gives nothing new (403)
+      companySuspended: !req.device.companyActive,
       serverTime: Date.now(),
     });
   })
@@ -298,8 +302,14 @@ router.get(
     // check for due parts now and every few seconds while waiting
     await materializeSessionParts(req.db, { venueId });
     let rows = await findJobs();
+
+    // CR-056: a suspended company's box still gets the videos of games that were
+    // already running (no new game can start), but never waits here for more: with
+    // nothing in progress it is told to pause (403, not 401 — it stays enrolled)
+    if (!req.device.companyActive && rows.length === 0) return companySuspendedReply(res);
+
     let polls = 0;
-    while (rows.length === 0 && !closed && Date.now() < deadline) {
+    while (rows.length === 0 && req.device.companyActive && !closed && Date.now() < deadline) {
       await sleep(1000);
       if (closed) break;
       polls += 1;

@@ -14,7 +14,7 @@ The app is **one DGSports app with two modes** (PLAN-009), chosen on first launc
 - **Player:** Google sign-in (in-app browser, back to `dgsports://signed-in`), profile, then
   tabs Home · Book (venues, Near me, directions) · Open plays · Communities · Me (My games).
 - **Courtside device** (PLAN-002 §5): Pair this device → Session (live video, QR, Stop) → Ended
-  → Pair. Until a game is paid (CR-015) the QR is its pay code; Pair has Find a game.
+  → Pair. Until a game is paid (CR-015) the QR is its pay code (BUG-044 retired Find a game).
 
 There is no staff sign-in: staff work happens on the web. A new admin-style list module would
 use the **`new-mobile-module`** skill — read its status note first. If it needs a new table or

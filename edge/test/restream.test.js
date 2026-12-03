@@ -80,8 +80,18 @@ const session = (id, over = {}) => ({
 /** court-1 has camera 1 (up) on this box; nothing else is recorded here. */
 const oneCamera = (courtId) => (courtId === "court-1" ? [{ camera: 1, up: true }] : []);
 
-function manager({ clock, spawn, live = liveView(), log = silentLog(), max, cameras, maxStacked }) {
+function manager({
+  clock,
+  spawn,
+  live = liveView(),
+  log = silentLog(),
+  max,
+  cameras,
+  maxStacked,
+  lookupHost,
+}) {
   return new Restreams({
+    ...(lookupHost ? { lookupHost } : {}),
     live,
     cameras: cameras || oneCamera,
     ...(maxStacked !== undefined ? { maxStacked } : {}),
@@ -341,6 +351,31 @@ describe("Restreams (player streams): when to run", () => {
     assert.ok(Number(input.searchParams.get("exp")) * 1000 > T + 3 * 3_600_000);
     assert.notEqual(streams.statuses()[0].status, "error");
   });
+
+  it("BUG-040: an ffmpeg that ignores the re-sign SIGTERM is killed after 5 s", async () => {
+    streams.setSessions([session("a", { endMs: T + 60_000 })]);
+    await streams.tick();
+    const stuck = spawn.children[0];
+    // Stuck on an RTMP write: takes the signal, never exits
+    stuck.kill = (signal) => {
+      stuck.signals = [...(stuck.signals || []), signal];
+      if (signal === "SIGKILL") setImmediate(() => stuck.emit("close", null, signal));
+    };
+    streams.setSessions([session("a", { endMs: T + 3 * 3_600_000 })]);
+    clock.now = T + 60_000 + 600_000 - 59_000;
+    await streams.tick();
+    assert.deepEqual(stuck.signals, ["SIGTERM"]);
+    clock.now += 4000;
+    await streams.tick();
+    assert.deepEqual(stuck.signals, ["SIGTERM"], "not yet");
+    clock.now += 1000;
+    await streams.tick();
+    assert.deepEqual(stuck.signals, ["SIGTERM", "SIGKILL"]);
+    await tick();
+    await streams.tick();
+    assert.equal(spawn.children.length, 2, "restarted on its new link");
+    assert.notEqual(streams.statuses()[0].status, "error");
+  });
 });
 
 describe("Restreams (player streams): status", () => {
@@ -460,6 +495,139 @@ describe("Restreams (player streams): status", () => {
     await streams.tick();
     assert.equal(spawn.children.length, 0);
     assert.match(streams.statuses()[0].message, /rtmp:\/\/ or rtmps:\/\//);
+  });
+});
+
+describe("Restreams (player streams): own server checks (BUG-045)", () => {
+  let clock;
+  let spawn;
+  let streams;
+  let dnsAnswers;
+  const lookups = [];
+  const lookupHost = async (host) => {
+    lookups.push(host);
+    const answer = dnsAnswers[host];
+    if (!answer) throw Object.assign(new Error("not found"), { code: "ENOTFOUND" });
+    return answer.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+  };
+  const own = (id, url) => session(id, { stream: { url } });
+  beforeEach(() => {
+    clock = { now: T };
+    spawn = fakeSpawn();
+    lookups.length = 0;
+    dnsAnswers = {
+      "live.example.net": ["93.184.216.34"],
+      "sneaky.example.net": ["93.184.216.34", "192.168.1.10"],
+      "v6.example.net": ["fd00::5"],
+    };
+    streams = manager({ clock, spawn, lookupHost });
+  });
+  afterEach(() => streams.stopAll());
+
+  it("refuses a name that resolves into a private network before ffmpeg starts", async () => {
+    const log = recordingLog();
+    streams = manager({ clock, spawn, lookupHost, log });
+    streams.setSessions([
+      own("a", "rtmp://sneaky.example.net/app/s3cret-key-77"),
+      own("b", "rtmp://v6.example.net/app/s3cret-key-77"),
+      own("c", "rtmp://live.example.net/app/s3cret-key-77"),
+    ]);
+    await streams.tick();
+    assert.equal(spawn.children.length, 1, "only the public one starts");
+    assert.ok(spawn.children[0].args.includes("rtmp://live.example.net/app/s3cret-key-77"));
+    assert.deepEqual(
+      streams.statuses().map((s) => [s.sessionId, s.status, s.message]),
+      [
+        ["a", "error", "That stream address isn't allowed"],
+        ["b", "error", "That stream address isn't allowed"],
+        ["c", "starting", "Connecting to live.example.net"],
+      ]
+    );
+    await streams.tick();
+    const warned = log.lines.filter((l) =>
+      /player stream not started: That stream address/.test(l)
+    );
+    assert.equal(warned.length, 2, "warned once per stream");
+    assert.ok(!log.lines.join("\n").includes("s3cret"), "stream key masked");
+  });
+
+  it("refuses private addresses, other ports and local names without a lookup", async () => {
+    streams.setSessions([
+      own("a", "rtmp://192.168.1.1/live/key"),
+      own("b", "rtmp://[::1]/live/key"),
+      own("c", "rtmp://live.example.net:8080/live/key"),
+      own("d", "rtmp://router.local/live/key"),
+      own("e", "rtmp://2130706433/live/key"),
+    ]);
+    await streams.tick();
+    assert.equal(spawn.children.length, 0);
+    assert.deepEqual(lookups, []);
+    assert.ok(streams.statuses().every((s) => s.message === "That stream address isn't allowed"));
+  });
+
+  it("never looks up Facebook or YouTube", async () => {
+    streams.setSessions([session("fb"), own("yt", YT)]);
+    await streams.tick();
+    assert.equal(spawn.children.length, 2);
+    assert.deepEqual(lookups, []);
+  });
+
+  it("refuses a name that doesn't resolve, and tries again later", async () => {
+    streams.setSessions([own("a", "rtmp://new.example.net/app/s3cret-key-77")]);
+    await streams.tick();
+    assert.equal(spawn.children.length, 0);
+    assert.match(streams.statuses()[0].message, /Can't find the stream server/);
+    dnsAnswers["new.example.net"] = ["93.184.216.35"];
+    clock.now = T + 5000;
+    await streams.tick();
+    assert.equal(spawn.children.length, 0, "not looked up again yet");
+    clock.now = T + 16_000;
+    await streams.tick();
+    assert.equal(spawn.children.length, 1);
+  });
+
+  it("stops a running stream once its name points into a private network", async () => {
+    streams.setSessions([own("a", "rtmp://live.example.net/app/s3cret-key-77")]);
+    await streams.tick();
+    const child = spawn.children[0];
+    dnsAnswers["live.example.net"] = ["10.0.0.7"];
+    clock.now = T + 20_000;
+    await progress(child, 20_000_000);
+    await streams.tick();
+    assert.equal(child.killed, null, "checked again only after a minute");
+    clock.now = T + 61_000;
+    await progress(child, 61_000_000);
+    await streams.tick();
+    await tick();
+    assert.ok(child.killed, "stopped");
+    await streams.tick();
+    assert.equal(spawn.children.length, 1, "not started again");
+    assert.equal(streams.statuses()[0].message, "That stream address isn't allowed");
+  });
+
+  it("reports one message for any failure on the player's own server", async () => {
+    streams.setSessions([own("a", "rtmp://live.example.net/app/s3cret-key-77")]);
+    await streams.tick();
+    const failures = [
+      "[tcp @ 0x1] [error] Connection to tcp://live.example.net:1935 failed: Connection refused",
+      "[tcp @ 0x1] [error] Connection to tcp://live.example.net:1935 failed: Connection timed out",
+      "[rtmp @ 0x1] [error] Server error: Authentication failed",
+    ];
+    const messages = [];
+    for (const [i, line] of failures.entries()) {
+      const child = spawn.children[i];
+      child.stderr.write(`${line}\n`);
+      await tick();
+      child.exit(1);
+      await tick();
+      messages.push(streams.statuses()[0].message);
+      clock.now += 120_000; // past any backoff
+      await streams.tick();
+    }
+    assert.deepEqual(
+      new Set(messages),
+      new Set(["Couldn't stream to live.example.net — check the address and stream key"])
+    );
   });
 });
 

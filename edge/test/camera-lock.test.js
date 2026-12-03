@@ -5,7 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { CourtRecorder, describeFailure, failureKind, restartDelayMs } from "../src/recorder.js";
+import fsSync from "node:fs";
+import {
+  CourtRecorder,
+  describeFailure,
+  failureKind,
+  REFUSALS_FILE,
+  restartDelayMs,
+} from "../src/recorder.js";
 
 /**
  * BUG-002: a camera that rejects the sign-in, or has locked itself, is retried
@@ -87,7 +94,7 @@ describe("CourtRecorder after a refusal", () => {
   });
 
   /** A recorder whose ffmpeg prints `stderr` and exits at once, every time. */
-  const failingRecorder = (stderr) => {
+  const failingRecorder = (stderr, url = "rtsp://u:pw@10.0.0.9/stream1") => {
     const children = [];
     const spawnImpl = (bin, args) => {
       const child = new EventEmitter();
@@ -106,7 +113,7 @@ describe("CourtRecorder after a refusal", () => {
       return child;
     };
     const recorder = new CourtRecorder({
-      court: { courtId: "court-1", name: "Court 1", cameraRtspUrl: "rtsp://u:pw@10.0.0.9/stream1" },
+      court: { courtId: "court-1", name: "Court 1", cameraRtspUrl: url },
       dir: path.join(dir, "court-1"),
       settings: { segmentSeconds: 2, recordAudio: true, ffmpegPath: "ffmpeg", bufferSeconds: 180 },
       ffmpegMajor: 9,
@@ -118,7 +125,7 @@ describe("CourtRecorder after a refusal", () => {
   };
 
   const waitFor = async (fn) => {
-    for (let i = 0; i < 200 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 1000 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 5)); // ≤ 5 s: slow disks
     assert.ok(fn());
   };
 
@@ -147,4 +154,49 @@ describe("CourtRecorder after a refusal", () => {
     await waitFor(() => recorder.state === "error");
     assert.equal(recorder.nextRestartDelayMs, 2000);
   });
+
+  it("BUG-040: a restart keeps the slow retry — no sign-in at once after a refusal", async () => {
+    const first = failingRecorder(LOCKED);
+    first.recorder.start();
+    await waitFor(() => first.recorder.state === "error");
+    first.recorder.stop();
+    await waitFor(() => fileExists(path.join(dir, "court-1", REFUSALS_FILE)));
+    // The box restarts (pm2): the new recorder waits instead of signing in again
+    const again = failingRecorder(LOCKED);
+    again.recorder.start();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(again.children.length, 0, "no sign-in right after the restart");
+    assert.equal(again.recorder.state, "error");
+    assert.match(again.recorder.status().message, /The camera is locked/);
+    assert.ok(again.recorder.nextRestartDelayMs > 4 * MIN);
+  });
+
+  it("BUG-040: a new camera address starts over; a good run clears the saved refusals", async () => {
+    const first = failingRecorder(LOCKED);
+    first.recorder.start();
+    await waitFor(() => first.recorder.state === "error");
+    first.recorder.stop();
+    const file = path.join(dir, "court-1", REFUSALS_FILE);
+    await waitFor(() => fileExists(file));
+    const changed = failingRecorder(LOCKED, "rtsp://u:newpw@10.0.0.9/stream1");
+    changed.recorder.start();
+    await waitFor(() => changed.children.length === 1);
+    changed.recorder.stop();
+    // A good run (fresh video) forgets them
+    const ok = failingRecorder(LOCKED, "rtsp://u:newpw@10.0.0.9/stream1");
+    ok.recorder.refusalsSaved = true;
+    ok.recorder.refusals = 1;
+    ok.recorder.child = { kill() {} };
+    ok.recorder.startedAt = Date.now() - 10_000;
+    await fs.mkdir(path.join(dir, "court-1"), { recursive: true });
+    await fs.writeFile(path.join(dir, "court-1", `${Math.floor(Date.now() / 1000)}.ts`), "ts");
+    await ok.recorder.tick(Date.now() + 1000);
+    assert.equal(ok.recorder.refusals, 0);
+    ok.recorder.child = null; // the stand-in run is over
+    await waitFor(() => !fileExists(file));
+  });
 });
+
+function fileExists(file) {
+  return fsSync.existsSync(file);
+}

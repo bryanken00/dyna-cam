@@ -15,6 +15,7 @@ import {
 } from "../../../services/requests/public/player";
 import { hasSignInVerifier } from "../../../services/api/public/player";
 import { safeNext } from "../../../utils/safeNext";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 
 /** Why the API sent the player back without a sign-in. */
@@ -59,6 +60,7 @@ const ERRORS = {
  * sign-in goes to the profile first (name and phone), then on to `next`.
  */
 const SignedInPage = () => {
+  usePageTitle("Signing in");
   const [params] = useSearchParams();
   const start = useStartPlayerSession();
   const started = useRef(false);

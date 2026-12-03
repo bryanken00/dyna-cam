@@ -1,6 +1,6 @@
 # CR-047 · Pick hours and courts by tapping — several courts in one payment, and the hour that's running
 
-> **Status:** In progress · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** L
+> **Status:** Done · **Requested:** 2026-11-26 · **Requested by:** bryanken00 · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-007](../../plans/PLAN-007-booking-orders/plan.md) · **Related:** [PLAN-003](../../plans/PLAN-003-court-booking/plan.md) (court booking, Xendit checkout), [CR-046](../CR-046-pay-online-to-reserve/request.md) (pay online to reserve), [PLAN-006](../../plans/PLAN-006-player-google-sign-in/plan.md)
 
 ## Requested change
@@ -123,3 +123,4 @@ Answered 2026-11-26 by bryanken00 (see Decisions):
 - 2026-11-26: A reload clears the picks, and reloading or closing the tab with hours picked asks
   first (bryanken00). So the picks are kept in the page, not in sessionStorage; leaving for the
   checkout or Google's sign-in doesn't ask (the picks are booked, or travel in the return link).
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

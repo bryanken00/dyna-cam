@@ -29,7 +29,7 @@ export const PlayerTabBar = ({ pathname }) => (
               className="flex flex-col items-center justify-center gap-1 h-16"
               style={{
                 textDecoration: "none",
-                fontSize: 11.5,
+                fontSize: 12.5, // CR-057: readable at arm's length
                 fontWeight: active ? 600 : 500,
                 color: active ? "var(--color-link)" : "var(--color-text-muted)",
               }}

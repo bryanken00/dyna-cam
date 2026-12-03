@@ -154,7 +154,11 @@ async function uploadChunks({
       if (signal?.aborted) throw new ApiError("Drive upload: aborted");
       const length = Math.min(chunkBytes, sizeBytes - offset);
       const { bytesRead } = await handle.read(buffer, 0, length, offset);
-      if (bytesRead !== length) throw new Error(`${videoPath} is shorter than ${sizeBytes} bytes`);
+      if (bytesRead !== length) {
+        throw Object.assign(new Error(`${videoPath} is shorter than ${sizeBytes} bytes`), {
+          code: "SHORT_READ",
+        });
+      }
       const answer = await api.putDriveChunk(
         uploadUrl,
         offset,

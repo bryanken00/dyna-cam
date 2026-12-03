@@ -19,7 +19,7 @@ const VenueTile = ({ venue }) => {
         style={{ background: "var(--color-surface-sunken)", border: "1px solid var(--color-line)", borderRadius: 12 }}
       >
         {venue.logo ? (
-          <img src={venue.logo} alt="" className="h-full w-full object-contain p-1" />
+          <img src={venue.logo} alt="" width={40} height={40} loading="lazy" decoding="async" className="h-full w-full object-contain p-1" />
         ) : (
           <span style={{ fontSize: 16, fontWeight: 600, color: "var(--color-text-secondary)" }}>
             {venue.name.charAt(0).toUpperCase()}

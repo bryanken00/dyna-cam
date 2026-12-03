@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import dayjs from "dayjs";
-import { KeyRound, Pause, Pencil, Play } from "lucide-react";
+import { KeyRound, Pause, Pencil, Play, Smartphone } from "lucide-react";
 
 import RowActions from "../../../components/RowActions";
 import { confirm } from "../../../store/confirmStore";
@@ -8,6 +8,7 @@ import {
   useDeactivateAdmin,
   useGetAdmins,
   useReactivateAdmin,
+  useResetAdminAuthenticator,
   useResetAdminPassword,
 } from "../../../services/requests/backoffice/admins";
 import { decodeHTML } from "../../../utils/decode-html";
@@ -18,7 +19,8 @@ const fullName = (a) => `${decodeHTML(a.firstName)} ${decodeHTML(a.lastName)}`;
  * PLAN-008 phase E: the back office's Super admins page — list, add (drawer), rename,
  * deactivate / reactivate and reset a password (the temporary one shown once). You
  * can't deactivate or reset yourself (use Your account), and the API keeps at least
- * one active super admin.
+ * one active super admin. CR-056: each signs in with an authenticator app too; another
+ * super admin can reset a lost one (never their own).
  */
 export const useAdminsPage = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -29,6 +31,7 @@ export const useAdminsPage = () => {
   const deactivateMutation = useDeactivateAdmin();
   const reactivateMutation = useReactivateAdmin();
   const resetMutation = useResetAdminPassword();
+  const resetAuthenticatorMutation = useResetAdminAuthenticator();
   const admins = useMemo(() => data?.data?.admins || [], [data]);
 
   const handleCreate = useCallback(() => {
@@ -88,12 +91,36 @@ export const useAdminsPage = () => {
     [resetMutation],
   );
 
+  const handleResetAuthenticator = useCallback(
+    async (record) => {
+      const ok = await confirm({
+        title: "Reset authenticator",
+        description: `${fullName(record)} is signed out everywhere and their recovery codes stop working. At their next sign-in they set up an authenticator app again. Only do this once you're sure it's really them asking.`,
+        confirmText: "Reset authenticator",
+        cancelText: "Cancel",
+        danger: true,
+      });
+      if (ok) resetAuthenticatorMutation.mutate(record.platformAdminId);
+    },
+    [resetAuthenticatorMutation],
+  );
+
   const getActionItems = useCallback(
     (record) => {
       const items = [{ key: "edit", label: "Edit name", icon: <Pencil className="w-4 h-4" />, onClick: () => handleEdit(record) }];
       if (record.isSelf) return items;
       items.push(
         { key: "reset", label: "Reset password", icon: <KeyRound className="w-4 h-4" />, onClick: () => handleReset(record) },
+      );
+      if (record.totpEnabled) {
+        items.push({
+          key: "reset-authenticator",
+          label: "Reset authenticator",
+          icon: <Smartphone className="w-4 h-4" />,
+          onClick: () => handleResetAuthenticator(record),
+        });
+      }
+      items.push(
         { type: "divider" },
         record.status === "Active"
           ? {
@@ -107,7 +134,7 @@ export const useAdminsPage = () => {
       );
       return items;
     },
-    [handleEdit, handleReset, handleDeactivate, handleReactivate],
+    [handleEdit, handleReset, handleResetAuthenticator, handleDeactivate, handleReactivate],
   );
 
   const columns = useMemo(
@@ -138,6 +165,16 @@ export const useAdminsPage = () => {
         render: (_, record) => (
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
             {record.mustChangePassword ? "Temporary" : "Chosen"}
+          </span>
+        ),
+      },
+      {
+        title: "Two-step",
+        key: "totp",
+        width: 140,
+        render: (_, record) => (
+          <span style={{ fontSize: 13, color: record.totpEnabled ? "var(--color-text-secondary)" : "var(--color-text-muted)" }}>
+            {record.totpEnabled ? "Authenticator" : "Not set up"}
           </span>
         ),
       },

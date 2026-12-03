@@ -1,11 +1,10 @@
 /**
  * CR-050: the Philippine address list (PSGC) in src/assets/address — region →
  * province → city / municipality → barangay, each linked to the one above by its
- * code. The files load only when asked (dynamic import, their own chunks): the
- * small three together, the barangays (6.6 MB) only once a city is picked.
- *
- * Don't import src/assets/address/index.js — it pulls every file in at once.
- */
+ * code. The small three load together when asked (dynamic import, their own chunks).
+ * CR-059: the barangays (6.6 MB) are no longer in the app — the API sends one city's
+ * at a time (`useGetBarangays` in services/requests/admin/address.js).
+ * */
 
 const SMALL_WORDS = new Set(["of", "de", "del", "la", "las", "los", "and", "y"]);
 
@@ -40,25 +39,6 @@ export const loadPsgc = () => {
     }));
   }
   return smallLists;
-};
-
-let barangayList = null;
-/** Every barangay (loaded once, on demand). */
-const loadAllBarangays = () => {
-  if (!barangayList) {
-    barangayList = import("../assets/address/refbrgy.json").then((m) => m.default);
-  }
-  return barangayList;
-};
-
-/** A city's barangays, sorted by name → [{ value, label }]. */
-export const loadBarangays = async (cityMunCode) => {
-  if (!cityMunCode) return [];
-  const all = await loadAllBarangays();
-  return all
-    .filter((b) => b.citymunCode === cityMunCode)
-    .map((b) => ({ value: b.brgyCode, label: placeName(b.brgyDesc) }))
-    .sort((a, b) => a.label.localeCompare(b.label));
 };
 
 const byLabel = (a, b) => a.label.localeCompare(b.label);

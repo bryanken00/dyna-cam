@@ -74,7 +74,7 @@ describe("live streaming", () => {
     const [[row]] = await ctx.sql.query(`SELECT streamRtmpUrl FROM courts WHERE courtId = ?`, [
       home.courtId,
     ]);
-    assert.ok(row.streamRtmpUrl.startsWith("v1:"));
+    assert.ok(row.streamRtmpUrl.startsWith("v2:"));
   });
 
   it("gives the stream URL to the venue's own box only", async () => {

@@ -183,17 +183,24 @@ router.post(
     try {
       conn = await req.db.beginTransaction();
 
-      // Check for duplicate email in credentials
+      // Check for duplicate email in credentials (one email = one account, any company)
       const [existingCred] = await conn.execute(
-        `SELECT accountId FROM credentials 
-         WHERE email = ? AND status != 'Deleted'
+        `SELECT c.accountId, u.companyId FROM credentials c
+         LEFT JOIN users u ON u.accountId = c.accountId
+         WHERE c.email = ? AND c.status != 'Deleted'
          LIMIT 1 FOR UPDATE`,
         [email]
       );
 
       if (existingCred.length > 0) {
         await req.db.rollback(conn);
-        return res.sendError("A user with this email already exists", 409);
+        // CR-056: never confirm that another company uses this email
+        return res.sendError(
+          existingCred[0].companyId === callerCompany(req)
+            ? "A user with this email already exists"
+            : "This email can't be used — ask the person for another.",
+          409
+        );
       }
 
       // The role must exist and must not be Owner

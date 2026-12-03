@@ -16,7 +16,8 @@ tokens, forms) — the skill's `references/` are the rules. What's different her
 - **Two axios instances.** `services/api/axios.js` (plain, for `/api/v1/public/*` and the player
   session routes — no CSRF, the API checks it only on Admin routes) and `playerAxios` in
   `services/api/public/player.js` (`Authorization: Player <token>`, refreshes itself).
-  `store/playerStore.js` keeps only the refresh token.
+  `store/playerStore.js` keeps only a `signedIn` flag — CR-056: the refresh token is an HttpOnly
+  cookie the page never sees, and the access token lives in memory.
 - **Same paths as the main app used** (`/book`, `/book/:bookingToken`, `/booking/:manageToken`,
   `/me/games`, `/me/profile`, `/signed-in`): links the API sends (emails, Xendit return, Google
   sign-in) point here once `PLAYER_APP_URL` is set in `back/.env`. A new page a sign-in should

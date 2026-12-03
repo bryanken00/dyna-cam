@@ -26,8 +26,12 @@ describe("payment sandbox (CR-033)", () => {
   const pub = (method, url, body) => ctx.api(method, url, { body });
   // PLAN-006: booking online needs a player signed in with Google — the body's
   // email / playerName say which player books (their account gives both)
+  // BUG-042: a player may hold one unpaid booking at a time, so each booking here is
+  // made by its own player ("bea@example.com" → "bea+3@example.com")
+  let playerNo = 0;
   const bookAsPlayer = async (url, { email = "bea@example.com", playerName = "Bea Santos", ...body }) => {
-    const player = await ctx.signInPlayer({ email, name: playerName });
+    playerNo += 1;
+    const player = await ctx.signInPlayer({ email: email.replace("@", `+${playerNo}@`), name: playerName });
     return ctx.api("POST", url, { player: player.token, body });
   };
 

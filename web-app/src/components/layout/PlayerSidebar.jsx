@@ -21,6 +21,7 @@ import { useGetPlayerMe } from "../../services/requests/public/player";
 import { useConfirmSignOut } from "../../hooks/useConfirmSignOut";
 import { initials } from "../../utils/playerName";
 import { getImageUrl } from "../../utils/upload";
+import { decodeHTML } from "../../utils/decode-html";
 
 /** A label on the right of an icon, only when the sidebar is folded. */
 const Tip = ({ show, label, children }) =>
@@ -101,7 +102,7 @@ const Account = ({ collapsed }) => {
 
   if (!signedIn) return <SignInCard collapsed={collapsed} />;
 
-  const name = player?.name || "Your account";
+  const name = player?.name ? decodeHTML(player.name) : "Your account";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -134,7 +135,7 @@ const Account = ({ collapsed }) => {
           <>
             <DropdownMenuLabel className="font-normal">
               <div className="truncate" style={{ fontSize: 13.5, fontWeight: 600, color: "var(--color-text-dark)" }}>
-                {player.name}
+                {decodeHTML(player.name)}
               </div>
               <div className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
                 {player.email}

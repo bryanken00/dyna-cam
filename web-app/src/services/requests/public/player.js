@@ -9,6 +9,7 @@ import {
   getRecentVenuesApi,
   savePlayerSportApi,
   unfollowVenueApi,
+  getOpenHoldApi,
   getPlayerGamesApi,
   getPlayerMeApi,
   logoutPlayerApi,
@@ -18,7 +19,7 @@ import {
   updatePlayerProfileApi,
   uploadPlayerPhotoApi,
 } from "../../api/public/player";
-import { readStoredRefreshToken, usePlayerSignedIn, usePlayerStore } from "../../../store/playerStore";
+import { readStoredSignedIn, usePlayerSignedIn, usePlayerStore } from "../../../store/playerStore";
 
 // A refused session (401) isn't worth retrying — the interceptor signed the player out
 const retryUnless401 = (count, error) => error?.response?.status !== 401 && count < 2;
@@ -48,23 +49,35 @@ export const useGetPlayerGames = (page) => {
   });
 };
 
+// Query: CR-057 — the player's booking still waiting for payment, for Book's banner
+export const useGetOpenHold = () => {
+  const signedIn = usePlayerSignedIn();
+  return useQuery({
+    queryKey: ["player", "openHold"],
+    queryFn: getOpenHoldApi,
+    enabled: signedIn,
+    staleTime: 15 * 1000,
+    refetchInterval: 60 * 1000,
+    retry: retryUnless401,
+  });
+};
+
 // Mutation: trade the sign-in code for a session
 export const useStartPlayerSession = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: startPlayerSessionApi,
     onSuccess: (response) => {
-      const { accessToken, refreshToken } = response.data;
-      usePlayerStore.getState().setSession({
-        accessToken: accessToken.token,
-        refreshToken: refreshToken.token,
-      });
+      // CR-056: the refresh token came back as an HttpOnly cookie
+      usePlayerStore.getState().setSession({ accessToken: response.data.accessToken.token });
       queryClient.invalidateQueries({ queryKey: ["player"] });
     },
   });
 };
 
-// Mutation: sign out here. The session ends on this browser even if the API can't be reached.
+// Mutation: sign out here. BUG-052: only the API's logout clears the session cookie (CR-056),
+// so if it can't be reached the player stays signed in (the caller says so) — a sign-out
+// only in the page would leave the session alive in this browser.
 export const useSignOutPlayer = () => {
   return useMutation({
     // BUG-015 (round 2): after any refresh in flight, under the same cross-tab lock — a
@@ -73,12 +86,13 @@ export const useSignOutPlayer = () => {
     mutationFn: async () => {
       await refreshSettled();
       await acrossTabs(async () => {
-        const refreshToken = readStoredRefreshToken();
         try {
-          if (refreshToken) await logoutPlayerApi(refreshToken);
-        } finally {
-          usePlayerStore.getState().clear();
+          if (readStoredSignedIn()) await logoutPlayerApi();
+        } catch (error) {
+          // 401: the session had already ended — nothing left to sign out of
+          if (error?.response?.status !== 401) throw error;
         }
+        usePlayerStore.getState().clear();
       });
     },
   });
@@ -166,12 +180,13 @@ export const useSavePlayerSport = () => {
 };
 
 // Query: the venues the player follows
-export const useGetPlayerFollows = () => {
+// CR-058: `enabled: false` waits (the Play tab loads it when its section is in view)
+export const useGetPlayerFollows = ({ enabled = true } = {}) => {
   const signedIn = usePlayerSignedIn();
   return useQuery({
     queryKey: ["player", "follows"],
     queryFn: getPlayerFollowsApi,
-    enabled: signedIn,
+    enabled: signedIn && enabled,
     staleTime: 60 * 1000,
     retry: retryUnless401,
   });
@@ -190,12 +205,13 @@ export const useToggleFollow = () => {
 };
 
 // Query: venues booked lately (Book again)
-export const useGetRecentVenues = () => {
+// CR-058: `enabled: false` waits (the Play tab loads it when its section is in view)
+export const useGetRecentVenues = ({ enabled = true } = {}) => {
   const signedIn = usePlayerSignedIn();
   return useQuery({
     queryKey: ["player", "recent-venues"],
     queryFn: getRecentVenuesApi,
-    enabled: signedIn,
+    enabled: signedIn && enabled,
     staleTime: 60 * 1000,
     retry: retryUnless401,
   });

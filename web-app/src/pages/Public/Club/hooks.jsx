@@ -11,6 +11,7 @@ import { formatPeso, formatTimeRange } from "../../../utils/dynaCam";
 import { spotsText } from "../../../utils/openPlay";
 import { useGetClub, useGetMyClubs, useJoinClub, useLeaveClub } from "../../../services/requests/public/clubs";
 import { useProfileRedirect } from "../../../services/requests/public/player";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /** `/clubs/:clubKey` (PLAN-009 phase F): a club — join or leave, its members and sessions. */
 export const useClubHooks = () => {
@@ -24,6 +25,7 @@ export const useClubHooks = () => {
   const leave = useLeaveClub();
   const [actionError, setActionError] = useState("");
   const raw = data?.data?.club;
+  usePageTitle(raw ? decodeHTML(raw.name) : "", "Club");
   const mine = (mineData?.data?.clubs || []).find((c) => c.key === clubKey) || null;
 
   const handleJoin = useCallback(() => {

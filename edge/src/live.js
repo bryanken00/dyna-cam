@@ -10,8 +10,8 @@ import {
   buildTimeline,
   mergeSegmentList,
   parseSegmentList,
+  readSegmentIndex,
   RUN_FILE,
-  SEGMENT_INDEX,
   SEGMENT_LIST,
   segmentStartMs,
 } from "./segments.js";
@@ -70,6 +70,11 @@ const GAP_MS = 1000;
 /** Several viewers of one court share one folder read per second. */
 const READ_CACHE_MS = 1000;
 const KEEP_NUMBERED = 60;
+/**
+ * BUG-039: a live link serves only what its playlist lists now, plus this much
+ * before its oldest segment (a player a reload behind) — never older footage.
+ */
+const LIVE_SEGMENT_SLACK_MS = 30_000;
 
 const COURT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SEGMENT_FILE = /^\d{9,11}\.ts$/; // the recorder's `%s.ts`
@@ -110,6 +115,21 @@ export function checkReplaySignature({ key, courtId, from, to, exp, sig, nowMs }
     .digest();
   if (!crypto.timingSafeEqual(expected, Buffer.from(sig, "hex"))) return "bad";
   return Number(exp) * 1000 <= nowMs ? "expired" : "ok";
+}
+
+/**
+ * BUG-039: may a live (not replay) link have this segment? Only if the live
+ * playlist lists it now (`segments`, as readCourtSegments read them), or it is
+ * at most LIVE_SEGMENT_SLACK_MS older than the oldest one listed. Names are
+ * compared with each other, never with the clock (on Windows they lag it, BUG-004).
+ */
+export function segmentInLiveWindow(name, segments) {
+  const startMs = segmentStartMs(name);
+  if (startMs === null || !segments?.length) return false;
+  if (segments.some((seg) => seg.name === name)) return true;
+  const starts = segments.map((seg) => segmentStartMs(seg.name)).filter((ms) => ms !== null);
+  if (!starts.length) return false;
+  return startMs >= Math.min(...starts) - LIVE_SEGMENT_SLACK_MS && startMs <= Math.max(...starts);
 }
 
 /** CR-029: may this segment (by its name) be served for the stretch from → to? */
@@ -177,7 +197,10 @@ export function routeLive(method, rawUrl) {
   };
 }
 
-/** index.json plus the rows of segments.csv not merged into it yet (read only — never moves files). */
+/**
+ * index.json + index.log (CR-053) plus the rows of segments.csv not merged into
+ * them yet (read only — never moves files).
+ */
 async function readTimingIndex(dir, mtimes) {
   // The recorder's files: read, never moved aside (util.readJson would move a half-written one)
   const readObject = (name) =>
@@ -186,7 +209,7 @@ async function readTimingIndex(dir, mtimes) {
       .then((text) => JSON.parse(text))
       .then((value) => (value && typeof value === "object" ? value : {}))
       .catch(() => ({}));
-  const index = await readObject(SEGMENT_INDEX);
+  const { index } = await readSegmentIndex(dir);
   const { run = "unknown" } = await readObject(RUN_FILE);
   const listText = await fsp.readFile(path.join(dir, SEGMENT_LIST), "utf8").catch(() => "");
   mergeSegmentList(index, parseSegmentList(listText), { run, mtimes });
@@ -631,7 +654,8 @@ export function createLiveHandler({
 
   /** CR-029: the stretch the link was signed for, as a finished playlist. */
   async function serveReplay(req, res, route, dir) {
-    const segments = await readReplaySegments(dir, Number(route.from) * 1000, Number(route.to) * 1000);
+    const [fromMs, toMs] = [route.from, route.to].map((sec) => Number(sec) * 1000);
+    const segments = await readReplaySegments(dir, fromMs, toMs);
     if (!segments?.length) {
       return sendText(req, res, 404, "Nothing recorded in that stretch yet");
     }
@@ -657,6 +681,8 @@ export function createLiveHandler({
   async function serveSegment(req, res, route, dir) {
     let handle;
     try {
+      // BUG-039: a live link gets only the live window, never older footage
+      if (!route.replay && !segmentInLiveWindow(route.file, await readCached(dir))) throw 404;
       // Opened first: a segment pruned while it streams stays readable to the end
       handle = await fsp.open(path.join(dir, route.file), "r");
     } catch (_err) {
@@ -709,9 +735,8 @@ export function createLiveHandler({
       return sendText(req, res, 404, "No such segment");
     }
     const dir = path.join(bufferDir, cameraDirName(route.courtId, route.camera));
-    const serve =
-      route.kind === "playlist" ? servePlaylist : route.kind === "replay" ? serveReplay : serveSegment;
-    return serve(req, res, route, dir).catch((err) => {
+    const serve = { playlist: servePlaylist, replay: serveReplay }[route.kind] ?? serveSegment;
+    return serve(req, res, { ...route, replay }, dir).catch((err) => {
       log.warn(`live ${route.kind} for ${route.courtId} failed`, err);
       if (!res.headersSent) sendText(req, res, 500, "Live view error");
       else res.destroy();

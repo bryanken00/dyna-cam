@@ -119,44 +119,65 @@ axiosInstance.interceptors.response.use(
 );
 
 // ─── Token refresh (rotation-aware) ──────────────────────────────────
+// CR-056: the refresh token is an HttpOnly cookie (sent only to
+// /api/v1/<user>/auth); this page never sees it. The refresh body is empty and
+// the CSRF header still goes with it.
+//
 // One in-flight refresh per user type; concurrent 401s await the same promise
 // instead of each firing their own /refresh (which would invalidate each
-// other under rotation).
+// other under rotation). Across tabs (BUG-015), a Web Lock lets one tab refresh
+// at a time, and a tab that waited first takes the access token another tab
+// already stored instead of rotating the cookie again.
 const refreshPromises = {
   [userTypeAuth.admin]: null,
   [userTypeAuth.backoffice]: null,
 };
 
-const performTokenRefresh = async (user) => {
-  const store = tokens[user];
-  const refreshToken = store?.getState()?.refreshToken;
-  if (!refreshToken) {
-    throw new Error("No refresh token available");
+const acrossTabs = (user, task) =>
+  typeof navigator !== "undefined" && navigator.locks?.request
+    ? navigator.locks.request(`${import.meta.env.VITE_STORE_KEY}-${user}-refresh`, task)
+    : task();
+
+/** The access token another tab may have stored since this one last read it. */
+const storedToken = (store) => {
+  try {
+    const raw = localStorage.getItem(store.persist.getOptions().name);
+    return JSON.parse(raw)?.state?.token || null;
+  } catch {
+    return null;
   }
-
-  // Use axiosInstance: it attaches the CSRF token and retries on CSRF failure
-  const response = await axiosInstance.post(`/api/v1/${user}/auth/refresh`, {
-    refreshToken,
-  });
-
-  const data = response.data?.data;
-  const newAccessToken = data?.token || data?.accessToken?.token;
-  const newRefreshToken = data?.refreshToken?.token;
-  if (!newAccessToken) {
-    throw new Error("Refresh response did not include a token");
-  }
-
-  store.getState().setToken(newAccessToken);
-  if (newRefreshToken) {
-    store.getState().setRefreshToken(newRefreshToken);
-  }
-
-  return newAccessToken;
 };
 
-const getRefreshedToken = (user) => {
+const performTokenRefresh = (user, staleToken) => {
+  const store = tokens[user];
+  if (!store?.getState()?.token) {
+    return Promise.reject(new Error("Not signed in"));
+  }
+
+  return acrossTabs(user, async () => {
+    const fromOtherTab = storedToken(store);
+    if (fromOtherTab && fromOtherTab !== staleToken) {
+      store.getState().setToken(fromOtherTab);
+      return fromOtherTab;
+    }
+
+    // Use axiosInstance: it attaches the CSRF token and retries on CSRF failure
+    const response = await axiosInstance.post(`/api/v1/${user}/auth/refresh`, {});
+
+    const data = response.data?.data;
+    const newAccessToken = data?.token || data?.accessToken?.token;
+    if (!newAccessToken) {
+      throw new Error("Refresh response did not include a token");
+    }
+
+    store.getState().setToken(newAccessToken);
+    return newAccessToken;
+  });
+};
+
+const getRefreshedToken = (user, staleToken) => {
   if (!refreshPromises[user]) {
-    refreshPromises[user] = performTokenRefresh(user).finally(() => {
+    refreshPromises[user] = performTokenRefresh(user, staleToken).finally(() => {
       refreshPromises[user] = null;
     });
   }
@@ -292,10 +313,11 @@ export const createAxiosInstanceWithInterceptor = (
       // Concurrent 401s share the same in-flight refresh via getRefreshedToken.
       // INVALID_CREDENTIALS is not a session problem — it is a wrong password
       // typed into a form (e.g. "current password" on change-password), so it
-      // must not trigger a refresh and a logout.
+      // must not trigger a refresh and a logout. CR-056: nor is TOTP_INVALID (a
+      // wrong authenticator code typed into a form).
       if (
         error.response?.status === 401 &&
-        errMessage?.code !== "INVALID_CREDENTIALS" &&
+        !["INVALID_CREDENTIALS", "TOTP_INVALID"].includes(errMessage?.code) &&
         user
       ) {
         if (originalRequest._authRetry) {
@@ -306,7 +328,11 @@ export const createAxiosInstanceWithInterceptor = (
         originalRequest._authRetry = true;
 
         try {
-          const newToken = await getRefreshedToken(user);
+          const sentToken = String(originalRequest.headers?.Authorization || "").replace(
+            /^Bearer /,
+            "",
+          );
+          const newToken = await getRefreshedToken(user, sentToken);
           originalRequest.headers.Authorization = `Bearer ${newToken}`;
           return instance(originalRequest);
         } catch {

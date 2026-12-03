@@ -1,6 +1,6 @@
 # PLAN-007 · Booking orders: several courts in one payment, and the running hour
 
-> **Status:** In progress · **Created:** 2026-11-26 · **Owner:** bryanken00 · **Checklist:** [../../change-requests/CR-047-pick-slots-multi-court/checklist.md](../../change-requests/CR-047-pick-slots-multi-court/checklist.md)
+> **Status:** Done · **Created:** 2026-11-26 · **Owner:** bryanken00 · **Checklist:** [../../change-requests/CR-047-pick-slots-multi-court/checklist.md](../../change-requests/CR-047-pick-slots-multi-court/checklist.md)
 > **Related:** [CR-047](../../change-requests/CR-047-pick-slots-multi-court/request.md) (the request and its decisions), [PLAN-003](../PLAN-003-court-booking/plan.md) (booking, Xendit), [CR-046](../../change-requests/CR-046-pay-online-to-reserve/request.md)
 
 ## Goal
@@ -109,3 +109,4 @@ Staff bookings (still one at a time), several days per checkout, discounts.
 - 2026-11-26: Created for CR-047.
 - 2026-11-26: Longest booking (`maxBookingMinutes`) removed — a run is limited only by the opening
   hours.
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded. Its checklist is CR-047's, closed the same day.

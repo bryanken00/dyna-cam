@@ -53,4 +53,4 @@
 - [x] Changelog entry added (`ref: CR-048`)
 - [x] CLAUDE.md: drop the CR-043 note
 - [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] `request.md` status set to `Done`

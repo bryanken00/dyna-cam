@@ -41,14 +41,27 @@ const roundName = (m, rounds) => {
   return fromEnd === 0 ? "Final" : fromEnd === 1 ? "Semi-final" : fromEnd === 2 ? "Quarter-final" : `Round ${m.round}`;
 };
 
+/** "2026-12-03 09:30:00" → the datetime-local input's "2026-12-03T09:30". */
+const inputTime = (at) => (at ? at.slice(0, 16).replace(" ", "T") : "");
+
 /** One match row: teams, court and time, call, score. */
 const MatchRow = ({ m, label, courts, canWrite }) => {
   const schedule = useScheduleMatch();
   const call = useCallMatch();
   const score = useScoreMatch();
-  const [a, setA] = useState(m.scoreA ?? "");
-  const [b, setB] = useState(m.scoreB ?? "");
-  const [when, setWhen] = useState(m.scheduledAt ? m.scheduledAt.slice(0, 16).replace(" ", "T") : "");
+  const fromServer = { a: String(m.scoreA ?? ""), b: String(m.scoreB ?? ""), when: inputTime(m.scheduledAt) };
+  const [a, setA] = useState(fromServer.a);
+  const [b, setB] = useState(fromServer.b);
+  const [when, setWhen] = useState(fromServer.when);
+  // BUG-047: another tablet scored or moved this match — take its values, except a field
+  // this one has changed and not saved yet (set during render: no stale frame, no effect)
+  const [seen, setSeen] = useState(fromServer);
+  if (fromServer.a !== seen.a || fromServer.b !== seen.b || fromServer.when !== seen.when) {
+    setSeen(fromServer);
+    if (String(a) === seen.a) setA(fromServer.a);
+    if (String(b) === seen.b) setB(fromServer.b);
+    if (when === seen.when) setWhen(fromServer.when);
+  }
   const open = ["Ready", "Playing", "Pending"].includes(m.status);
   const saveSchedule = (courtId, at) =>
     schedule.mutate({ matchId: m.matchId, data: { courtId: courtId === NO_COURT ? null : courtId, scheduledAt: at ? at.replace("T", " ") : null } });
@@ -92,7 +105,7 @@ const MatchRow = ({ m, label, courts, canWrite }) => {
             className="h-9 w-52"
             value={when}
             onChange={(e) => setWhen(e.target.value)}
-            onBlur={() => when !== (m.scheduledAt || "").slice(0, 16).replace(" ", "T") && saveSchedule(m.courtId || NO_COURT, when)}
+            onBlur={() => when !== inputTime(m.scheduledAt) && saveSchedule(m.courtId || NO_COURT, when)}
           />
           {m.status === "Ready" && (
             <Button size="sm" variant="outline" onClick={() => call.mutate({ matchId: m.matchId })} disabled={call.isPending || !m.courtId}>

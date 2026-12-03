@@ -4,7 +4,7 @@
  * Express middleware for rate limiting using rate-limiter-flexible.
  * Provides production-ready rate limiting with support for:
  * - Single instance (memory) deployments
- * - Multi-instance (Redis/MySQL) clustered deployments
+ * - Multi-instance (MySQL, RATE_LIMIT_STORE=mysql — CR-055) deployments
  * - Multiple limit profiles
  * - Configurable via environment variables
  *
@@ -16,7 +16,6 @@ import {
   createLimiter,
   getClientKey,
   PROFILES,
-  reward,
 } from "../utils/rateLimiterService.js";
 
 /**
@@ -85,11 +84,14 @@ export function createRateLimiterMiddleware(profileName, options = {}) {
   // Pre-create the limiter to avoid async in middleware hot path
   let limiterPromise = null;
 
-  const getLimiter = () => {
+  const getLimiter = async () => {
     if (!limiterPromise) {
       limiterPromise = createLimiter(profileName, options);
     }
-    return limiterPromise;
+    const limiter = await limiterPromise;
+    // CR-055: a stand-in while the MySQL store isn't ready — make the real one next time
+    if (limiter.notKept) limiterPromise = null;
+    return limiter;
   };
 
   return async (req, res, next) => {
@@ -122,9 +124,10 @@ export function createRateLimiterMiddleware(profileName, options = {}) {
           const statusCode = res.statusCode;
           const isSuccess = statusCode >= 200 && statusCode < 400;
 
-          // Reward (give back the point) if conditions met
+          // Give the point back to the limiter that took it (BUG-051: the service's
+          // reward(profileName) is a different limiter — its own count, in memory)
           if ((skipSuccessfulRequests && isSuccess) || (skipFailedRequests && !isSuccess)) {
-            reward(profileName, key, 1).catch(() => {
+            Promise.resolve(limiter.reward(key, 1)).catch(() => {
               // Ignore reward errors silently
             });
           }

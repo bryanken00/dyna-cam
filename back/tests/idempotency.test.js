@@ -38,14 +38,15 @@ describe("idempotency cache", () => {
 
     const second = await ctx.api("POST", "/admin/auth/login", withKey("login-1", { body }));
     assert.equal(second.status, 200);
-    assert.notEqual(second.data.refreshToken.token, first.data.refreshToken.token);
+    assert.ok(ctx.refreshCookieOf(second));
+    assert.notEqual(ctx.refreshCookieOf(second), ctx.refreshCookieOf(first));
   });
 
   it("does not cache a token refresh", async () => {
     const response = await ctx.api(
       "POST",
       "/admin/auth/refresh",
-      withKey("refresh-1", { body: { refreshToken: owner.refreshToken } })
+      withKey("refresh-1", { cookies: ctx.refreshCookie(owner.refreshToken) })
     );
     assert.equal(response.status, 200);
     assert.equal((await cachedRows()).length, 0);

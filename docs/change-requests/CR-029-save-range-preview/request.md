@@ -1,6 +1,6 @@
 # CR-029 · Pick both ends of a save, and preview it
 
-> **Status:** In progress · **Requested:** 2026-11-20 · **Requested by:** bryanken00 · **Size:** L
+> **Status:** Done · **Requested:** 2026-11-20 · **Requested by:** bryanken00 · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [CR-013](../CR-013-save-last-minutes/request.md) (saves), [CR-025](../CR-025-live-view-player-page/request.md) / [CR-028](../CR-028-game-page-device-controls/request.md) (the game page's Save), [CR-014](../CR-014-live-rewind/request.md) (the box's live view)
 
 ## Requested change
@@ -54,3 +54,7 @@ taking a start and end for a save; a recorder-box replay playlist for the previe
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-20 | Asked directly |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

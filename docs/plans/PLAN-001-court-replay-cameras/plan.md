@@ -450,14 +450,18 @@ The checklist follows these phases. Each phase is shippable on its own.
   venue-scoped staff accounts or the company/branch tenancy described in `CLAUDE.md`)?
 - [ ] **Paid-clip model:** pay to unlock each clip, pay per session, or a prepaid court pass?
   Does an unpaid clip show a short watermarked preview or only a thumbnail?
-- [ ] **Clip length:** fixed 60s, or let the player pick 30/60/90s?
+- [x] **Clip length:** fixed 60s, or let the player pick 30/60/90s? **Neither — 60-second clips and
+  the court button were removed;** players record the whole game and save the stretches they pick
+  (CR-027; saves CR-013, CR-029).
 - [ ] **Hardware:** the cameras are Tapo C200 for now (2026-11-17). Still open: should larger or
   outdoor venues standardise on a wired Tapo model? Which recorder box, and which button (Shelly,
   ESP32 or other; not the Tapo S200B)? Who installs and supports it?
-- [ ] **PayMongo account:** is there a merchant account, and is it per venue or one for Dyna
-  Cam, with payouts to venues handled offline?
-- [ ] **Storage:** keep clips on the API server's disk in v1, or go straight to S3 or
-  Cloudflare R2?
+- [x] **PayMongo account:** is there a merchant account, and is it per venue or one for Dyna
+  Cam, with payouts to venues handled offline? **No PayMongo — Xendit, each company's own
+  account, online only, no cash** (PLAN-003 replaced PayMongo; PLAN-008 phase C; CR-046).
+- [x] **Storage:** keep clips on the API server's disk in v1, or go straight to S3 or
+  Cloudflare R2? **Neither — no video in the cloud:** the venue's recorder box keeps each game
+  and sends it straight to the court's Google Drive (CR-040 / PLAN-005; Drive per court CR-001).
 - [ ] **Live streaming:** YouTube, Facebook, or both? Who owns the stream keys, the venue or Dyna
   Cam?
 - [ ] **Privacy notice** wording and signage, and a default retention period (30 days proposed).
@@ -567,3 +571,4 @@ The checklist follows these phases. Each phase is shippable on its own.
   by PLAN-002's session device), the 6-court load test (CR-008's box health report covers CPU,
   memory and disk on the real box), `expo-doctor`'s 11 out-of-date packages, and the C200 1080p
   install note (a venue setting). Follow-up: CR-008 (venue health and alerts).
+- 2026-12-03 — PLAN-011 housekeeping: closed the settled open questions on clip length, PayMongo and storage with what later docs decided.

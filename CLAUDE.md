@@ -167,8 +167,8 @@ Every request to build, change, or fix something under `front/`, `web-app/`, `ba
   anyone holding the link can use them). CR-015: an unpaid game's videos open only once staff record its
   payment (CR-039: games no longer start unpaid — booking check-ins are free, Sessions has no New game
   any more and its API always creates a free game; older unpaid games keep this — Admin → Sessions → Record payment, Payments permission); until then the session device
-  and the player's page show its pay code, and `/public/games/:payCode` (rate-limited) gives a paid
-  game's link to Find a game on the device; `/api/v1/oauth/google/callback` is where Google sends staff
+  and the player's page show its pay code (BUG-044: Find a game is retired — `/public/games/:payCode`
+  answers 410, and migration 059 cleared the codes that gated nothing); `/api/v1/oauth/google/callback` is where Google sends staff
 back after connecting a court's Google Drive (CR-001) — its encrypted, 10-minute `state` is the
 credential, and the court's Drive refresh token is stored encrypted and never returned. CR-040: the
 API opens each Drive upload (`/device/game-videos/:id/drive-session`) and the box sends the bytes to
@@ -274,8 +274,8 @@ reports `drive-direct`. The app keeps its tokens
   anyone `/api/v1/public/clubs*`, players `/api/v1/player/clubs/*`.
 - **Backend changes are tested:** `cd back && npm test` (throwaway database, never touches
   `DB_DATABASE`). A new by-ID endpoint gets a test that a `Deleted` record (and, where relevant,
-  an Owner-owned one) returns 404 and stays unchanged. There is no CI, so run
-  `npm run lint` and `npm test` yourself before reporting a backend change done.
+  an Owner-owned one) returns 404 and stays unchanged. CI (`.github/workflows/ci.yml`, CR-055) runs
+  them on every push, but still run `npm run lint` and `npm test` yourself before reporting a backend change done.
 - **Recorder box changes are tested:** `cd edge && npm run lint && npm test`, and `npm run smoke` (a real
   ffmpeg record → cut → watermark run) when recording or clip cutting changes.
 - **App changes are bundled, not unit-tested:** `app/` has no test runner or linter. Verify with

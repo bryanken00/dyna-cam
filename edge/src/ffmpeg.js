@@ -11,6 +11,22 @@ import { maskCredentials } from "./util.js";
  */
 export const H264_COPY_CLEANUP = Object.freeze(["-bsf:v", "filter_units=remove_types=0"]);
 
+/**
+ * CR-053: every ffmpeg/ffprobe this box has running (recorders, restreams,
+ * clip cuts, game copies, probes), counted for the heartbeat. A child leaves
+ * the set when it closes or fails to start.
+ */
+const running = new Set();
+export function trackChild(child) {
+  if (!child || typeof child.once !== "function") return child;
+  running.add(child);
+  const done = () => running.delete(child);
+  child.once("close", done);
+  child.once("error", done);
+  return child;
+}
+export const runningFfmpegCount = () => running.size;
+
 /** ffmpeg/ffprobe exited badly. `message` carries the last stderr lines (masked). */
 export class FfmpegError extends Error {
   constructor(message, { code = null, stderr = "" } = {}) {
@@ -31,7 +47,7 @@ export function runFfmpeg(bin, args, { timeoutMs = 10 * 60_000, signal } = {}) {
     if (signal?.aborted) return reject(new FfmpegError("aborted"));
     let child;
     try {
-      child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+      child = trackChild(spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] }));
     } catch (err) {
       return reject(new FfmpegError(`cannot start ${bin}: ${err.message}`));
     }

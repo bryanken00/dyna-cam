@@ -17,6 +17,7 @@ import { useGetPlayerMe } from "../../services/requests/public/player";
 import { useConfirmSignOut } from "../../hooks/useConfirmSignOut";
 import { initials } from "../../utils/playerName";
 import { getImageUrl } from "../../utils/upload";
+import { decodeHTML } from "../../utils/decode-html";
 
 /**
  * PLAN-006: the player pages' account corner (the phone top bar). Signed in:
@@ -38,10 +39,11 @@ const PlayerAccountMenu = ({ showSignIn = false }) => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={player ? `Signed in as ${player.name}` : "Your account"}
+        // CR-057: a 44 px tap around the picture
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={player ? `Signed in as ${decodeHTML(player.name)}` : "Your account"}
       >
-        <Avatar className="size-8">
+        <Avatar className="size-9">
           {player?.photoUrl && (
             <AvatarImage src={getImageUrl(player.photoUrl)} alt="" />
           )}
@@ -55,7 +57,7 @@ const PlayerAccountMenu = ({ showSignIn = false }) => {
           <>
             <DropdownMenuLabel className="font-normal">
               <div className="truncate" style={{ fontSize: 13.5, fontWeight: 600, color: "var(--color-text-dark)" }}>
-                {player.name}
+                {decodeHTML(player.name)}
               </div>
               <div className="truncate" style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
                 {player.email}

@@ -1,6 +1,6 @@
 # CR-031 · Bookings day grid: courts stay in view, opens at the current time
 
-> **Status:** In progress · **Requested:** 2026-11-23 · **Requested by:** bryanken00 · **Size:** S
+> **Status:** Done · **Requested:** 2026-11-23 · **Requested by:** bryanken00 · **Size:** S
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [PLAN-003](../../plans/PLAN-003-court-booking/plan.md) (Bookings day view)
 
 ## Requested change
@@ -64,3 +64,7 @@ the current time and the court names without scrolling.
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-23 | Asked directly |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded.

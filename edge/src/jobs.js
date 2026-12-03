@@ -1,10 +1,10 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { ApiError } from "./api.js";
+import { ApiError, SUSPENDED_POLL_MS } from "./api.js";
 import { sendToDrive } from "./drive.js";
 import { isGameGone, isGameJob, uploadGameFile } from "./game.js";
 import { gameKey, queueKey } from "./queue.js";
-import { backoffMs, safeId, sleep, truncate } from "./util.js";
+import { backoffMs, expBackoffMs, safeId, sleep, truncate } from "./util.js";
 
 /** The server fails a clip nobody finished within 15 min — don't start one older than that. */
 export const STALE_MS = 15 * 60_000;
@@ -14,6 +14,11 @@ const LONG_POLL_SECONDS = 25;
 const MAX_CUT_ATTEMPTS = 2;
 /** Copying a game is retried this often before the game video is reported as failed. */
 const MAX_GAME_ATTEMPTS = 3;
+/** An unexpected error in a step (disk full, a bug): back off, never re-run every second (BUG-038). */
+const STEP_ERROR_BASE_MS = 5000;
+const STEP_ERROR_MAX_MS = 5 * 60_000;
+/** Errors that mean the kept game file itself is gone or wrong — make it again (BUG-038). */
+const FILE_GONE_CODES = new Set(["ENOENT", "SHORT_READ"]);
 /** CR-040: new Drive sessions for one video before it is reported as failed. */
 const MAX_DRIVE_RESTARTS = 4;
 /** What a drive-session `reason` means, for the log. */
@@ -63,6 +68,8 @@ export class JobRunner {
     now = () => Date.now(),
   }) {
     this.api = api;
+    /** CR-056: the venue's company is suspended (GET /jobs said so) */
+    this.suspended = false;
     this.queue = queue;
     this.clip = clip;
     this.game = game;
@@ -156,6 +163,7 @@ export class JobRunner {
       try {
         const data = await this.api.getJobs(LONG_POLL_SECONDS, this.abort.signal);
         failures = 0;
+        this.noteSuspended(false);
         const jobs = Array.isArray(data.jobs) ? data.jobs : [];
         let fresh = 0;
         for (const job of jobs) {
@@ -170,19 +178,41 @@ export class JobRunner {
         if (this.stopped) break;
         failures += 1;
         const delay = this.retryDelay(err, failures, 2000, 60_000);
-        if (err.status !== 401)
+        if (err.isSuspended) this.noteSuspended(true);
+        else if (err.status !== 401)
           this.log.warn(`job poll failed, retrying in ${Math.round(delay / 1000)}s`, err);
         await sleep(delay, this.abort.signal);
       }
     }
   }
 
+  /**
+   * CR-056: the venue's company was suspended (or is active again) — said once each
+   * way, not on every slow poll. Jobs already here go on; nothing new comes.
+   */
+  noteSuspended(suspended) {
+    if (Boolean(this.suspended) === suspended) return;
+    this.suspended = suspended;
+    if (suspended) {
+      this.log.warn(
+        "the venue's company is suspended on DGSports — finishing the games this box has, " +
+          `taking nothing new, asking again every ${Math.round(SUSPENDED_POLL_MS / 60_000)} min`
+      );
+    } else {
+      this.log.info("the venue's company is active again — taking new work");
+    }
+  }
+
   /** Backoff for a failed API call; a revoked token is logged loudly and retried slowly. */
   retryDelay(err, attempt, baseMs, maxMs) {
+    if (err.isSuspended) {
+      // CR-056: a pause, not an error — slow, and never a reason to drop anything
+      return Math.min(Math.max(err.retryAfterMs || 0, SUSPENDED_POLL_MS), 30 * 60_000);
+    }
     if (err.status === 401) {
       const delay = backoffMs(attempt, 30_000, 300_000);
       this.log.error(
-        `DEVICE TOKEN REJECTED (401): this recorder box was revoked. ` +
+        `DEVICE TOKEN REJECTED (401): the API refuses this box's token. ` +
           `Retrying in ${Math.round(delay / 1000)}s`
       );
       return delay;
@@ -282,7 +312,10 @@ export class JobRunner {
       if (this.busy[kind] >= this.limits[kind]) continue;
       this.busy[kind] += 1;
       const run = this.step(entry)
-        .catch((err) => this.log.error(`job ${queueKey(entry)} step failed`, err))
+        .then(() => {
+          if (entry.stepErrors) delete entry.stepErrors;
+        })
+        .catch((err) => this.stepFailed(entry, err))
         .finally(() => {
           this.busy[kind] -= 1;
           this.active.delete(queueKey(entry));
@@ -290,6 +323,25 @@ export class JobRunner {
         });
       this.active.set(queueKey(entry), run);
     }
+  }
+
+  /**
+   * A step threw something it doesn't handle itself (disk full while saving the
+   * queue, a bug): log it and wait before the next try, growing to 5 min — the
+   * entry keeps its phase, so a whole-game copy isn't redone every second.
+   */
+  async stepFailed(entry, err) {
+    const stepErrors = (entry.stepErrors || 0) + 1;
+    const delay = expBackoffMs(stepErrors, STEP_ERROR_BASE_MS, STEP_ERROR_MAX_MS); // local: no jitter
+    this.log.error(
+      `job ${queueKey(entry)} step failed — trying again in ${Math.round(delay / 1000)}s`,
+      err
+    );
+    // In memory first: the queue write may be what failed
+    Object.assign(entry, { stepErrors, nextAttemptAt: this.now() + delay });
+    await this.queue
+      .update(queueKey(entry), { stepErrors, nextAttemptAt: entry.nextAttemptAt })
+      .catch(() => {});
   }
 
   /** Do the next thing for one entry (always returns a promise). Exposed for tests. */
@@ -460,7 +512,8 @@ export class JobRunner {
     };
     // Sent again (Drive connected, or Retry): this box still has the file
     const kept = delivery === "drive" ? this.videos.get(id) : null;
-    if (kept) {
+    // A copy listed again from its folder without its length is made again (BUG-038)
+    if (kept && Number.isFinite(kept.durationSeconds)) {
       Object.assign(entry, {
         phase: "uploading",
         videoPath: kept.videoPath,
@@ -510,6 +563,23 @@ export class JobRunner {
 
   async makeGame(entry) {
     const key = queueKey(entry);
+    // Already in the store (the queue write after adopting it failed, or a
+    // restart): send that copy instead of copying the whole game again (BUG-038)
+    const kept = entry.delivery === "drive" ? this.videos?.get(entry.sessionVideoId) : null;
+    if (kept && Number.isFinite(kept.durationSeconds) && (await exists(kept.videoPath))) {
+      await this.queue.update(key, {
+        phase: "uploading",
+        videoPath: kept.videoPath,
+        thumbnailPath: null,
+        sizeBytes: kept.sizeBytes,
+        durationSeconds: kept.durationSeconds,
+        gaps: kept.gaps || [],
+        attempts: 0,
+        nextAttemptAt: 0,
+      });
+      this.wake();
+      return undefined;
+    }
     let result;
     try {
       result = await this.game(entry, {
@@ -552,7 +622,7 @@ export class JobRunner {
     let { videoPath, thumbnailPath } = result;
     if (entry.delivery === "drive") {
       // Kept on the box from now on; Drive makes its own thumbnail
-      ({ videoPath } = await this.videos.adopt(entry.sessionVideoId, result));
+      ({ videoPath } = await this.adoptGame(entry.sessionVideoId, result));
       thumbnailPath = null;
     }
     await this.queue.update(key, {
@@ -567,6 +637,23 @@ export class JobRunner {
     });
     this.wake();
     return undefined;
+  }
+
+  /**
+   * Move a made game file into the video store. If the move happened but saving
+   * the list failed (disk full), the file is in the store: carry on with it
+   * rather than copying the whole game again (BUG-038). Anything else throws
+   * to stepFailed, which backs off.
+   */
+  async adoptGame(id, result) {
+    try {
+      return await this.videos.adopt(id, result);
+    } catch (err) {
+      const kept = this.videos.get(id);
+      if (!kept || !(await exists(kept.videoPath))) throw err;
+      this.log.warn(`game video ${id}: kept, but the kept-video list wasn't saved`, err);
+      return kept;
+    }
   }
 
   async uploadGame(entry) {
@@ -689,6 +776,21 @@ export class JobRunner {
     const key = queueKey(entry);
     const id = entry.sessionVideoId;
     const attempts = (entry.attempts || 0) + 1;
+    if (!(err instanceof ApiError) && !FILE_GONE_CODES.has(err?.code)) {
+      // Not the file's fault (disk full, too many open files…): keep the copy
+      // — it may be the only one — and try again later (BUG-038)
+      if (attempts >= MAX_GAME_ATTEMPTS) {
+        this.log.error(
+          `game video ${id}: could not send it to Google Drive — kept on this box`,
+          err
+        );
+        return this.toGameFailing(entry, "Could not send the game video from the recorder box");
+      }
+      const delay = expBackoffMs(attempts, 30_000, 5 * 60_000); // local: no jitter
+      this.log.warn(`game video ${id}: sending to Google Drive failed — trying again`, err);
+      await this.queue.update(key, { attempts, nextAttemptAt: this.now() + delay });
+      return undefined;
+    }
     if (!(err instanceof ApiError)) {
       // The file itself is the problem (gone, shorter than recorded): make it again
       await this.videos.forget(id);

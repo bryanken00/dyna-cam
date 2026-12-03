@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { streamAddressProblem } from "../utils/streamHost.js";
 import { emptyToUndefined, optionalPhone } from "./_helpers.js";
 import { bookingDate, bookingLength, startTime } from "./bookings.validator.js";
 
@@ -41,14 +42,6 @@ export const captureSavedAtQuerySchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/, "Reload the page and try again"),
 });
 
-// /games/:payCode — CR-015: a game's code as typed on the device ("k7qm 2p" works)
-export const gameCodeParamsSchema = z.object({
-  payCode: z
-    .string()
-    .transform((value) => value.replace(/\s+/g, "").toUpperCase())
-    .pipe(z.string().regex(/^[A-Z0-9]{4,12}$/, "Enter the game's code")),
-});
-
 // /stream-setup/:code — the player's own live stream (PLAN-002 Phase G)
 export const streamSetupParamsSchema = z.object({ code: token });
 
@@ -60,7 +53,11 @@ const streamKey = z
   .max(200, "That stream key is too long")
   .regex(/^[A-Za-z0-9_.~:?=&%+-]+$/, "Paste only the stream key, without spaces or slashes");
 
-/** A full RTMP(S) address with its key, for platforms other than Facebook and YouTube. */
+/**
+ * A full RTMP(S) address with its key, for platforms other than Facebook and YouTube.
+ * BUG-045: only a public internet host on port 1935 / 443 (or none) — the venue's box
+ * dials it from inside the venue network (utils/streamHost.js).
+ */
 const rtmpAddress = z
   .string()
   .trim()
@@ -72,7 +69,11 @@ const rtmpAddress = z
     } catch {
       return false;
     }
-  }, "Enter the full address starting with rtmp:// or rtmps://, including the stream key");
+  }, "Enter the full address starting with rtmp:// or rtmps://, including the stream key")
+  .superRefine((value, ctx) => {
+    const problem = streamAddressProblem(value);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  });
 
 /** What the stream shows on a 2-camera court (PLAN-002 Phase H). */
 const layout = z.enum(["CAM1", "CAM2", "STACKED"]).optional();
@@ -122,7 +123,8 @@ export const publicBookingSchema = z
   startTime: startTime().optional(),
   // CR-047: no longest booking — up to the venue's opening hours (checked when booking)
   durationMinutes: bookingLength(1440).optional(),
-  slots: z.array(pickedSlot).min(1, "Pick at least one hour").max(96).optional(),
+  // BUG-042: at most 24 hours in one order (a full day on two courts)
+  slots: z.array(pickedSlot).min(1, "Pick at least one hour").max(24, "Pick at most 24 hours at a time").optional(),
   // PLAN-006: the name and email are the signed-in player's (an old page's
   // playerName / email are dropped here, unknown keys being stripped)
   phone: optionalPhone(),

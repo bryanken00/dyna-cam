@@ -2,7 +2,7 @@ import express from "express";
 import { catchAsync, validateBody, validateParams } from "../../../utils/catchAsync.js";
 import { getCurrentTimestampLocal } from "../../../utils/dateUtils.js";
 import { dynamicLimiter } from "../../../middlewares/rateLimiter.js";
-import { sessionShareUrl } from "../../../utils/clips.js";
+import { ERROR_CODES } from "../../../utils/APIError.js";
 import { COURT_RECORDING_COLUMNS, onlineSince } from "../../../utils/clipRequests.js";
 import {
   advanceSessions,
@@ -33,9 +33,9 @@ import { captureSchema } from "../../../validators/app.validator.js";
 import {
   clipTokenParamsSchema,
   courtTokenParamsSchema,
-  gameCodeParamsSchema,
   sessionTokenParamsSchema,
 } from "../../../validators/public.validator.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * Player routes (PLAN-001) — mounted at /api/v1/public with NO login.
@@ -50,25 +50,16 @@ import {
  *   GET  /sessions/:shareToken     a recorded session's page (its parts; CR-025: live view)
  *   POST /sessions/:shareToken/captures   CR-025: Save the last … from the game's page
  *   (CR-028: End game, delete a save and the player's stream are in game-controls.controller.js)
- *   GET  /games/:payCode           CR-015: Find a game on the courtside device
+ *   GET  /games/:payCode           CR-015's Find a game — retired (BUG-044): always 410
  */
 const router = express.Router();
-
-// CR-015: Find a game by its code — a code is 6 characters from 31, so a few
-// tries a minute per IP is plenty for staff and useless for guessing
-const findGameLimiter = dynamicLimiter({
-  points: parseInt(process.env.RATE_LIMIT_FIND_GAME_POINTS || "10", 10),
-  duration: 60,
-  keyGenerator: (req) => `find-game:${req.ip}`,
-  message: "Too many tries — wait a minute and try again.",
-});
 
 // CR-025: Save the last … from the game's page. The game's limit (CR-013) caps
 // what a link holder can add; this keeps one phone from hammering the route.
 const saveCaptureLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PUBLIC_CAPTURE_POINTS || "10", 10),
   duration: 60,
-  keyGenerator: (req) => `public-capture:${req.ip}`,
+  keyGenerator: (req) => `public-capture:${getClientKey(req)}`,
   message: "Too many saves — wait a moment and try again.",
 });
 
@@ -388,51 +379,18 @@ router.post(
 
 /**
  * GET /games/:payCode
- * CR-015: Find a game on the courtside device's "Pair this device" screen,
- * after it unpaired. The code is the one the device and the locked page show.
- * The game's link (the download QR) only once it's paid; before that the
- * device says "Not paid yet — pay at the front desk".
+ * BUG-044: CR-015's Find a game is retired. Games have been free since CR-039, so
+ * a code gated nothing any more and only turned a guess into a game's share link.
+ * Older app builds still call it: they get 410 and this message to show. Nothing is
+ * looked up.
  */
-router.get(
-  "/games/:payCode",
-  findGameLimiter,
-  validateParams(gameCodeParamsSchema),
-  catchAsync(async (req, res) => {
-    const rows = await req.db.query(
-      `SELECT s.sessionId, s.startAt, s.endAt, s.status, s.openEnded, s.paymentStatus,
-              s.shareToken, c.name AS courtName, v.name AS venueName
-       FROM recording_sessions s
-       JOIN courts c ON c.courtId = s.courtId
-       JOIN venues v ON v.venueId = s.venueId
-       WHERE s.payCode = ? AND s.status != 'Cancelled'
-       LIMIT 1`,
-      [req.params.payCode]
-    );
-    if (rows.length === 0) {
-      return res.sendError("No game has that code — check it and try again", 404);
-    }
-    await settleSessions(req.db, rows[0].sessionId);
-    const [now] = await req.db.query(
-      `SELECT status FROM recording_sessions WHERE sessionId = ? LIMIT 1`,
-      [rows[0].sessionId]
-    );
-
-    const game = rows[0];
-    const paid = gameUnlocked(game);
-    const open = Number(game.openEnded) === 1 && ["Waiting", "Recording"].includes(now.status);
-    return res.sendSuccess(paid ? "Game found" : "Not paid yet — pay at the front desk", {
-      game: {
-        courtName: game.courtName,
-        venueName: game.venueName,
-        startAt: now.status === "Waiting" ? null : game.startAt,
-        endAt: open ? null : game.endAt,
-        status: now.status,
-        paymentStatus: game.paymentStatus,
-        paid,
-        shareUrl: paid ? sessionShareUrl(game.shareToken) : null,
-      },
-    });
-  })
+router.get("/games/:payCode", (req, res) =>
+  res.sendError(
+    "Find a game is gone — open your game from your booking's page or the link you were sent",
+    null,
+    410,
+    ERROR_CODES.FIND_GAME_RETIRED
+  )
 );
 
 export default router;

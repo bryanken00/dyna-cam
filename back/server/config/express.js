@@ -15,19 +15,24 @@ import {
   sanitizeMiddleware,
   securityHeaders,
 } from "../src/utils/security.js"; // your CSP nonce middleware
-import APIError from "../src/utils/APIError.js"; // your custom error class
+import APIError, { ERROR_CODES } from "../src/utils/APIError.js"; // your custom error class
 import { error } from "../src/utils/responses.js"; // your custom error handling function
 import Database from "./database.js";
 import { httpLogger, logger, maskSensitiveData } from "./logger.js"; // your winston logger setup
-import { redactSecrets } from "../src/utils/redact.js";
+import { redactSecrets, scrubUrl } from "../src/utils/redact.js";
 import { loggerMiddleware } from "../src/middlewares/logger.middleware.js"; // Global logger middleware
+import { accessLog } from "../src/middlewares/accessLog.middleware.js"; // CR-055: JSON access log
+import { requestContext } from "../src/utils/requestContext.js"; // CR-055: IDs on every log line
+import { alertApiError } from "../src/utils/errorAlerts.js"; // CR-055: 5xx → Discord
+import { jobHealth } from "../src/utils/jobRunner.js"; // CR-055: jobs on /health
+import { trustProxySetting } from "../src/utils/trustProxy.js";
 
 const app = express();
-// Configure trust proxy to get real client IP behind reverse proxy
-// Trust loopback, linklocal, and uniquelocal addresses
-// Adjust based on your infrastructure (nginx, load balancer, etc.)
-// app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
-app.set("trust proxy", 1);
+// Which proxies may tell Express the client's address (X-Forwarded-For) — BUG-043.
+// req.ip is what every rate limit, audit row and login log counts, so a proxy we don't
+// have must never be trusted: with `certPath` the API serves HTTPS itself and a client
+// could otherwise write its own X-Forwarded-For.
+app.set("trust proxy", trustProxySetting(process.env));
 
 // Initialize database instance (single source of truth)
 const db = new Database();
@@ -39,27 +44,9 @@ if (process.env.NODE_ENV === "development") {
   // 1. Log all HTTP requests to the terminal (or a general Winston transport)
   app.use(morgan("dev")); // 'dev' format is concise for terminal
 } else {
-  // 2. Log only error responses (4xx and 5xx) to a specific Winston transport
-  app.use(
-    morgan(
-      (tokens, req, res) => {
-        return [
-          `[${tokens.status(req, res)}]`,
-          tokens.method(req, res),
-          tokens.url(req, res),
-          "-",
-          tokens["response-time"](req, res),
-          "ms",
-        ].join(" ");
-      },
-      {
-        skip: (req, res) => res.statusCode < 400,
-        stream: {
-          write: (message) => logger.error(`HTTP Error: ${message.trim()}`),
-        },
-      }
-    )
-  );
+  // 2. CR-055: one JSON access-log line per request through the logger (requestId,
+  // companyId, accountId / playerId, venueId; URL via scrubUrl — BUG-046)
+  app.use(accessLog);
 }
 
 // cors origins
@@ -80,6 +67,8 @@ app.use(...securityHeaders(options));
 
 // Generate unique request ID for tracing (must be early in the chain)
 app.use(requestIdMiddleware);
+// CR-055: every line logged during the request carries its IDs (utils/requestContext.js)
+app.use(requestContext);
 
 // Enhanced bot protection with blocking
 app.use((req, res, next) => {
@@ -104,14 +93,17 @@ app.use((req, res, next) => {
     userAgent.toLowerCase().includes("scraper");
 
   // Check if it's a legitimate bot
-  const isLegitimateBot = legitimateBots.some((bot) => userAgent.includes(bot));
+  // CR-058: the link-preview pages (/api/v1/og/…) exist for crawlers — Twitterbot,
+  // TelegramBot, Discordbot, LinkedInBot, Facebot… — so any bot may read them
+  const isLegitimateBot =
+    legitimateBots.some((bot) => userAgent.includes(bot)) || req.path.startsWith("/api/v1/og/");
 
   // Block suspicious bots
   if (isBot && !isLegitimateBot) {
     logger.warn(`Blocked suspicious bot from ${req.ip}`, {
       userAgent: userAgent,
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
     });
 
     return res.status(403).json({
@@ -125,7 +117,7 @@ app.use((req, res, next) => {
   if (!userAgent || userAgent.trim().length === 0) {
     logger.warn(`Blocked request with no User-Agent from ${req.ip}`, {
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
     });
 
     return res.status(403).json({
@@ -163,6 +155,8 @@ app.use(compression())
 // Apply input sanitization middleware (XSS, injection prevention)
 // This runs AFTER body parsing to sanitize all incoming data
 app.use(sanitizeMiddleware);
+// CR-055: back in the request's log context (the body parsers call next() from a stream event)
+app.use(requestContext);
 
 // Serve uploaded files — only through a signed, unexpired link (see
 // utils/file/signedUrl.js). Nothing else under /public is served.
@@ -201,13 +195,19 @@ app.use((req, res, next) => {
 
 // Health check — used by orchestrators/load balancers. No auth, no CSRF.
 // The rate limiter already whitelists paths ending in /health, /ready, /live.
+// CR-055: also each background job's last success (job_runs, shared by every API process);
+// a job not done for 5× its interval makes it `degraded` (503) for the uptime monitor.
 app.get("/health", async (req, res) => {
   const dbHealthy = await db.healthCheck().catch(() => false);
-  return res.status(dbHealthy ? 200 : 503).json({
-    status: dbHealthy ? "ok" : "degraded",
+  const jobs = dbHealthy ? await jobHealth(db).catch(() => null) : null;
+  const jobsHealthy = jobs !== null && Object.values(jobs).every((job) => job.ok);
+  const healthy = dbHealthy && jobsHealthy;
+  return res.status(healthy ? 200 : 503).json({
+    status: healthy ? "ok" : "degraded",
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
-    checks: { database: dbHealthy ? "up" : "down" },
+    checks: { database: dbHealthy ? "up" : "down", jobs: jobsHealthy ? "up" : "down" },
+    jobs: jobs || {},
   });
 });
 
@@ -239,6 +239,20 @@ app.use((err, req, res, next) => {
 
   // Log the full error details using Winston
 
+  // CR-055: a request the body parser refused (malformed JSON 400, too large 413, bad
+  // charset 415) is the client's error — answer it as one; never a 5xx or an alert
+  const clientStatus = Number(err?.status ?? err?.statusCode);
+  if (!(err instanceof APIError) && err?.type && clientStatus >= 400 && clientStatus < 500) {
+    return next(
+      new APIError(
+        err.expose ? err.message : "The request couldn't be read",
+        clientStatus,
+        ERROR_CODES.VALIDATION_FAILED,
+        true
+      )
+    );
+  }
+
   // Check if the error is an APIError (you created this class for controlled errors)
   if (!(err instanceof APIError)) {
     // In development, pass the original error
@@ -252,7 +266,7 @@ app.use((err, req, res, next) => {
       message: err.message,
       stack: err.stack,
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
       body: maskedBody, // Be cautious about logging sensitive data in production
       query: maskedQuery,
       params: maskedParams,
@@ -267,6 +281,7 @@ app.use((err, req, res, next) => {
     }
 
     const apiError = new APIError(msg, 500);
+    apiError.original = err; // CR-055: the alert names the real error, not "Internal Server Error"
     return next(apiError); // Re-throw as an APIError
   }
 
@@ -315,14 +330,16 @@ app.use((err, req, res, _next) => {
   if (statusCode >= 500) {
     logger.error("API Error (5xx)", {
       requestId: req.requestId,
-      message: err.message,
+      message: (err.original || err).message,
       statusCode,
-      stack: err.stack,
+      stack: (err.original || err).stack,
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
       ip: req.ip,
       userAgent: req.get("User-Agent"),
     });
+    // CR-055: a Discord alert (scrubbed, at most one per kind per 10 minutes; never awaited)
+    alertApiError(req, err.original || err, statusCode);
   } else if (statusCode >= 400) {
     // Log 4xx client errors to combined log (info level)
     logger.info("API Error (4xx)", {
@@ -330,7 +347,7 @@ app.use((err, req, res, _next) => {
       message: err.message,
       statusCode,
       method: req.method,
-      url: req.originalUrl,
+      url: scrubUrl(req.originalUrl),
       ip: req.ip,
     });
   }

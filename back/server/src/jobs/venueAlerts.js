@@ -1,4 +1,5 @@
 import { logger } from "../../config/logger.js";
+import { scheduleJob } from "../utils/jobRunner.js";
 import { postDiscord } from "../lib/discord/webhook.js";
 import { sendMail } from "../lib/mailer/mailer.js";
 import { venueAlertsEmail } from "../lib/mailer/templates.js";
@@ -270,27 +271,17 @@ export const scheduleVenueAlerts = (db, intervalMs = INTERVAL_MS) => {
     logger.info("Venue alerts are off (ALERTS_ENABLED=false)");
     return () => {};
   }
-  let running = false;
-  const run = () => {
-    if (running) return;
-    running = true;
-    runVenueAlerts(db)
-      .then((tally) => {
-        if (tally.added || tally.opened || tally.resolved || tally.cleared) {
-          logger.info("Venue alerts", tally);
-        }
-      })
-      .catch((err) => logger.error("Venue alerts failed", { error: err.message }))
-      .finally(() => {
-        running = false;
-      });
-  };
-  const first = setTimeout(run, 30 * 1000); // let boxes reconnect after an API restart
-  first.unref();
-  const timer = setInterval(run, intervalMs);
-  timer.unref();
-  return () => {
-    clearTimeout(first);
-    clearInterval(timer);
-  };
+  // CR-055: one run at a time across every API process (utils/jobRunner.js)
+  return scheduleJob(db, {
+    name: "venueAlerts",
+    intervalMs,
+    firstDelayMs: 30 * 1000, // let boxes reconnect after an API restart
+    run: async () => {
+      const tally = await runVenueAlerts(db);
+      if (tally.added || tally.opened || tally.resolved || tally.cleared) {
+        logger.info("Venue alerts", tally);
+      }
+      return tally;
+    },
+  });
 };

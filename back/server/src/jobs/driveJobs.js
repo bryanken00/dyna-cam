@@ -1,4 +1,5 @@
 import { logger } from "../../config/logger.js";
+import { scheduleJob } from "../utils/jobRunner.js";
 import { runDriveCleanup } from "./driveCleanup.js";
 import { runDriveEmails } from "./driveEmails.js";
 
@@ -31,20 +32,32 @@ export const runDriveJobs = async (db) => {
 };
 
 /**
- * Run every `intervalMs`, one pass at a time. Returns a function that stops it.
+ * Run each step every `intervalMs` as its own job (CR-055, utils/jobRunner.js):
+ * one run at a time across every API process, each with its own lock, last run
+ * on /health and error alert. Returns a function that stops both.
  * @param {import("../../config/database.js").default} db
  */
 export const scheduleDriveJobs = (db, intervalMs = INTERVAL_MS) => {
-  let running = false;
-  const run = () => {
-    if (running) return;
-    running = true;
-    runDriveJobs(db).finally(() => {
-      running = false;
-    });
+  const stopEmails = scheduleJob(db, {
+    name: "driveEmails",
+    intervalMs,
+    run: async () => {
+      const tally = await runDriveEmails(db);
+      if (tally && Object.keys(tally).length > 0) logger.info("Game Drive emails", tally);
+      return tally;
+    },
+  });
+  const stopCleanup = scheduleJob(db, {
+    name: "driveCleanup",
+    intervalMs,
+    run: async () => {
+      const tally = await runDriveCleanup(db);
+      if (tally && Object.keys(tally).length > 0) logger.info("Google Drive deletes", tally);
+      return tally;
+    },
+  });
+  return () => {
+    stopEmails();
+    stopCleanup();
   };
-  run();
-  const timer = setInterval(run, intervalMs);
-  timer.unref(); // never keep the process alive just for this
-  return () => clearInterval(timer);
 };

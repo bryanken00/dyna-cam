@@ -1,6 +1,6 @@
 # PLAN-005 · Videos stay on the venue box and go straight to Google Drive; the cloud keeps only data
 
-> **Status:** In progress · **Created:** 2026-11-24 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Done · **Created:** 2026-11-24 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [CR-040](../../change-requests/CR-040-videos-local-drive-only/request.md) (the request), CR-001 (Drive per court), CR-006 (one file per game), CR-013 / CR-025 (saves), CR-017 / CR-026 (keep times), CR-018 (Drive-link email), CR-029 (save preview), [cloud deployment runbook](../../cloud-deployment-runbook.md)
 
 ## Goal
@@ -224,3 +224,5 @@ All answered 2026-11-24 ("go with your proposals"):
   a video the box is already sending to Drive now gets until its `boxKeepUntil` (test added).
   `back/.env.example`: `CLIP_MAX_UPLOAD_MB` and `RATE_LIMIT_DEVICE_UPLOAD_POINTS` removed (nothing
   reads them), `RATE_LIMIT_DEVICE_PROGRESS_POINTS` added, Google Drive marked required.
+- 2026-12-03 — PLAN-011 housekeeping: built, merged (CR-040) and in use, but left In progress: its changelog entry (`ref: PLAN-005` / CR-040) was never added, so `/publish` wouldn't describe the change; add it, then close. The real-box end-to-end check wasn't recorded either.
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded. Its changelog entry was added the same day (`2026-11-24-videos-on-box-drive-only.md`).

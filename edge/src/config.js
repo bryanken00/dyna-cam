@@ -62,7 +62,7 @@ const bool = (env, name, fallback) => {
   throw new ConfigError(`${name} must be true or false (got "${env[name]}")`);
 };
 
-/** The API's enrol key is at least this long (back: RECORDER_ENROLL_KEY). */
+/** A company's enroll key is at least this long (made in the back office, PLAN-008 phase F). */
 export const ENROLL_KEY_MIN = 32;
 const VENUE_ID = /^[A-Za-z0-9-]{1,50}$/;
 
@@ -77,13 +77,13 @@ export function parseEnrollment(env, dataDir, { hostname = os.hostname } = {}) {
   const enrolled = fs.existsSync(path.join(dataDir, "device.json"));
   if (!enrollKey && !enrolled) {
     throw new ConfigError(
-      "Missing ENROLL_KEY. Set ENROLL_KEY (the API's RECORDER_ENROLL_KEY) and VENUE_ID " +
+      "Missing ENROLL_KEY. Set ENROLL_KEY (the company's enroll key (back office → Companies → the company → Enroll key)) and VENUE_ID " +
         "(Setup → Venues → the venue → Copy ID) in .env — see .env.example."
     );
   }
   if (enrollKey && enrollKey.length < ENROLL_KEY_MIN) {
     throw new ConfigError(
-      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the API's RECORDER_ENROLL_KEY`
+      `ENROLL_KEY is too short (at least ${ENROLL_KEY_MIN} characters) — it must be exactly the company's enroll key (back office → Companies → the company → Enroll key)`
     );
   }
   if (enrollKey && !venueId) {
@@ -223,9 +223,12 @@ export function loadConfig(env = process.env, { interfaces = os.networkInterface
     uploadConcurrency: int(env, "UPLOAD_CONCURRENCY", 1, 1, 4),
     heartbeatSeconds: int(env, "HEARTBEAT_SECONDS", 30, 5, 600),
     configRefreshSeconds: int(env, "CONFIG_REFRESH_SECONDS", 60, 10, 3600),
-    // Free space in DATA_DIR: warn below, stop keeping game footage below critical
+    // Free space in DATA_DIR: warn below DISK_WARN_GB. CR-053: the critical level
+    // is the larger of DISK_CRITICAL_PERCENT of the disk and ~2 min of writing
+    // (health.js diskLevels); DISK_CRITICAL_MB, when set, fixes it instead (null = auto)
     diskWarnGb: int(env, "DISK_WARN_GB", 2, 0, 10_000),
-    diskCriticalMb: int(env, "DISK_CRITICAL_MB", 500, 0, 1_000_000),
+    diskCriticalMb: int(env, "DISK_CRITICAL_MB", null, 0, 1_000_000),
+    diskCriticalPercent: int(env, "DISK_CRITICAL_PERCENT", 5, 1, 50),
     livePort,
     liveHost,
     certPath,

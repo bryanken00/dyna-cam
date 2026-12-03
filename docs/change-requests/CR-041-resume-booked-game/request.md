@@ -1,6 +1,6 @@
 # CR-041 · Resume a booked game after it was ended early
 
-> **Status:** In progress · **Requested:** 2026-11-24 · **Requested by:** bryanken00 · **Size:** M
+> **Status:** Done · **Requested:** 2026-11-24 · **Requested by:** bryanken00 · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [PLAN-003](../../plans/PLAN-003-court-booking/plan.md) (booking check-in), [CR-028](../CR-028-game-page-device-controls/request.md) (End game on the game page), [CR-034](../CR-034-court-qr-booking-only/request.md) (check in by booking code)
 
 ## Requested change
@@ -74,3 +74,7 @@ recording.
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-24 | Asked directly ("can we add resume?"); chose "new game, rest of slot" |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded. Resuming from the court QR was later removed by CR-045 (the booking's page and Admin remain).

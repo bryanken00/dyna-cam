@@ -49,13 +49,13 @@ describe("back office: audit trail and super admins (PLAN-008 phase E)", () => {
     const added = await bo("POST", "/admins", { firstName: "Pat", lastName: "Change", email: "pat@dgsports.test" });
     assert.equal(added.status, 201, JSON.stringify(added.body));
     const temporary = added.data.temporaryPassword || added.data.admin?.temporaryPassword;
-    const first = await boLogin("pat@dgsports.test", temporary);
-    assert.equal(first.status, 200, JSON.stringify(first.body));
+    // CR-056: password, then the authenticator, then the forced change
+    const first = await ctx.signInSuperAdmin("pat@dgsports.test", temporary);
     const changed = await bo(
       "PUT",
       "/auth/me/password",
       { currentPassword: temporary, newPassword: "Pat-Chosen-Passw0rd-9" },
-      first.data.token
+      first.token
     );
     assert.equal(changed.status, 200, JSON.stringify(changed.body));
     const after = await activity();
@@ -149,12 +149,11 @@ describe("back office: audit trail and super admins (PLAN-008 phase E)", () => {
       409
     );
 
-    const first = await boLogin("bea@dgsports.test", temp);
-    assert.equal(first.status, 200);
-    assert.equal(first.data.admin.mustChangePassword, true);
-    assert.equal((await bo("GET", "/companies", undefined, first.data.token)).status, 403);
+    const first = await ctx.signInSuperAdmin("bea@dgsports.test", temp);
+    assert.equal(first.admin.mustChangePassword, true);
+    assert.equal((await bo("GET", "/companies", undefined, first.token)).status, 403);
     const changed = await ctx.api("PUT", "/backoffice/auth/me/password", {
-      token: first.data.token,
+      token: first.token,
       body: { currentPassword: temp, newPassword: "Bea-Chosen-Passw0rd-9" },
     });
     assert.equal(changed.status, 200, JSON.stringify(changed.body));
@@ -179,9 +178,9 @@ describe("back office: audit trail and super admins (PLAN-008 phase E)", () => {
   it("deactivates another super admin (their token stops), never yourself; reactivates", async () => {
     const added = await bo("POST", "/admins", { firstName: "Cal", lastName: "Gone", email: "cal@dgsports.test" });
     const { platformAdminId } = added.data;
-    const first = await boLogin("cal@dgsports.test", added.data.temporaryPassword);
+    const first = await ctx.signInSuperAdmin("cal@dgsports.test", added.data.temporaryPassword);
     const changed = await ctx.api("PUT", "/backoffice/auth/me/password", {
-      token: first.data.token,
+      token: first.token,
       body: { currentPassword: added.data.temporaryPassword, newPassword: "Cal-Chosen-Passw0rd-9" },
     });
     const calToken = changed.data.token;
@@ -196,7 +195,7 @@ describe("back office: audit trail and super admins (PLAN-008 phase E)", () => {
     assert.equal((await bo("GET", "/companies", undefined, calToken)).status, 401);
     assert.equal((await boLogin("cal@dgsports.test", "Cal-Chosen-Passw0rd-9")).status, 401);
     const refresh = await ctx.api("POST", "/backoffice/auth/refresh", {
-      body: { refreshToken: changed.data.refreshToken.token },
+      cookies: ctx.refreshCookie(ctx.refreshCookieOf(changed, "backoffice"), "backoffice"),
     });
     assert.equal(refresh.status, 401);
 
@@ -234,9 +233,8 @@ describe("back office: audit trail and super admins (PLAN-008 phase E)", () => {
     assert.equal(reset.status, 200, JSON.stringify(reset.body));
     assert.notEqual(reset.data.temporaryPassword, added.data.temporaryPassword);
     assert.equal((await boLogin("dee@dgsports.test", added.data.temporaryPassword)).status, 401);
-    const signedIn = await boLogin("dee@dgsports.test", reset.data.temporaryPassword);
-    assert.equal(signedIn.status, 200);
-    assert.equal(signedIn.data.admin.mustChangePassword, true);
+    const signedIn = await ctx.signInSuperAdmin("dee@dgsports.test", reset.data.temporaryPassword);
+    assert.equal(signedIn.admin.mustChangePassword, true);
 
     assert.equal((await bo("POST", `/admins/${suId}/reset-password`)).status, 409);
     const rows = await activity("?action=ADMIN_PASSWORD_RESET");

@@ -206,7 +206,12 @@ If it still says *Live view needs the venue Wi-Fi*, see Part I.
    npm run pm2:start
    pm2 save
    pm2 install pm2-logrotate
+   pm2 set pm2-logrotate:max_size 20M
+   pm2 set pm2-logrotate:retain 10
    ```
+
+   The last three keep the logs from filling the disk (CR-054) — run them once on a box installed
+   before.
 
 2. Start it automatically after a restart:
 

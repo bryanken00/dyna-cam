@@ -158,6 +158,65 @@ const useInsights = () => {
   };
 };
 
+/** CR-053: shown for a detail an older box doesn't report. */
+const NOT_REPORTED = "—";
+
+/** CR-053: a clock offset, and what an updated box does about it. */
+const clockFact = (system) => {
+  const off = Math.abs(system.clockOffsetMs);
+  const text =
+    off < 1000
+      ? "In sync"
+      : `${(off / 1000).toFixed(1)}s ${system.clockOffsetMs > 0 ? "behind" : "ahead"}`;
+  if (system.clockStatus === "refused") {
+    return { label: "Clock", value: `${text} · games and saves refused`, tone: "error" };
+  }
+  if (system.clockStatus === "corrected") {
+    return { label: "Clock", value: `${text} · corrected by the box`, tone: "warning" };
+  }
+  return { label: "Clock", value: text, tone: off > 2000 ? "error" : off > 1000 ? "warning" : "success" };
+};
+
+/** CR-053: the last error writing to the box's disk ("None" when there has been none). */
+const diskErrorFact = (system) => {
+  if (system.lastDiskError) {
+    const ago = Number.isFinite(system.lastDiskErrorAt)
+      ? ` · ${durationText(Math.max(0, (Date.now() - system.lastDiskErrorAt) / 1000))} ago`
+      : "";
+    return { label: "Last disk error", value: `${system.lastDiskError}${ago}`, tone: "error" };
+  }
+  // An updated box always reports its agent's uptime; an older one reports none of this
+  const updated = Number.isFinite(system.agentUptimeSeconds);
+  return {
+    label: "Last disk error",
+    value: updated ? "None" : NOT_REPORTED,
+    tone: updated ? "success" : "muted",
+  };
+};
+
+/**
+ * CR-053: the agent itself — uptime, memory, restarts, running ffmpegs, and
+ * what the rolling buffer and job folders take. "—" for an older box.
+ */
+const agentFacts = (system) => {
+  const known = (value, format) => (Number.isFinite(value) ? format(value) : NOT_REPORTED);
+  const buffer = Number.isFinite(system.bufferMb)
+    ? `${gb(system.bufferMb)}${Number.isFinite(system.jobsMb) ? ` · jobs ${gb(system.jobsMb)}` : ""}`
+    : NOT_REPORTED;
+  return [
+    { label: "Agent up for", value: known(system.agentUptimeSeconds, durationText), tone: "muted" },
+    { label: "Agent memory", value: known(system.rssMb, (mb) => `${mb} MB`), tone: "muted" },
+    {
+      label: "Restarts",
+      value: known(system.restarts, String),
+      tone: system.restarts > 20 ? "warning" : "muted",
+    },
+    { label: "ffmpeg running", value: known(system.ffmpegProcesses, String), tone: "muted" },
+    { label: "Buffer on disk", value: buffer, tone: "muted" },
+    diskErrorFact(system),
+  ];
+};
+
 /**
  * One recorder box's health for the Dashboard: disk free, clock, backlog, as
  * short lines with a tone ("error" past the alert thresholds' spirit).
@@ -167,20 +226,15 @@ const boxFacts = (system) => {
   const facts = [];
   if (Number.isFinite(system.diskFreeMb) && system.diskTotalMb > 0) {
     const percent = Math.round((system.diskFreeMb / system.diskTotalMb) * 100);
+    // CR-053: under its own critical level the box deletes old footage to keep recording
+    const critical = system.diskCritical === true;
     facts.push({
       label: "Disk free",
-      value: `${gb(system.diskFreeMb)} of ${gb(system.diskTotalMb)} (${percent}%)`,
-      tone: percent < 10 ? "error" : percent < 20 ? "warning" : "success",
+      value: `${gb(system.diskFreeMb)} of ${gb(system.diskTotalMb)} (${percent}%)${critical ? " · critical, freeing space" : ""}`,
+      tone: critical || percent < 10 ? "error" : percent < 20 ? "warning" : "success",
     });
   }
-  if (Number.isFinite(system.clockOffsetMs)) {
-    const off = Math.abs(system.clockOffsetMs);
-    facts.push({
-      label: "Clock",
-      value: off < 1000 ? "In sync" : `${(off / 1000).toFixed(1)}s ${system.clockOffsetMs > 0 ? "behind" : "ahead"}`,
-      tone: off > 2000 ? "error" : off > 1000 ? "warning" : "success",
-    });
-  }
+  if (Number.isFinite(system.clockOffsetMs)) facts.push(clockFact(system));
   const waiting = (system.pendingClips || 0) + (system.pendingGames || 0);
   facts.push({
     label: "Waiting to upload",
@@ -218,7 +272,7 @@ const boxFacts = (system) => {
   if (Number.isFinite(system.uptimeSeconds)) {
     facts.push({ label: "Up for", value: durationText(system.uptimeSeconds), tone: "muted" });
   }
-  return facts;
+  return [...facts, ...agentFacts(system)];
 };
 
 const CAMERA_WORDS = {

@@ -246,6 +246,24 @@ diverges between databases. Write a new migration that corrects it instead.
 The only migration you may still edit is one you created in the current, still
 uncommitted piece of work that has not been applied anywhere.
 
+### Rule 3 — a migration is backward compatible (CR-054)
+
+There are **no database backups** (owner's decision, 2026-12-03), so a deploy is
+undone by switching the code back (`./push.sh --prod --rollback`), never by
+restoring the database. The previous release must therefore still run on the
+migrated database:
+
+- **Allowed in one release:** a new table, a new **nullable** column (or one with a
+  default), a new index, a new ENUM value **at the end**, a wider column, a data
+  backfill the old code doesn't mind.
+- **Not in the same release as the code change:** dropping or renaming a table or
+  column, making a column `NOT NULL` without a default, removing or reordering an
+  ENUM value, narrowing a type, a unique index the old code could break. Split it:
+  release 1 stops using the old thing (and writes both if needed), release 2 — after
+  release 1 has been live and won't be rolled back — removes it.
+- Say in the migration's header comment which release may drop what it replaces,
+  e.g. `-- courts.oldColumn: unused from this release; drop in a later migration`.
+
 ### Writing one
 
 - **Name:** `NNN_<what_it_does>.sql` — `NNN` is the next unused 3-digit prefix

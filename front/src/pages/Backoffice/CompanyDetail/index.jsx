@@ -19,6 +19,7 @@ import CompanyBoxes from "./components/CompanyBoxes";
 import EnrollKeyCard from "./components/EnrollKeyCard";
 import EnrollKeyDialog from "./components/EnrollKeyDialog";
 import { useCompanyDetail } from "./hooks";
+import QueryErrorAlert from "../../../components/QueryErrorAlert";
 
 const card = {
   background: "var(--color-surface)",
@@ -76,11 +77,7 @@ const CompanyDetailPage = () => {
     return (
       <div className="p-4 sm:p-8 space-y-4">
         {back}
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading the company</AlertTitle>
-          <AlertDescription>{error?.response?.data?.message || error?.message}</AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load the company" onRetry={refetch} />
       </div>
     );
   }

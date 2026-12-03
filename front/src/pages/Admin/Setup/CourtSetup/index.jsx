@@ -1,6 +1,5 @@
 import { Link } from "react-router";
-import { ChevronLeft, CircleAlert } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ChevronLeft } from "lucide-react";
 import { useCourtSetupHooks } from "./hooks";
 import CameraSection from "./components/CameraSection";
 import GoogleDriveSection from "./components/GoogleDriveSection";
@@ -11,6 +10,7 @@ import ResultState from "../../../../components/ResultState";
 import Spinner from "../../../../components/Spinner";
 import StatusDot from "../../../../components/StatusDot";
 import { VENUES_PATH, venuePath } from "../../../../utils/dynaCam";
+import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 /**
  * `/admin/setup/venues/:venueId/courts/:courtId` — set up one court: its
@@ -80,13 +80,7 @@ const CourtSetupPage = () => {
     return (
       <div className="p-8 space-y-4">
         {breadcrumb}
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>Error loading the court</AlertTitle>
-          <AlertDescription>
-            {error.message || "Failed to load the court. Please try again."}
-          </AlertDescription>
-        </Alert>
+        <QueryErrorAlert error={error} title="Couldn't load the court" onRetry={refetch} />
       </div>
     );
   }

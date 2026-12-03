@@ -1,6 +1,6 @@
 # CR-030 · A way in for players to book a court
 
-> **Status:** In progress · **Requested:** 2026-11-23 · **Requested by:** bryanken00 · **Size:** M
+> **Status:** Done · **Requested:** 2026-11-23 · **Requested by:** bryanken00 · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** [PLAN-003](../../plans/PLAN-003-court-booking/plan.md) (court booking)
 
 ## Requested change
@@ -80,3 +80,7 @@ links for every booking, and players lose emails.
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-11-23 | Asked directly |
+
+## Revisions
+
+- 2026-12-03 — closed in PLAN-011 housekeeping: shipped and in use; the manual checks left open below weren't recorded. Its court QR page and Find my booking were later removed by CR-045.

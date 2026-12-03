@@ -6,6 +6,7 @@ import { useThemeStore } from "../../../store/themeStore";
 import { useGetPlayerMe } from "../../../services/requests/public/player";
 import { useConfirmSignOut } from "../../../hooks/useConfirmSignOut";
 import { formatPhoneDisplay } from "../../../utils/phoneFormat";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 /** The themes, in tap order: Auto → Light → Dark → Auto. */
 export const THEME_OPTIONS = [
@@ -23,6 +24,7 @@ export const useSettingsPageHooks = () => {
   const signedIn = usePlayerSignedIn();
   const { data, isLoading } = useGetPlayerMe();
   const player = data?.data?.player || null;
+  usePageTitle("Settings");
 
   const themeMode = useThemeStore((s) => s.mode);
   const setThemeMode = useThemeStore((s) => s.setMode);

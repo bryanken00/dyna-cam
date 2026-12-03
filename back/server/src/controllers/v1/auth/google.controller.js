@@ -18,6 +18,7 @@ import {
 } from "../../../utils/googleSignIn.js";
 import { signInFromGoogle } from "../../../utils/players.js";
 import { googleStartQuerySchema } from "../../../validators/player.validator.js";
+import { getClientKey } from "../../../utils/rateLimiterService.js";
 
 /**
  * PLAN-006: players sign in with Google — mounted at /api/v1/auth/google, no login.
@@ -52,7 +53,7 @@ const router = express.Router();
 const googleLimiter = dynamicLimiter({
   points: parseInt(process.env.RATE_LIMIT_PLAYER_SIGN_IN_POINTS || "20", 10),
   duration: 60,
-  keyGenerator: (req) => `player-google:${req.ip}`,
+  keyGenerator: (req) => `player-google:${getClientKey(req)}`,
   message: "Too many sign-in attempts — wait a minute and try again.",
 });
 
@@ -105,7 +106,12 @@ router.get(
       return fail(err.reason);
     }
 
-    const result = await signInFromGoogle(req.db, identity, { challenge: state.challenge });
+    // CR-056: an app sign-in's session gets its refresh token in the reply (the app keeps
+    // it in expo-secure-store); a browser's only as an HttpOnly cookie
+    const result = await signInFromGoogle(req.db, identity, {
+      challenge: state.challenge,
+      forApp: fromApp,
+    });
     if (result.blocked) return fail("refused");
     return res.redirect(303, back({ code: result.code }));
   })

@@ -103,7 +103,12 @@ The box picks its credentials in this order:
   `.env` logs a warning and ignores it.
 
 **Revoked boxes.** A box is blocked from the API's command line
-(`npm run boxes:revoke -- <name or id>` in `back/`). The revoked box:
+(`npm run boxes:revoke -- <name or id>` in `back/`). The API then refuses its token with its own
+`TOKEN_INVALID` answer. A box counts as revoked only once the API has kept refusing it for
+**10 minutes** with nothing getting through (BUG-037): a bare 401 from a proxy, firewall or
+captive portal never counts, and a short refusal (an API deployed against the wrong database for
+a minute) only logs *"the API refuses this box's token — still recording …"* while recording goes
+on. The 10 minutes are counted across restarts (`data/token-refused.json`). Then the box:
 
 1. stops recording and job work;
 2. deletes `data/device.json` and the cached camera config (it holds the camera passwords);
@@ -137,7 +142,8 @@ replacement box) is in [docs/recorder-box-security.md](../docs/recorder-box-secu
 | `HEARTBEAT_SECONDS` | `30` | Heartbeat interval (the portal shows a box offline after 90 s) |
 | `CONFIG_REFRESH_SECONDS` | `60` | How often courts, camera URLs and the logo are re-read |
 | `DISK_WARN_GB` | `2` | Log a warning when free space in `DATA_DIR` drops below this |
-| `DISK_CRITICAL_MB` | `500` | Below this, game footage is no longer kept beyond the rolling buffer, so live recording goes on |
+| `DISK_CRITICAL_PERCENT` | `5` | The critical level (CR-053): the larger of this share of the disk and about 2 minutes of writing at the box's measured rate (never under 500 MB). Below it the box frees space — see [Disk space](#disk-space) |
+| `DISK_CRITICAL_MB` | auto | Set it to fix the critical level in MB instead (the level before CR-053 was a fixed `500`) |
 | `LIVE_PORT` | `8090` | LAN port of the [live view](#live-view-on-the-venue-wi-fi). Set it empty or `0` to turn it off. |
 | `MAX_STACKED_STREAMS` | `2` | Stacked (two-camera, re-encoded) live streams at once, court and player streams together. `0` = never stack. |
 | `LIVE_HOST` | detected | The box's LAN address as phones reach it (e.g. `192.168.1.50`). Leave empty to detect it; set it when the box has several networks (Docker, VPN) or detection picks the wrong one. |
@@ -176,7 +182,8 @@ npm start                         # foreground, Ctrl-C stops every ffmpeg cleanl
 pm2 start ecosystem.config.cjs    # as a service
 pm2 save && pm2 startup           # start on boot (run the command it prints)
 pm2 logs dyna-cam-edge
-pm2 install pm2-logrotate         # keep the logs from filling the disk
+pm2 install pm2-logrotate         # keep the logs from filling the disk (CR-054):
+pm2 set pm2-logrotate:max_size 20M && pm2 set pm2-logrotate:retain 10
 ```
 
 On start the box loads its config, starts one recorder per court, and begins long-polling for
@@ -318,8 +325,8 @@ What the box does:
    - The game was deleted (404): the job is dropped; whether the file stays is the keep list's call.
 5. **Keeps every video for the venue's keep time** (`data/videos/`, `videos.json`). `/config`
    lists the videos the box should keep (`keepVideos`) and until when. A video goes when its keep
-   time is over, or when a fresh `/config` no longer lists it; under `DISK_CRITICAL_MB` the oldest
-   ones already on Drive go first. Each removal is reported (`/game-videos/:id/box-deleted`).
+   time is over, or when a fresh `/config` no longer lists it; under the critical disk level the
+   oldest ones already on Drive go (others only in an emergency — see Disk space). Each removal is reported (`/game-videos/:id/box-deleted`).
    A court without Drive: the box keeps the only copy, and connecting the court's Drive (or Retry
    in Admin → Sessions) sends it.
 6. **Puts players first.** Game videos run one at a time in their own lane, and pause between
@@ -341,11 +348,30 @@ on top of the footage of games still being made. Plan for:
 
 For example, 4 one-camera courts with 10 h of games a day kept 7 days is about 150 GB, so use a
 1 TB SSD (2 TB with two cameras per court or a longer keep time). A box that is offline keeps
-everything until it can send it. The box checks free space every minute:
+everything until it can send it.
+
+### Disk space
+
+The box checks free space every 5 seconds (CR-053):
 
 - Below `DISK_WARN_GB` (2 GB) it logs a warning every 10 min.
-- Below `DISK_CRITICAL_MB` (500 MB) it logs an error, stops keeping game footage and removes the
-  oldest kept videos (those already on Drive first), so recording never stops.
+- Below the **critical level** — the larger of `DISK_CRITICAL_PERCENT` (5%) of the disk and about
+  2 minutes of writing at the box's measured rate, never under 500 MB (`DISK_CRITICAL_MB` fixes it
+  instead) — it logs what takes the space (buffer, jobs, kept videos), removes kept videos already
+  on Drive (oldest first), then deletes the oldest plain buffer footage by size until it is back
+  above the level. It never deletes footage of a game that is still kept, nor the last ~90 s the
+  live view uses. The heartbeat says so and the Dashboard shows the disk as critical.
+- Below the **emergency level** (about 2 minutes of writing, never under 500 MB) it also stops
+  keeping game footage and removes kept videos that aren't on Drive yet, so recording never stops.
+
+### Clock
+
+Games and saves are timed by the server's clock, the footage by the box's. The box measures the
+difference with every `/config` and heartbeat (CR-053): up to 2 s it does nothing, from 2 to 30 s
+it moves game and save windows to match (logged, and "corrected" on the Dashboard), and beyond
+30 s it refuses to cut them — the game or save fails with "The recorder box's clock is … — fix
+its time (NTP: chronyc tracking), then press Retry", and the Dashboard shows "games and saves
+refused". Fix NTP (`chronyc tracking`), then Retry in Admin → Sessions.
 
 ## Live streaming
 
@@ -631,7 +657,7 @@ clip from the court's QR page.
 | *Enrolment is turned off on the API* | An older API without an enrol key. On current APIs, generate the company's key in the back office. The box retries every 5 min. |
 | *enrolling is paused by the API* | Too many wrong keys (here or anywhere). The box waits as the API asks and tries again. |
 | *This box was revoked* | It was blocked with `npm run boxes:revoke`. If that was a mistake (or it's back from repair), delete `data/revoked.json` and `pm2 restart dyna-cam-edge` — it enrols as a new box. |
-| `DEVICE TOKEN REJECTED (401)` in the log | The box was revoked; it records that in `data/revoked.json` and stops. See the row above. |
+| `DEVICE TOKEN REJECTED (401)` / *the API refuses this box's token* in the log | The API refuses the box's token. If it keeps refusing for 10 minutes the box counts as revoked, writes `data/revoked.json` and stops (see the row above); if it was a passing problem (API restored, proxy fixed), the box carries on by itself. |
 | *DEVICE_TOKEN / PAIRING_CODE in .env is no longer used* | Harmless — delete the line. Boxes enrol with `ENROLL_KEY` and `VENUE_ID` now. |
 | 403 `BOT_BLOCKED` | Something stripped the `User-Agent` (a proxy?). The box sends `DynaCamRecorder/<version>`. |
 | Court shows *Camera not reachable — check Wi-Fi/power* | Camera powered? Same network? `ping <camera-ip>`. Weak 2.4 GHz signal at the court? |

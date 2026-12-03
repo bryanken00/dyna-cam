@@ -71,6 +71,6 @@ status the Admin pages show is worth a few demo rows there.
 
 `npm test` runs the API tests in `tests/` against a throwaway database it creates and drops; it
 never opens the database in `DB_DATABASE`. Run it (and `npm run lint`) before reporting a backend
-change done — there is no CI to run them for you. A new by-ID endpoint gets a test that a Deleted
+change done — CI (`.github/workflows/ci.yml`, CR-055) runs them on push, but only after you report. A new by-ID endpoint gets a test that a Deleted
 (and, where relevant, Owner-owned) record returns 404 and is left unchanged — see
 `tests/owner-protection.test.js`.

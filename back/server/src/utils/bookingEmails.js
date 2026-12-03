@@ -33,10 +33,21 @@ import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
  * claimed on their column first (so the request and the job never both send
  * one). A booking without an email gets none — email is optional at the desk.
  * Without SendGrid the email is only logged and nothing is recorded as sent.
+ *
+ * CR-055: a once-only email SendGrid couldn't take for a temporary reason
+ * (unreachable, timed out, 429, 5xx) gives its claim back and is marked for a
+ * retry (bookings.emailRetryKind / emailRetries / emailRetryAt); the booking job
+ * tries again after 1, 5, 15, 30 and 60 minutes, then gives up keeping the claim.
+ * A permanent refusal (any other 4xx: a bad address) keeps the claim at once, so
+ * it is never mailed every minute.
  */
 
 const TIMEZONE = process.env.TIMEZONE || "Asia/Manila";
 const FORMAT = "YYYY-MM-DD HH:mm:ss";
+
+/** CR-055: minutes before retry 1, 2, … of a once-only email; its length is the most retries. */
+const RETRY_BACKOFF_MINUTES = [1, 5, 15, 30, 60];
+export const BOOKING_EMAIL_MAX_RETRIES = RETRY_BACKOFF_MINUTES.length;
 
 /** Minutes before the start that the reminder goes out (default 2 hours). */
 export const bookingReminderMinutes = () => {
@@ -60,6 +71,7 @@ const loadBooking = async (db, bookingId) => {
   const [row] = await db.query(
     `SELECT b.bookingId, b.bookingCode, b.manageToken, b.startAt, b.endAt, b.playerName, b.email,
             b.price, b.paymentStatus, b.payMethod, b.holdExpiresAt, b.status, b.cancelledBy,
+            b.emailRetryKind, b.emailRetries,
             c.name AS courtName, v.name AS venueName, v.checkInEarlyMinutes, v.latitude, v.longitude,
             s.shareToken, s.status AS gameStatus
      FROM bookings b
@@ -206,6 +218,39 @@ const BUILDERS = {
     }),
 };
 
+/** CR-055: nothing waiting for a retry of this email any more. */
+const clearRetry = (db, bookingId, kind) =>
+  db.query(
+    `UPDATE bookings SET emailRetryKind = NULL, emailRetries = 0, emailRetryAt = NULL
+     WHERE bookingId = ? AND emailRetryKind = ?`,
+    [bookingId, kind]
+  );
+
+/**
+ * CR-055: a once-only email failed for a temporary reason — give its claim back
+ * (only the one this send made) and mark it for the booking job, after the next
+ * backoff step. Not when its retries are used up, or another email of the booking
+ * already waits for one: then the claim stays (as for a permanent failure).
+ * @returns {Promise<boolean>} true when it will be tried again
+ */
+const retryLater = async (db, b, kind, claimedAt) => {
+  const column = ONCE[kind];
+  if (b.emailRetryKind && b.emailRetryKind !== kind) return false;
+  const attempt = b.emailRetryKind === kind ? Number(b.emailRetries || 0) + 1 : 1;
+  if (attempt > BOOKING_EMAIL_MAX_RETRIES) {
+    await clearRetry(db, b.bookingId, kind);
+    return false;
+  }
+  const retryAt = local(claimedAt).add(RETRY_BACKOFF_MINUTES[attempt - 1], "minutes").format(FORMAT);
+  const released = await db.query(
+    `UPDATE bookings
+     SET ${column} = NULL, emailRetryKind = ?, emailRetries = ?, emailRetryAt = ?
+     WHERE bookingId = ? AND ${column} = ?`,
+    [kind, attempt, retryAt, b.bookingId, claimedAt]
+  );
+  return Number(released?.affectedRows || 0) > 0;
+};
+
 const build = (db, kind, b, extra) => {
   const builder = BUILDERS[kind];
   return builder ? builder(db, b, facts(b), extra) : null;
@@ -226,6 +271,7 @@ const build = (db, kind, b, extra) => {
  * @param {string} [extra.now] - the job's clock
  * @returns {Promise<{ sent: boolean, reason?: string, to?: string }>}
  *   reason: NOT_FOUND · NO_EMAIL · NOT_APPLICABLE · ALREADY_SENT · NOT_SET_UP (logged only) · FAILED
+ *   · RETRY (CR-055: a temporary failure — the booking job tries again)
  */
 export const sendBookingEmail = async (db, bookingId, kind, extra = {}) => {
   try {
@@ -237,6 +283,7 @@ export const sendBookingEmail = async (db, bookingId, kind, extra = {}) => {
 
     const configured = sendgridConfigured();
     const column = ONCE[kind];
+    let claimedAt = null;
     if (column && configured) {
       const now = getCurrentTimestampLocal();
       const claimed = await db.query(
@@ -244,15 +291,26 @@ export const sendBookingEmail = async (db, bookingId, kind, extra = {}) => {
         [now, b.bookingId]
       );
       if (Number(claimed?.affectedRows || 0) === 0) return { sent: false, reason: "ALREADY_SENT" };
+      claimedAt = now;
     }
 
-    // A refused send keeps its claim: it isn't retried, so a bad address isn't mailed every minute
-    const { sent } = await sendMail({ to: b.email, subject: mail.subject, html: mail.html });
+    // A refused send keeps its claim: it isn't retried, so a bad address isn't mailed every
+    // minute. CR-055: one that failed for a temporary reason gives the claim back for a retry.
+    const { sent, temporary } = await sendMail({
+      to: b.email,
+      subject: mail.subject,
+      html: mail.html,
+    });
     if (!configured) return { sent: false, reason: "NOT_SET_UP" };
     if (!sent) {
+      if (temporary && claimedAt && (await retryLater(db, b, kind, claimedAt))) {
+        logger.warn("Booking email failed — will try again", { bookingCode: b.bookingCode, kind });
+        return { sent: false, reason: "RETRY" };
+      }
       logger.warn("Booking email failed", { bookingCode: b.bookingCode, kind });
       return { sent: false, reason: "FAILED" };
     }
+    if (b.emailRetryKind === kind) await clearRetry(db, b.bookingId, kind);
     return { sent: true, to: b.email };
   } catch (err) {
     logger.error("Booking email failed", { bookingId, kind, error: err.message });
@@ -280,8 +338,8 @@ export const sendOrderConfirmedEmail = async (db, bookingIds) => {
     if (rows.length === 0) return { sent: false, reason: "NO_EMAIL" };
     const configured = sendgridConfigured();
     let mine = rows;
+    const now = getCurrentTimestampLocal();
     if (configured) {
-      const now = getCurrentTimestampLocal();
       mine = [];
       for (const b of rows) {
         const claimed = await db.query(
@@ -307,8 +365,18 @@ export const sendOrderConfirmedEmail = async (db, bookingIds) => {
         checkInFrom: checkInFrom(b),
       })),
     });
-    const { sent } = await sendMail({ to: mine[0].email, subject: mail.subject, html: mail.html });
+    const { sent, temporary } = await sendMail({
+      to: mine[0].email,
+      subject: mail.subject,
+      html: mail.html,
+    });
     if (!configured) return { sent: false, reason: "NOT_SET_UP" };
+    if (!sent && temporary) {
+      // CR-055: each booking's confirmation is retried by the booking job (on its own)
+      let retrying = false;
+      for (const b of mine) retrying = (await retryLater(db, b, "Confirmed", now)) || retrying;
+      if (retrying) return { sent: false, reason: "RETRY" };
+    }
     return sent ? { sent: true, to: mine[0].email } : { sent: false, reason: "FAILED" };
   } catch (err) {
     logger.error("Order confirmation email failed", { error: err.message });
@@ -331,24 +399,40 @@ export const sendCreatedEmail = (db, { bookingId, status }) =>
  * every minute): reminders for Confirmed bookings starting within
  * BOOKING_REMINDER_MINUTES (skipped when the confirmation itself went out that
  * close to the start), and "your court was released" for holds that ran out in
- * the last hour.
+ * the last hour. CR-055: first, the once-only emails waiting for a retry whose
+ * time has come (one that no longer applies is let go).
  *
- * @returns {Promise<{ reminders: number, released: number }>}
+ * @returns {Promise<{ reminders: number, released: number, retried: number }>}
  */
 export const runBookingEmails = async (
   db,
   { now = getCurrentTimestampLocal(), limit = 50 } = {}
 ) => {
-  const tally = { reminders: 0, released: 0 };
+  const tally = { reminders: 0, released: 0, retried: 0 };
   if (!sendgridConfigured()) return tally;
   const minutes = bookingReminderMinutes();
   const remindFrom = local(now).add(minutes, "minutes").format(FORMAT);
   const releasedSince = local(now).subtract(60, "minutes").format(FORMAT);
   const max = Math.max(1, Math.min(200, Number(limit) || 50));
 
+  const retries = await db.query(
+    `SELECT bookingId, emailRetryKind AS kind FROM bookings
+     WHERE emailRetryKind IS NOT NULL AND emailRetryAt <= ?
+     ORDER BY emailRetryAt ASC
+     LIMIT ${max}`,
+    [now]
+  );
+  for (const row of retries) {
+    const result = await sendBookingEmail(db, row.bookingId, row.kind, { now });
+    if (result.sent) tally.retried += 1;
+    // Sent, waiting again, or over: anything but RETRY ends the wait
+    else if (result.reason !== "RETRY") await clearRetry(db, row.bookingId, row.kind);
+  }
+
   const reminders = await db.query(
     `SELECT bookingId FROM bookings
      WHERE status = 'Confirmed' AND reminderSentAt IS NULL AND email IS NOT NULL
+       AND NOT (emailRetryKind <=> 'Reminder')
        AND startAt > ? AND startAt <= ?
        AND (confirmationSentAt IS NULL OR confirmationSentAt <= DATE_SUB(startAt, INTERVAL ${minutes} MINUTE))
      ORDER BY startAt ASC
@@ -363,6 +447,7 @@ export const runBookingEmails = async (
   const released = await db.query(
     `SELECT bookingId FROM bookings
      WHERE status = 'Expired' AND cancelledEmailSentAt IS NULL AND email IS NOT NULL
+       AND NOT (emailRetryKind <=> 'Released')
        AND holdExpiresAt > ? AND holdExpiresAt <= ?
      ORDER BY holdExpiresAt ASC
      LIMIT ${max}`,

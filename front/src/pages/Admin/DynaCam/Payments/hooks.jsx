@@ -4,6 +4,7 @@ import { Undo2 } from "lucide-react";
 import RowActions from "../../../../components/RowActions";
 import StatusDot from "../../../../components/StatusDot";
 import { usePermissions } from "../../../../hooks/usePermissions";
+import { useDebounce } from "../../../../hooks/useDebounce";
 import { decodeHTML } from "../../../../utils/decode-html";
 import {
   PAYMENT_STATUS_TONE,
@@ -23,7 +24,8 @@ import {
   useGetPaymentOptions,
 } from "../../../../services/requests/admin/payments";
 
-const EMPTY_FILTERS = { venueId: "", status: "", dateFrom: "", dateTo: "" };
+// CR-059: `search` — a booking / game / Open Play / team code, a player's name or email
+const EMPTY_FILTERS = { search: "", venueId: "", status: "", dateFrom: "", dateTo: "" };
 
 const METHOD_LABEL = { CASH: "Cash", ONLINE: "Online" };
 
@@ -46,6 +48,7 @@ export const usePaymentHooks = () => {
 
   const [pagination, setPagination] = useState({ current: 1, pageSize: 20 });
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const debouncedSearch = useDebounce(filters.search.trim(), 400);
 
   // ─── API Hooks ─────────────────────────────────────────────────────
   const {
@@ -58,6 +61,7 @@ export const usePaymentHooks = () => {
     page: pagination.current,
     pageSize: pagination.pageSize,
     ...filters,
+    search: debouncedSearch,
   });
 
   const { data: optionsData } = useGetPaymentOptions();

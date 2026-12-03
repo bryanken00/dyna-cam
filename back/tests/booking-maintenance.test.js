@@ -153,6 +153,7 @@ describe("booking maintenance job (PLAN-003 Phase E)", () => {
       completed: 0,
       reminders: 0,
       released: 0,
+      emailsRetried: 0, // CR-055
       // PLAN-009: Open Play holds, reminders and series sessions
       playExpired: 0,
       playReminders: 0,
