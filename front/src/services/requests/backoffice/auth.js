@@ -52,10 +52,15 @@ export const useBackofficeTotpSetup = () => useMutation({ mutationFn: totpSetupB
 export const useLogoutBackoffice = () =>
   useMutation({
     mutationFn: logoutBackofficeApi,
-    // Signed out here whatever the server says (an expired token is no session)
-    onSettled: () => {
+    // BUG-052: only the server's logout clears the session cookie (CR-056); it answers
+    // 200 even for an expired session, so a failed call means it's still alive — stay
+    // signed in and say so
+    onSuccess: () => {
       useBackofficeAuthStore.getState().reset();
       useCsrfStore.getState().clearCsrfToken?.();
+    },
+    onError: () => {
+      toast.error("Couldn't sign out — check your connection and try again");
     },
   });
 

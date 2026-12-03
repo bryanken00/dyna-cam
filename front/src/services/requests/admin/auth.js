@@ -42,16 +42,20 @@ export const useLogoutAdminAuth = () => {
   const { reset } = useAdminAuthStore.getState();
   const { clearCsrfToken } = useCsrfStore.getState();
 
-  // BUG-011: the server revokes the refresh token; the local session ends either
-  // way, so a failed call (offline, expired token) still signs the user out here.
+  // BUG-052: the session lives in an HttpOnly cookie (CR-056) that only the server's
+  // logout clears, so a call that didn't get through (offline, 5xx, a refused CSRF
+  // re-fetch) keeps the person signed in and says so — signing out only here would
+  // leave the session alive in this browser. The server answers 200 even for an
+  // expired or missing session, so any reply it gives means it is gone.
   return useMutation({
     mutationFn: logoutAdminApi,
-    onSettled: () => {
+    onSuccess: () => {
       reset();
       clearCsrfToken();
-    },
-    onSuccess: () => {
       toast.success("Logged out successfully");
+    },
+    onError: () => {
+      toast.error("Couldn't sign out — check your connection and try again");
     },
   });
 };

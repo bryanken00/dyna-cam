@@ -1,7 +1,7 @@
 # PLAN-011 · Fix and improve from the 2026-12-03 system review
 
 > **Status:** Approved · **Created:** 2026-12-03 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
-> **Related:** [System review 2026-12-03](../../system-review-2026-12-03.md) · BUG-037 – BUG-050 · CR-053 – CR-059 · [PLAN-010](../PLAN-010-qa-bug-fixes/plan.md) (previous review) · [PLAN-005](../PLAN-005-videos-local-drive-only/plan.md) (box → Drive) · [PLAN-008](../PLAN-008-multi-company-saas/plan.md)
+> **Related:** [System review 2026-12-03](../../system-review-2026-12-03.md) · BUG-037 – BUG-052 · CR-053 – CR-059 · [PLAN-010](../PLAN-010-qa-bug-fixes/plan.md) (previous review) · [PLAN-005](../PLAN-005-videos-local-drive-only/plan.md) (box → Drive) · [PLAN-008](../PLAN-008-multi-company-saas/plan.md)
 
 ## Goal
 
@@ -180,3 +180,7 @@ gets its doc when its work starts; the rest stay here.
 - 2026-12-03: Phase 3 decisions (owner): Find a game is retired (BUG-044 — 410, codes that gate
   nothing cleared by migration 059, removed from the app); the stream-address rule covers players'
   own streams only, not staff court streams (BUG-045).
+- 2026-12-03: Local acceptance run of the CRs. It found two CR-055 defects (fixed in `46421c4`)
+  and two bugs logged on their own: BUG-051 (the sign-in limit counts successful calls when kept
+  in memory; older than this plan) and BUG-052 (a failed staff sign-out keeps the CR-056 cookie
+  alive). Both added to the checklist.

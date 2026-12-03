@@ -75,7 +75,9 @@ export const useStartPlayerSession = () => {
   });
 };
 
-// Mutation: sign out here. The session ends on this browser even if the API can't be reached.
+// Mutation: sign out here. BUG-052: only the API's logout clears the session cookie (CR-056),
+// so if it can't be reached the player stays signed in (the caller says so) — a sign-out
+// only in the page would leave the session alive in this browser.
 export const useSignOutPlayer = () => {
   return useMutation({
     // BUG-015 (round 2): after any refresh in flight, under the same cross-tab lock — a
@@ -86,9 +88,11 @@ export const useSignOutPlayer = () => {
       await acrossTabs(async () => {
         try {
           if (readStoredSignedIn()) await logoutPlayerApi();
-        } finally {
-          usePlayerStore.getState().clear();
+        } catch (error) {
+          // 401: the session had already ended — nothing left to sign out of
+          if (error?.response?.status !== 401) throw error;
         }
+        usePlayerStore.getState().clear();
       });
     },
   });

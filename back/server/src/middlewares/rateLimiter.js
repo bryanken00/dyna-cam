@@ -16,7 +16,6 @@ import {
   createLimiter,
   getClientKey,
   PROFILES,
-  reward,
 } from "../utils/rateLimiterService.js";
 
 /**
@@ -125,9 +124,10 @@ export function createRateLimiterMiddleware(profileName, options = {}) {
           const statusCode = res.statusCode;
           const isSuccess = statusCode >= 200 && statusCode < 400;
 
-          // Reward (give back the point) if conditions met
+          // Give the point back to the limiter that took it (BUG-051: the service's
+          // reward(profileName) is a different limiter — its own count, in memory)
           if ((skipSuccessfulRequests && isSuccess) || (skipFailedRequests && !isSuccess)) {
-            reward(profileName, key, 1).catch(() => {
+            Promise.resolve(limiter.reward(key, 1)).catch(() => {
               // Ignore reward errors silently
             });
           }

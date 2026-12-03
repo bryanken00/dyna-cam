@@ -47,3 +47,8 @@ nothing new until the company is active again.
   just retry and never un-enrol.
 - Admin → Users: an email used at another company → 409 "This email can't be used — ask the person
   for another."
+- BUG-052: signing out (Admin, back office, player app) ends the local session only once the
+  server has revoked it and cleared the cookie. If the call fails (offline, 5xx), the person stays
+  signed in and sees "Couldn't sign out — check your connection and try again", because a
+  page-only sign-out would leave the HttpOnly cookie's session alive. Logout still needs the CSRF
+  token; a tab without one re-fetches it, which BUG-051 had made fail.

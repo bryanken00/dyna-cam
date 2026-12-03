@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { toast } from "sonner";
 
 import { confirm } from "../store/confirmStore";
 import { useSignOutPlayer } from "../services/requests/public/player";
@@ -19,7 +20,11 @@ export const useConfirmSignOut = () => {
       cancelText: "Stay signed in",
       danger: true,
     });
-    if (ok) signOut.mutate();
+    if (ok) {
+      signOut.mutate(undefined, {
+        onError: () => toast.error("Couldn't sign out — check your connection and try again"),
+      });
+    }
   }, [signOut]);
 
   return { handleSignOut, isSigningOut: signOut.isPending };

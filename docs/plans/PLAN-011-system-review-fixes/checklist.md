@@ -76,6 +76,12 @@
 - [ ] `/publish` run for the queued changelog entries
 - [x] Root screenshot removed — `Screenshot 2026-11-25 at 2.09.00 PM.png` (an old chat answer, unlinked)
 
+## Found by the acceptance run (2026-12-03)
+
+- [x] CR-055: jobs ran once per process, not once per interval; unreadable request bodies answered 500 and alerted — both fixed (`46421c4`)
+- [x] [BUG-051](../../bug-reports/BUG-051-sign-in-limit-counts-successes/bug.md): successful sign-in calls use up the sign-in limit (memory store) — every line of its `fix.md` ticked
+- [x] [BUG-052](../../bug-reports/BUG-052-failed-sign-out-keeps-session/bug.md): a failed staff sign-out leaves the session cookie alive (CR-056) — every line of its `fix.md` ticked
+
 ## Wrap-up
 
 - [x] Backlog #1–3 (subscription billing, owner reports, highlight reels) have their own PLAN or CR — 2026-12-03: [PLAN-012](../PLAN-012-subscription-billing/plan.md) (Draft), [CR-061](../../change-requests/CR-061-owner-reports/request.md) and [CR-062](../../change-requests/CR-062-highlight-reels/request.md) (Requested); each waits on the owner's answers to its open questions
