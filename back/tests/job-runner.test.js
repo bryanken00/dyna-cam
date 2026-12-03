@@ -121,6 +121,66 @@ describe("background jobs and logs (CR-055)", () => {
     assert.ok(runs >= 2);
   });
 
+  it("a scheduled job runs once per interval across processes, not once per process", async () => {
+    // A 60 s job skips when any process started it in the last 55 s; 10 min → 9 min 55 s
+    assert.equal(jobs.scheduledGapMs(60_000), 55_000);
+    assert.equal(jobs.scheduledGapMs(30_000), 27_000);
+    assert.equal(jobs.scheduledGapMs(600_000), 595_000);
+    assert.equal(jobs.scheduledGapMs(20), 0);
+
+    let runs = 0;
+    const job = {
+      name: "onceTest",
+      intervalMs: 60_000,
+      minGapMs: jobs.scheduledGapMs(60_000),
+      alert: () => {},
+      run: () => {
+        runs += 1;
+        return Promise.resolve();
+      },
+    };
+    assert.equal((await jobs.runJobOnce(ctx.db, job)).status, "ran");
+    // The other process's timer ticks a few seconds later in the same minute: it skips
+    assert.deepEqual(await jobs.runJobOnce(otherProcessDb, job), { status: "recent" });
+    assert.equal(runs, 1);
+
+    // A minute on (or the first process stopped): whoever ticks next runs it
+    const minuteAgo = moment().tz("Asia/Manila").subtract(60, "seconds").format(FORMAT);
+    await ctx.sql.query(`UPDATE job_runs SET lastStartAt = ? WHERE jobName = 'onceTest'`, [
+      minuteAgo,
+    ]);
+    assert.equal((await jobs.runJobOnce(otherProcessDb, job)).status, "ran");
+    assert.equal(runs, 2);
+  });
+
+  it("a body the API can't read is the client's error (4xx), never a 5xx", async () => {
+    const owner = await ctx.owner();
+    const badJson = await ctx.get("/api/v1/admin/venues", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${owner.token}` },
+      body: "{bad json",
+    });
+    assert.equal(badJson.status, 400);
+
+    const tooLarge = await ctx.get("/api/v1/admin/venues", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${owner.token}` },
+      body: JSON.stringify({ name: "x".repeat(3 * 1024 * 1024) }),
+    });
+    assert.equal(tooLarge.status, 413);
+
+    // A multipart upload cut off before its closing boundary
+    const cutOff = await ctx.get("/api/v1/upload/image", {
+      method: "POST",
+      headers: {
+        "Content-Type": "multipart/form-data; boundary=XyZ",
+        Authorization: `Bearer ${owner.token}`,
+      },
+      body: '--XyZ\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\nabc',
+    });
+    assert.equal(cutOff.status, 400);
+  });
+
   it("/health reports a stale job as degraded (503), and ok again once it runs", async () => {
     const ago = (minutes) => moment().tz("Asia/Manila").subtract(minutes, "minutes").format(FORMAT);
     await ctx.sql.query(

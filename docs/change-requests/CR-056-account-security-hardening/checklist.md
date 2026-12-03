@@ -43,13 +43,13 @@
 
 ## Acceptance
 
-- [ ] Many wrong passwords slow down tries but never lock the real person out
-- [ ] Unknown, wrong-password and deactivated sign-ins show the same message
-- [ ] Taken email at another company → neutral message
-- [ ] Super admin needs the authenticator code; reset by another super admin works
-- [ ] No refresh token in local storage for any app; two-tab sign-in, stay-signed-in and sign-out still work
-- [ ] CSP blocks a script from another origin
-- [ ] Suspended company: the game in progress finishes and reaches Drive; nothing new starts; reactivating brings it back
+- [x] Many wrong passwords slow down tries but never lock the real person out — 2026-12-03 live (Admin and back office sign-in): 4 wrong tries → 401, the 5th → 429 `LOGIN_SLOW_DOWN` with `Retry-After: 1`, then 2…; the Owner's wrong try cleared by the next right one. The right password after ten wrong ones (once the wait passes) by the API test — dev has one staff account
+- [x] Unknown, wrong-password and deactivated sign-ins show the same message — browser 2026-12-03: unknown email and wrong password both "Invalid email or password" (401 `INVALID_CREDENTIALS`); deactivated by the API test (no deactivated account in dev)
+- [x] Taken email at another company → neutral message — by the API test ("gets a neutral answer, and nothing is made"); dev has one company, so not seen in the browser
+- [ ] Super admin needs the authenticator code; reset by another super admin works — API tests pass (code required, each code once, recovery code once with the count left, reset by another super admin); not tried in the browser: the dev database has no super admin (`npm run db:setup` makes it)
+- [ ] No refresh token in local storage for any app; two-tab sign-in, stay-signed-in and sign-out still work — browser 2026-12-03, **Admin and player app pass**: storage holds only the access token / signed-in flag; `dgs_staff_refresh` / `dgs_player_refresh` HttpOnly, path-scoped, SameSite Strict; a second tab and a reload stay signed in, sign-out in one tab signs the other out and clears the cookie. Back office still to try (dev has no super admin yet)
+- [x] CSP blocks a script from another origin — 2026-12-03: a `front/` build served with the runbook's exact header: the app renders (`/`, `/admin`, `/backoffice`); a script from `https://example.com` refused (`script-src-elem`) and an inline `<script>` doesn't run. zod's JIT check logs a caught `eval` report on `/admin` — harmless
+- [ ] Suspended company: the game in progress finishes and reaches Drive; nothing new starts; reactivating brings it back — needs a recording box and a connected Drive
 
 ## Wrap-up
 

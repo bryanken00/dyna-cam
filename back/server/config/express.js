@@ -15,7 +15,7 @@ import {
   sanitizeMiddleware,
   securityHeaders,
 } from "../src/utils/security.js"; // your CSP nonce middleware
-import APIError from "../src/utils/APIError.js"; // your custom error class
+import APIError, { ERROR_CODES } from "../src/utils/APIError.js"; // your custom error class
 import { error } from "../src/utils/responses.js"; // your custom error handling function
 import Database from "./database.js";
 import { httpLogger, logger, maskSensitiveData } from "./logger.js"; // your winston logger setup
@@ -238,6 +238,20 @@ app.use((err, req, res, next) => {
     : {};
 
   // Log the full error details using Winston
+
+  // CR-055: a request the body parser refused (malformed JSON 400, too large 413, bad
+  // charset 415) is the client's error — answer it as one; never a 5xx or an alert
+  const clientStatus = Number(err?.status ?? err?.statusCode);
+  if (!(err instanceof APIError) && err?.type && clientStatus >= 400 && clientStatus < 500) {
+    return next(
+      new APIError(
+        err.expose ? err.message : "The request couldn't be read",
+        clientStatus,
+        ERROR_CODES.VALIDATION_FAILED,
+        true
+      )
+    );
+  }
 
   // Check if the error is an APIError (you created this class for controlled errors)
   if (!(err instanceof APIError)) {

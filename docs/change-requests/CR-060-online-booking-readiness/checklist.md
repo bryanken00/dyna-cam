@@ -16,7 +16,7 @@
 
 - [ ] No Xendit and no sandbox → "can't book online", online payment named — API test passes; to see in Admin
 - [ ] Each other missing item shows, and goes once fixed — API test (link, Inactive, court, hours, prices); to see in Admin
-- [ ] Everything in place → "Players can book this venue online"
+- [x] Everything in place → "Players can book this venue online" — browser 2026-12-03: the dev venue's Booking rules card shows "Players can book this venue online — It's listed in the DGSports app."
 - [ ] Without the Payments permission the fix is text, not a link
 
 ## Wrap-up

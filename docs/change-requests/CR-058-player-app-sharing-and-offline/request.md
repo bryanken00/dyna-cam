@@ -78,7 +78,7 @@ court, where signal is often weak.
 
 ## Revisions
 
-- 2026-12-03 — Built: link previews from `GET /api/v1/og/…` (nginx sends only link-preview crawlers there; the venue logo as a 30-day signed link, else the app icon), page titles on every route, a Workbox service worker via `vite-plugin-pwa` 2.0.0 (offline page, "New version — Reload", nothing from `/api` or `/public/uploads` cached; `index.html` isn't precached so the installed app never opens offline into a stuck page), the profile photo resized in the browser, lazy venue logos, and a lighter Play tab (9 → 4 requests on first load). Status → In progress until the acceptance checks on a real phone and Facebook's Sharing Debugger after deploy.
+- 2026-12-03 — Built: link previews from `GET /api/v1/og/…` (nginx sends only link-preview crawlers there; the venue logo as a 30-day signed link, else the app icon), page titles on every route, a Workbox service worker via `vite-plugin-pwa` 2.0.0 (offline page, "New version — Reload", nothing from `/api` or `/public/uploads` cached; `index.html` isn't precached so the installed app never opens offline into a stuck page), the profile photo resized in the browser, lazy venue logos, and a lighter Play tab (9 → 4 requests on first load when the history is below the fold and nothing is to come; up to 8 on a short phone with bookings to come, 2026-12-03). Status → In progress until the acceptance checks on a real phone and Facebook's Sharing Debugger after deploy.
 
 ## Approval
 

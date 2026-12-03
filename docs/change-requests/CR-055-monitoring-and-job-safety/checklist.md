@@ -44,16 +44,16 @@
 
 ## Acceptance
 
-- [ ] A deliberate API error and a box error reach Discord and the log file, with no tokens in them; a burst sends one alert
-- [ ] A request can be found by its request ID; a company's errors by `companyId`
-- [ ] Two API processes: each job runs once per interval
-- [ ] A stopped job turns `/health` degraded and the uptime monitor alerts
-- [ ] A booking email failed by a brief outage is sent later; a bad address isn't retried every minute
-- [ ] A failing push is marked failed in CI
+- [x] A deliberate API error and a box error reach Discord and the log file, with no tokens in them; a burst sends one alert — 2026-12-03 locally, Discord as a stand-in server: a 5xx and a box report (real `edge` reporter) each sent one scrubbed alert and a log line; tokens, `Authorization`, stream key, camera password and email absent; 30 identical errors → 1 alert, the next one "12 more like this"; the 4th quick box report → 429. Real Discord channel: check once on the server
+- [x] A request can be found by its request ID; a company's errors by `companyId` — 2026-12-03: `X-Request-Id` found by grep in the JSON log; a signed-in 5xx's error and access lines carry `companyId` / `accountId`, and box errors too
+- [x] Two API processes: each job runs once per interval — 2026-12-03: first run found each job ran once **per process** (fixed, see request.md Revisions); after the fix, 3 processes over 2.5 min: `driveEmails` / `driveCleanup` 5 runs each (30 s), `bookingMaintenance` / `venueAlerts` once a minute
+- [ ] A stopped job turns `/health` degraded and the uptime monitor alerts — `/health` part verified 2026-12-03 (a stale `bookingMaintenance` → 503 `degraded`, back to 200 when restored); the uptime monitor is set up on the server, check it there
+- [x] A booking email failed by a brief outage is sent later; a bad address isn't retried every minute — 2026-12-03 by `tests/booking-email-retry.test.js` (3/3: a 503 then a 429 sent on a later try, once; a 400 kept and never retried; given up after 5); not tried live against SendGrid
+- [ ] A failing push is marked failed in CI — the workflow has no `continue-on-error` / `|| true`, so a failing step fails the run; the actual GitHub run can't be seen from here (`gh` not signed in) — check the Actions tab
 
 ## Wrap-up
 
-- [x] `cd back && npm run lint && npm test` passes
+- [x] `cd back && npm run lint && npm test` passes — rerun 2026-12-03 after the acceptance fixes: 769/769, 12 older warnings
 - [x] `cd edge && npm run lint && npm test` passes
 - [x] API test: `POST /device/errors` is accepted only from an enrolled box and is rate-limited — `tests/device-errors.test.js`
 - [x] Migration applied, or noted as pending for deploy — 060 pending for deploy: `./push.sh --prod --migrate`

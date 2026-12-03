@@ -53,13 +53,13 @@
 
 ## Phase 7 · Monitoring and hardening
 
-- [ ] CR-055: error alerts to log files + Discord from the API and box, JSON logs, job locks and health, email retries, CI workflow green — built and tested 2026-12-03 (migration 060); the deployed checks (Discord, two processes, uptime monitor, a CI run) and sign-off are left
+- [ ] CR-055: error alerts to log files + Discord from the API and box, JSON logs, job locks and health, email retries, CI workflow green — built and tested 2026-12-03 (migration 060); acceptance run locally 2026-12-03 (stand-in Discord, three processes, `/health`, request IDs) — it found jobs running once per process and unreadable bodies answered 500, both fixed; the real Discord channel, uptime monitor, a CI run on GitHub and sign-off are left
 - [ ] CR-053: box disk-full handling, faster segment index, retry jitter, clock skew, richer heartbeat (its own box release) — built and tested 2026-12-03, smoke OK; on-hardware checks, rollout to every box and sign-off are left
-- [ ] CR-056: login lockout and messages, back-office 2FA, HttpOnly refresh cookies + CSP — built and tested 2026-12-03 (migration 061); browser checks (authenticator, two tabs, CSP) and sign-off are left
+- [ ] CR-056: login lockout and messages, back-office 2FA, HttpOnly refresh cookies + CSP — built and tested 2026-12-03 (migration 061); browser 2026-12-03: slow-down, same message, two tabs / reload / sign-out (Admin, player app) and CSP pass; the back-office authenticator in the browser (dev has no super admin), the suspended-company game (needs a box) and sign-off are left
 
 ## Phase 8 · Sharing and offline
 
-- [ ] CR-058: link previews, page titles, offline shell, photo resize — built and tested 2026-12-03; titles and the offline page tried in the browser; Messenger previews (deployed nginx), the photo upload, logos on screen and sign-off are left
+- [ ] CR-058: link previews, page titles, offline shell, photo resize — built and tested 2026-12-03; titles, the offline page and a 12 MB photo upload tried in the browser; Messenger previews (deployed nginx), a venue logo loading on Discover and sign-off are left
 
 ## Housekeeping (docs only)
 

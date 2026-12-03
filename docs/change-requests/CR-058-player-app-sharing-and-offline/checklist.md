@@ -17,15 +17,15 @@
 - [x] `site.webmanifest`: `id`, `scope` (theme colour is in BUG-050) — already done by BUG-050 (`id: "/"`, `scope: "/"`); confirmed, no change
 - [x] Profile (`pages/Public/Profile/hooks.jsx:36, 118`): resize to ~1024 px JPEG/WebP in a canvas before the size check and upload — 2026-12-03: `utils/imageResize.js` (WebP, JPEG where the browser can't write WebP; EXIF rotation kept); CR-052's type check, 5 MB check, messages and upload unchanged
 - [x] `VenueCard.jsx:71`: `width`/`height`, `loading="lazy"`, `decoding="async"` — 2026-12-03: also the Play tab's venue tiles
-- [x] Play (`MyGames/hooks.jsx:51-119`): load the secondary lists (recent venues, follows, hosted, hostable, past spots) only when their section is opened or scrolled into view, or combine them into one API reply — 2026-12-03: Book again / Following and Open Play history load when scrolled within 100 px of view (`hooks/useInViewOnce.js`); hosted / hostable only when the player has a booking still to come (hosting needs one). First load 9 → 4 Play-tab requests (plus the bell's, unchanged)
+- [x] Play (`MyGames/hooks.jsx:51-119`): load the secondary lists (recent venues, follows, hosted, hostable, past spots) only when their section is opened or scrolled into view, or combine them into one API reply — 2026-12-03: Book again / Following and Open Play history load when scrolled within 100 px of view (`hooks/useInViewOnce.js`); hosted / hostable only when the player has a booking still to come (hosting needs one). First load 9 → 4 Play-tab requests (plus the bell's, unchanged) for a player with nothing to come and the history below the fold. 2026-12-03 in a 360×740 browser with 2 bookings to come: 8 (hosted / hostable on, and Book again and history start in view on a short screen) — as designed
 
 ## Acceptance
 
 - [ ] Messenger / Facebook Sharing Debugger shows the venue / event for all three link types — 2026-12-03: `curl -A facebookexternalhit/1.1` on the dev API gives the venue's tags, and the generic ones (200) for an unknown link; the Sharing Debugger needs the deployed nginx
 - [x] Tab titles per page — browser 2026-12-03: "Discover · DGSports", "Book · <venue> · DGSports", "Play · DGSports"
 - [x] Offline installed app → offline page with Try again — production build, service worker controlling the page, connection off → "You're offline" with Try again; back online, Try again reopens Discover
-- [ ] 12 MB photo sets as a profile picture — the resize works in the browser (a 13.9 MB 4000×3000 photo → 1024×768 WebP, 258 KB); the upload itself is still to try once the dev database has migrations 059–061
-- [ ] Discover doesn't shift as logos load — `VenueCard` logos have width/height 64, lazy, async; not seen on screen (the dev venue has no logo)
+- [x] 12 MB photo sets as a profile picture — browser 2026-12-03: a 12.5 MB 4000×3000 JPEG through the Profile picture input → a 94 KB upload, 200 "Picture saved", the new 512×512 picture shows after a reload
+- [ ] Discover doesn't shift as logos load — `VenueCard` logos have width/height 64, lazy, async; Discover's layout shift measured 0 (2026-12-03), but the dev venue has no logo, so a loading logo hasn't been seen — try with a venue that has one
 
 ## Wrap-up
 

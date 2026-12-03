@@ -32,6 +32,6 @@ Play load less on mobile data.
   page loads are network-only with the offline page as fallback; `/api/*` and `/public/uploads/*`
   are never cached. No service worker in `npm run dev`.
 - web-app/: `usePageTitle()` on every page; profile photo resized to ~1024 px before upload
-  (`utils/imageResize.js`); lazy, sized venue logos; the Play tab's first load is 4 requests
+  (`utils/imageResize.js`); lazy, sized venue logos; the Play tab's first load is 4 requests when the player has nothing to come and the history is off screen (up to 8 otherwise)
   instead of 9 (Book again / Following and Open Play history load when scrolled to; hosting lists
   only with a booking still to come).
