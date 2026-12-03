@@ -36,6 +36,8 @@ const useOpenPlayMutation = (mutationFn, success, failure) => {
       queryClient.invalidateQueries({ queryKey: ["openPlay"] });
       // BUG-035: walk-ins, cancels and stopped series take or refund money — Payments shows it
       queryClient.invalidateQueries({ queryKey: ["payments"] });
+      // BUG-047: a session's courts are closures — the Bookings day grid shows them
+      queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
     onError: (error) => toast.error(errorText(error, failure)),
   });

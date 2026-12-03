@@ -86,6 +86,7 @@ const BookPage = () => {
     date,
     availability,
     availabilityLoading,
+    availabilityUpdating,
     availabilityError,
     isPicked,
     picked,
@@ -216,16 +217,33 @@ const BookPage = () => {
                   Tap every hour you want, on any court, up to closing. Hours next to each other on a court
                   are one game; you pay for everything at once.
                 </p>
-                <CourtSlotPicker
-                  availability={availability}
-                  loading={availabilityLoading}
-                  error={availabilityError}
-                  durationMinutes={60}
-                  isPicked={isPicked}
-                  onPick={handleTogglePick}
-                  emptyHint="Nothing free that day — try another date."
-                  columnsClassName="grid-cols-3 sm:grid-cols-4 xl:grid-cols-6"
-                />
+                {/* BUG-048: the last day's hours stay on screen while the new day's load */}
+                {availabilityUpdating ? (
+                  <p
+                    className="m-0 mb-2 flex items-center gap-2"
+                    role="status"
+                    style={{ fontSize: 13, color: "var(--color-text-secondary)" }}
+                  >
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                    Updating…
+                  </p>
+                ) : null}
+                <div
+                  aria-busy={availabilityUpdating}
+                  inert={availabilityUpdating}
+                  className={availabilityUpdating ? "opacity-50 transition-opacity" : "transition-opacity"}
+                >
+                  <CourtSlotPicker
+                    availability={availability}
+                    loading={availabilityLoading}
+                    error={availabilityError}
+                    durationMinutes={60}
+                    isPicked={isPicked}
+                    onPick={handleTogglePick}
+                    emptyHint="Nothing free that day — try another date."
+                    columnsClassName="grid-cols-3 sm:grid-cols-4 xl:grid-cols-6"
+                  />
+                </div>
               </div>
             </div>
 

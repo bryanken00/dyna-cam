@@ -68,6 +68,7 @@ export const useExtendSession = () => {
     mutationFn: extendSessionApi,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["bookings"] }); // BUG-047: the game takes more court time
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to add time");
@@ -138,6 +139,7 @@ export const useCancelSession = () => {
     onSuccess: () => {
       toast.success("Session cancelled");
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["bookings"] }); // BUG-047: its court time is free again
     },
     onError: (error) => {
       toast.error(
@@ -161,6 +163,7 @@ export const useEndSession = () => {
       );
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
       queryClient.invalidateQueries({ queryKey: ["clips"] }); // new parts
+      queryClient.invalidateQueries({ queryKey: ["bookings"] }); // BUG-047: the rest of its time is free
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || "Failed to end the session");

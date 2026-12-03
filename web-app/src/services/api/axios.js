@@ -8,7 +8,15 @@ import axios from "axios";
  * one only on the Admin routes. Signed-in calls go through `playerAxios`
  * (services/api/public/player.js).
  */
+/**
+ * BUG-048: a request gives up after this long instead of spinning on a dead mobile link.
+ * It fails with no response, which every page already words as "Couldn't reach DGSports".
+ * Uploads set their own, longer one.
+ */
+export const REQUEST_TIMEOUT_MS = 25 * 1000;
+
 export const axiosInstance = axios.create({
+  timeout: REQUEST_TIMEOUT_MS,
   headers: {
     "Content-Type": "application/json",
   },

@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router";
 import dayjs from "dayjs";
 import { toast } from "sonner";
 
+import { useLeavingPage } from "../../../hooks/useLeavingPage";
 import { confirm } from "../../../store/confirmStore";
 import { usePlayerSignedIn } from "../../../store/playerStore";
 import { copyText } from "../../../utils/clipboard";
@@ -62,6 +63,7 @@ export const useOpenPlaySessionHooks = () => {
   const { data: spotsData } = useGetMyPlaySpots("upcoming");
   const { data: sportsData } = useGetPlayerSports();
   const joinMutation = useJoinOpenPlay();
+  const { leaving, leaveTo } = useLeavingPage(); // BUG-048
   const payMutation = usePayPlaySpot();
   const cancelMutation = useCancelPlaySpot();
   // BUG-036: back from a cancelled or declined checkout (?checkout=failed) — say so
@@ -174,7 +176,7 @@ export const useOpenPlaySessionHooks = () => {
     joinMutation.mutate(playToken, {
       onSuccess: (response) => {
         const checkoutUrl = response?.data?.checkoutUrl;
-        if (checkoutUrl) window.location.assign(checkoutUrl);
+        if (checkoutUrl) leaveTo(checkoutUrl);
         // PLAN-009: a player-hosted session — the host confirms
         else if (response?.data?.status === "Requested")
           toast.success("Asked to join — you'll be told when the host answers");
@@ -182,7 +184,7 @@ export const useOpenPlaySessionHooks = () => {
       },
       onError: (err) => setActionError(errorText(err)),
     });
-  }, [joinMutation, playToken]);
+  }, [joinMutation, playToken, leaveTo]);
 
   const handlePay = useCallback(() => {
     if (!mine) return;
@@ -190,12 +192,12 @@ export const useOpenPlaySessionHooks = () => {
     payMutation.mutate(mine.signupCode, {
       onSuccess: (response) => {
         if (response?.data?.checkoutUrl)
-          window.location.assign(response.data.checkoutUrl);
+          leaveTo(response.data.checkoutUrl);
         else if (response?.data?.paid) toast.success("Paid — you're in");
       },
       onError: (err) => setActionError(errorText(err)),
     });
-  }, [mine, payMutation]);
+  }, [mine, payMutation, leaveTo]);
 
   const handleCancel = useCallback(async () => {
     if (!mine) return;
@@ -410,8 +412,8 @@ export const useOpenPlaySessionHooks = () => {
       : null,
     handleCancelHosted,
     isCancellingHosted: cancelHosted.isPending,
-    isJoining: joinMutation.isPending,
-    isPaying: payMutation.isPending,
+    isJoining: joinMutation.isPending || leaving,
+    isPaying: payMutation.isPending || leaving,
     isCancelling: cancelMutation.isPending,
   };
 };

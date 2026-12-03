@@ -186,10 +186,14 @@ export const useBookPageHooks = () => {
     data: availabilityData,
     isLoading: availabilityLoading,
     isFetching: availabilityFetching,
+    isPlaceholderData: availabilityFromOtherDay,
     error: availabilityError,
     refetch: refetchAvailability,
   } = useGetAvailability({ bookingToken, date, durationMinutes: 60 });
   const availability = availabilityData?.data || null;
+  // BUG-048: after a date change the grid still shows the last day's hours until the new
+  // day's arrive — dimmed, "Updating…", and not tappable (the 60 s refresh doesn't count)
+  const availabilityUpdating = availabilityFromOtherDay && availabilityFetching;
   // BUG-036: back from the checkout (the page restored from its cache) — the hours just
   // held aren't free any more, so ask for the day's availability again
   useEffect(() => {
@@ -224,7 +228,7 @@ export const useBookPageHooks = () => {
   // CR-047: tap an hour to add it, tap again to take it off
   const handleTogglePick = useCallback(
     (courtKey, startTime) => {
-      if (!date) return;
+      if (!date || availabilityUpdating) return;
       setPicksByDate((current) => {
         const next = new Set(current[date] || []);
         const id = pickId(courtKey, startTime);
@@ -234,7 +238,7 @@ export const useBookPageHooks = () => {
       });
       setBookError("");
     },
-    [date],
+    [date, availabilityUpdating],
   );
 
   const handleClearPicks = useCallback(() => {
@@ -338,6 +342,7 @@ export const useBookPageHooks = () => {
     availability,
     availabilityLoading,
     availabilityFetching,
+    availabilityUpdating,
     availabilityError,
     isPicked,
     picked,

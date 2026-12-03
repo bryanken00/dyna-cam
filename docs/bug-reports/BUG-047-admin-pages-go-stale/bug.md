@@ -1,6 +1,6 @@
 # BUG-047 · Admin pages go stale: day grid, booking stats, live tournament
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI) — system review 2026-12-03
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI) — system review 2026-12-03
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -65,4 +65,18 @@ As above.
 
 ## Resolution
 
-—
+Fixed 2026-12-03 on `fix/review-2026-12-03-flows`:
+
+1. Day grid: every write that takes or frees court time refreshes `["bookings"]` — Open Play
+   (`useOpenPlayMutation`), tournaments (`useTournamentMutation`), and a game's cancel, end and
+   Add time (`sessions.js`). Courts and venues (`invalidatePickers`) now refresh
+   `["bookings","day"]` as well as the pickers, so a court added, stopped or removed changes the
+   grid's columns.
+2. Stat cards: the list query (which brings `stats`) polls every 60 s while Day view is open,
+   like the day query.
+3. Tournament: `useGetTournament` polls every 15 s while the tournament is `Live`. `MatchRow`
+   re-seeds its score and time boxes when the server's values change (during render, not an
+   effect) — except a box this tablet has changed and not saved, which keeps the typed value.
+
+Checked by reading the code and with `npm run lint && npm run build`; not clicked through in a
+browser.

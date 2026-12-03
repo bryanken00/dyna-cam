@@ -31,3 +31,4 @@ their teams and next matches appear on the Play tab.
   entries. The TV board shows the day's tournament.
 - web-app/: Discover → Tournaments (`/events`), a tournament's page (`/events/:key`), the partner
   invite (`/team-invite/:token`), and teams on the Play tab.
+- BUG-047 (fixed before release): front/: a Live tournament's Admin page refreshes every 15 s, and a match's score and time boxes take another tablet's values unless they hold an unsaved change.

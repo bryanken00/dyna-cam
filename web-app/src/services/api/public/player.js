@@ -4,7 +4,7 @@
 // (once per expiry, shared by every request waiting on it).
 import axios from "axios";
 
-import axiosInstance, { generateIdempotencyKey } from "../axios";
+import axiosInstance, { generateIdempotencyKey, REQUEST_TIMEOUT_MS } from "../axios";
 import { PLAYER_STORE_KEY, readStoredRefreshToken, usePlayerStore } from "../../../store/playerStore";
 
 /** Where the browser goes to sign in; Google brings it back to /signed-in → returnPath. */
@@ -126,7 +126,11 @@ export const refreshPlayerSession = () => {
   return refreshing;
 };
 
-const playerAxios = axios.create({ headers: { "Content-Type": "application/json" } });
+// BUG-048: same give-up time as the plain instance
+const playerAxios = axios.create({
+  timeout: REQUEST_TIMEOUT_MS,
+  headers: { "Content-Type": "application/json" },
+});
 
 playerAxios.interceptors.request.use(async (config) => {
   const token = usePlayerStore.getState().accessToken || (await refreshPlayerSession());
@@ -174,6 +178,7 @@ export const uploadPlayerPhotoApi = async (file) => {
   // multipart, not the instance's JSON default (axios would turn the form into JSON)
   const response = await playerAxios.put("/api/v1/player/me/photo", formData, {
     headers: { "Content-Type": "multipart/form-data" },
+    timeout: 2 * 60 * 1000, // up to 5 MB over mobile data
   });
   return response.data;
 };

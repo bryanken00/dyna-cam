@@ -114,7 +114,8 @@ export const useBookingHooks = () => {
       dateFrom: filters.dateFrom,
       dateTo: filters.dateTo,
     },
-    { enabled: !!venueId },
+    // BUG-047: the stat cards come with the list — keep them current while Day view polls
+    { enabled: !!venueId, refetchInterval: view === "Day" ? 60 * 1000 : false },
   );
 
   // ─── TV court board link (CR-038) ──────────────────────────────────

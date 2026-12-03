@@ -16,6 +16,8 @@ const useTournamentMutation = (mutationFn, failure, { silent = false } = {}) => 
       queryClient.invalidateQueries({ queryKey: ["tournaments"] });
       // BUG-035: team fees, withdrawals and cancels take or refund money — Payments shows it
       queryClient.invalidateQueries({ queryKey: ["payments"] });
+      // BUG-047: tournament days hold courts — the Bookings day grid shows them
+      queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
     onError: (error) => toast.error(errorText(error, failure)),
   });
@@ -38,6 +40,9 @@ export const useGetTournament = (tournamentId) =>
     queryFn: () => api.getTournamentApi(tournamentId),
     enabled: !!tournamentId,
     staleTime: 10 * 1000,
+    // BUG-047: on a live day several tablets score matches — show each other's results
+    refetchInterval: (query) =>
+      query.state.data?.data?.tournament?.status === "Live" ? 15 * 1000 : false,
   });
 
 export const useCreateTournament = () => useTournamentMutation(api.createTournamentApi, "Couldn't add the tournament");

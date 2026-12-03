@@ -1,6 +1,6 @@
 # BUG-048 · Player app: actions misbehave on slow networks
 
-> **Status:** Open · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI) — system review 2026-12-03
+> **Status:** Fixed · **Severity:** Medium · **Reported:** 2026-12-03 · **Reported by:** bryanken00 (DGSI) — system review 2026-12-03
 > **Fix checklist:** [fix.md](fix.md)
 
 ## Summary
@@ -70,4 +70,22 @@ As above.
 
 ## Resolution
 
-—
+Fixed 2026-12-03 on `fix/review-2026-12-03-flows` (all in `web-app/`):
+
+1. `hooks/useLeavingPage.js` — `leaveTo(url)` sets `leaving` before `location.assign`, and a
+   page restored from the browser's cache (`pageshow`, `persisted`) clears it. Open Play Join /
+   Pay, tournament Register / Pay and Booking check-in use it; their `isJoining` / `isPaying` /
+   `isRegistering` / `isCheckingIn` stay true until the page has left. Book and Booking's Pay keep
+   their own `isRedirecting` (BUG-027).
+2. Both axios instances give up after 25 s (`REQUEST_TIMEOUT_MS`); the photo upload allows
+   2 minutes. A timeout has no response, which every page already words as "Couldn't reach
+   DGSports".
+3. `ErrorBoundary`: Try again reloads the same address (Go home is the second button); a failed
+   page download reloads once by itself (not again for the same address within a minute, so it
+   can't loop) and then says "Couldn't load this page". Every route has its own boundary around
+   its `Suspense`, so moving to another page clears the error.
+4. Book: after a date change, while the previous day's hours are still on screen
+   (`isPlaceholderData` and fetching), the grid is dimmed, `inert`, marked busy and headed
+   "Updating…", and a pick is ignored. The 60 s background refresh doesn't trigger it.
+
+Checked with `npm run lint && npm run build`; not tried on a throttled phone.
