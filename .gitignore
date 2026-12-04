@@ -34,3 +34,6 @@ installer/windows/*.p12
 installer/windows/stage/
 installer/windows/cache/
 installer/windows/out/
+
+# Claude Code subagent worktrees
+.claude/worktrees/
