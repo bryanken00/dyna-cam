@@ -8,6 +8,9 @@ import {
   CourtRecorder,
   describeFailure,
   nextSegmentNumber,
+  STEADY_AUDIO_FILTER,
+  STEADY_VIDEO_BSF,
+  steadyTimestampExpr,
 } from "../src/recorder.js";
 
 const URL = "rtsp://camuser:s3cret@192.168.1.50:554/stream1";
@@ -68,6 +71,80 @@ describe("buildRecordArgs", () => {
     });
     assert.ok(old.includes("-stimeout") && !old.includes("-timeout"));
     assert.ok(old.includes("-an") && !old.includes("aac"));
+    // BUG-053: ffmpeg 4 has no setts — the old timestamps, no repair
+    assert.ok(!old.includes("-bsf:v") && !old.includes("-af"));
+  });
+
+  it("makes the timestamps steady: setts on the copied video, asetpts before the AAC encoder (BUG-053)", () => {
+    assert.equal(after("-bsf:v"), STEADY_VIDEO_BSF);
+    assert.ok(args.indexOf("-bsf:v") > args.indexOf("-c:v"));
+    assert.equal(after("-af"), STEADY_AUDIO_FILTER);
+    assert.ok(
+      args.indexOf("-af") > args.indexOf("-map") && args.indexOf("-af") < args.indexOf("-c:a")
+    );
+    // no wall clock, no re-encode of the video
+    assert.ok(!STEADY_VIDEO_BSF.includes("RTCTIME") && !STEADY_AUDIO_FILTER.includes("RTCTIME"));
+    assert.equal(after("-c:v"), "copy");
+  });
+
+  it("drops the audio filter without audio but keeps the video repair", () => {
+    const mute = buildRecordArgs({
+      rtspUrl: URL,
+      outDir: "/d",
+      segmentSeconds: 2,
+      recordAudio: false,
+    });
+    assert.ok(!mute.includes("-af"));
+    assert.equal(mute[mute.indexOf("-bsf:v") + 1], STEADY_VIDEO_BSF);
+  });
+});
+
+describe("steady timestamps (BUG-053)", () => {
+  it("repairs DTS, and moves PTS with it so B-frames keep their order", () => {
+    assert.match(STEADY_VIDEO_BSF, /^setts=dts='[^']+':pts='[^']+'$/);
+    assert.ok(STEADY_VIDEO_BSF.includes("PTS-DTS+ld(9)"));
+  });
+
+  it("passes a missing timestamp through", () => {
+    assert.ok(steadyTimestampExpr("DTS").startsWith("if(eq(DTS,NOPTS),DTS,"));
+    assert.ok(STEADY_AUDIO_FILTER.startsWith("asetpts='if(isnan(PTS),PTS,"));
+    assert.ok(STEADY_AUDIO_FILTER.endsWith("',aresample=async=1000"));
+  });
+
+  it("keeps the expression inside its quotes and with balanced brackets", () => {
+    for (const expr of [
+      steadyTimestampExpr("DTS"),
+      steadyTimestampExpr("PTS", { missing: "isnan(PTS)" }),
+    ]) {
+      assert.ok(!/[':]/.test(expr), "no quote or option separator inside");
+      let depth = 0;
+      for (const ch of expr) {
+        depth += ch === "(" ? 1 : ch === ")" ? -1 : 0;
+        assert.ok(depth >= 0);
+      }
+      assert.equal(depth, 0);
+      // registers 0–6 only (9 is the PTS wrapper's)
+      assert.deepEqual([...new Set(expr.match(/(?:st|ld)\((\d)/g).map((m) => m.at(-1)))].sort(), [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+      ]);
+    }
+  });
+
+  it("takes its limits as options", () => {
+    const expr = steadyTimestampExpr("TS", {
+      jumpSeconds: 0.5,
+      resyncSeconds: 3,
+      averageSeconds: 10,
+      slew: 0.01,
+    });
+    assert.ok(expr.includes("lt(ld(5)*TB,0.5)") && expr.includes(",3),") && expr.includes("TB/10"));
+    assert.ok(expr.includes("-0.01*ld(2),0.01*ld(2)"));
   });
 });
 
