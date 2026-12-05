@@ -8,7 +8,7 @@ Game videos still go from the box straight to each court's **Google Drive** (CR-
 
 ## Windows: install with the .exe (PLAN-011)
 
-On a Windows 10/11 PC, use **`DGSports-Standalone-Setup-<version>.exe`** instead of the steps
+On a Windows 10/11 PC, use **`DiGiSports-Cam-Setup-<version>.exe`** instead of the steps
 below: install MySQL 8 first, run the `.exe`, answer its questions (MySQL login, this PC's LAN IP,
 company, Owner). It installs everything (Node, ffmpeg, the API with the website on port **4021**,
 the recorder box) as two auto-start Windows services. Build and details:

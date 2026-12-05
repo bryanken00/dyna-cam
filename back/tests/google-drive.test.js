@@ -296,7 +296,7 @@ describe("Google Drive per court", () => {
       assert.match(folder.name, / game$/);
       assert.equal(folder.shared, true, "players open the game's folder");
       const courtFolder = google.state.files.get(folder.parents[0]);
-      assert.equal(courtFolder.name, "DGSports · Drive Courts · Court 1");
+      assert.equal(courtFolder.name, "DiGiSports Cam · Drive Courts · Court 1");
       assert.equal(courtFolder.shared, false, "the court's folder itself stays private");
 
       const page = await sessionPage(game.shareToken);

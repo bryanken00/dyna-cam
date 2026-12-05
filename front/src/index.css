@@ -11,10 +11,9 @@
 /* ============================================================================
    MODERN DESIGN TOKENS — single source of truth.
 
-   The system: monochrome surfaces + hairline borders + ONE green accent used
-   sparingly (bars, ticks, focus, chips) — never on buttons. Primary buttons are
-   INVERTED (dark-on-light / light-on-dark). Cards are flat: 1px line, radius 14,
-   no shadow.
+   The system (CR-063, the DiGiSports Cam logo): cool-white surfaces + hairline
+   borders, navy primary buttons (red in dark), and ONE red accent used sparingly
+   (bars, ticks, focus, chips). Cards are flat: 1px line, radius 14, no shadow.
 
    Never hardcode a hex in a page — reference these tokens so light/dark and
    future re-themes "just work".
@@ -30,69 +29,71 @@
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace,
     SFMono-Regular, Menlo, monospace;
 
-  /* ── BRAND · DGSports (CR-036 — the DGPlay logo's colours, brand kit
-     temp/brand/dgplay.mjs) ─────────────────────────────────────────────────
-     The logo's blue (#174F8A at the top to #4189C8 below), white, the ball's
-     lime #E2F41F, and the dark of the ball's holes #0B2333 for ink. Blue bands
-     with white text, lime for the ball and highlights. Constant across themes. */
-  --color-brand-court: #174f8a; /* the logo's blue — hero and CTA bands, sign-in panel */
-  --color-brand-court-raised: #22609e; /* cards on the blue band */
-  --color-brand-court-deep: #184c80; /* a court's playing area (the logo's well) */
-  --color-brand-court-light: #4189c8; /* a court's kitchens / the logo's lower blue */
-  --color-brand-blue: #174f8a; /* labels, step numbers, icons, the wordmark's DG */
-  --color-brand-blue-soft: #e6eff9; /* icon tiles */
-  --color-brand-ball: #e2f41f; /* the ball's lime — replay bar, labels on blue */
-  --color-brand-ink: #0b2333; /* dark text on lime and on white buttons */
-  --color-brand-flame: #f26b1d; /* orange — tiny highlights only (REC) */
-  --color-brand-on-court: #ffffff; /* text and lines on blue */
+  /* ── BRAND · DiGiSports Cam (CR-063 — the supplied logo's colours, measured
+     off front/scripts/brand/digisports-cam-supplied.png) ──────────────────
+     The logo's navy #021E46 and red #CE0A08, and white. Navy bands with white
+     text; red for highlights. The red is under 3:1 on navy, so on the navy band
+     it's lifted (`brand-ball`). Constant across themes. The token names stay
+     from the old court/ball brand (CR-036) so pages needn't change. */
+  --color-brand-court: #021e46; /* the logo's navy — hero and CTA bands, sign-in panel */
+  --color-brand-court-raised: #0c2d5e; /* cards on the navy band */
+  --color-brand-court-deep: #0f3368; /* a court's playing area, on the navy band */
+  --color-brand-court-light: #2a5596; /* a court's kitchens */
+  --color-brand-blue: #021e46; /* labels, step numbers, icons */
+  --color-brand-blue-soft: #e8edf5; /* icon tiles */
+  --color-brand-red: #ce0a08; /* the logo's red */
+  --color-brand-ball: #ff5c57; /* the red lifted for the navy band (5.4:1) — the ball, replay bar, labels on navy */
+  --color-brand-ink: #021e46; /* dark text on white buttons */
+  --color-brand-flame: #ff3b30; /* tiny highlights only (REC) */
+  --color-brand-on-court: #ffffff; /* text and lines on navy */
 
-  /* ── ACCENT · lime, used sparingly (bars, ticks, focus rings, chips;
-     never text on a light surface) ─────────────────────────────────────── */
-  --color-secondary-color: #e2f41f;
+  /* ── ACCENT · the logo's red, used sparingly (bars, ticks, focus rings,
+     chips) ─────────────────────────────────────────────────────────────── */
+  --color-secondary-color: #ce0a08;
 
-  /* Chart series colour. NOT the lime: that accent is for tiny marks and is
-     unreadable as a line on white. The brand blue, lifted a step (>=3:1). */
-  --chart-series-1: #1f64ad;
-  --color-secondary-dark: #c2d80c; /* the ball's shade */
-  --color-secondary-light: #f3fd6a; /* the ball's light */
-  --color-link: #1f64ad; /* text links — the brand blue a step brighter, 5.9:1 on white */
+  /* Chart series colour: a brighter navy-blue (a red line would read as an
+     error). */
+  --chart-series-1: #1f4f9e;
+  --color-secondary-dark: #a30806; /* the red's shade */
+  --color-secondary-light: #ff5c57; /* the red's light */
+  --color-link: #1f4f9e; /* text links — the navy a step brighter, 7.9:1 on white */
 
   /* Legacy aliases → resolved to the system so any unconverted reference
      degrades to the brand instead of the old indigo. */
-  --color-primary: #1f64ad;
-  --color-primary-color: #1f64ad;
-  --color-primary-dark: #174f8a;
-  --color-primary-light: #e2f41f;
+  --color-primary: #1f4f9e;
+  --color-primary-color: #1f4f9e;
+  --color-primary-dark: #021e46;
+  --color-primary-light: #ce0a08;
 
   /* ── SEMANTIC · Text ────────────────────────────────────────────────────── */
   --color-text-color: #ffffff; /* on-accent text */
-  --color-text-dark: #0b2333; /* primary text / values — the ball's hole */
-  --color-text2: #1b3347; /* mid text (expanded-parent nav label) */
-  --color-text-secondary: #556779; /* body / labels */
-  --color-text-muted: #8c9aaa; /* captions, icons, `#`, units */
+  --color-text-dark: #0a1a33; /* primary text / values — near the logo's navy */
+  --color-text2: #1b2c48; /* mid text (expanded-parent nav label) */
+  --color-text-secondary: #55657b; /* body / labels */
+  --color-text-muted: #8b97a8; /* captions, icons, `#`, units */
 
   /* ── SEMANTIC · Surfaces ────────────────────────────────────────────────── */
-  --color-canvas: #f4f7fb; /* page background — a cool white under the blue */
+  --color-canvas: #f5f7fb; /* page background — a cool white under the navy */
   --color-surface: #ffffff; /* cards, table, drawer body */
   --color-surface-raised: #ffffff; /* dropdowns, popovers */
-  --color-surface-sunken: #edf2f8; /* wells, hover, toggle track */
+  --color-surface-sunken: #edf1f7; /* wells, hover, toggle track */
 
   /* ── SEMANTIC · Lines (hairline borders, not shadows) ───────────────────── */
-  --color-line: #d9e2ee; /* hairline borders */
-  --color-line-soft: #edf2f8; /* row dividers */
+  --color-line: #d9e0eb; /* hairline borders */
+  --color-line-soft: #edf1f7; /* row dividers */
 
   /* Legacy aliases */
-  --color-border: #d9e2ee;
-  --color-border-light: #edf2f8;
-  --color-primary-pale: #e6eff9;
-  --color-secondary-pale: #edf2f8;
-  --color-bg-primary: #f4f7fb;
-  --color-bg-secondary: #edf2f8;
-  --color-bg-tertiary: #d9e2ee;
+  --color-border: #d9e0eb;
+  --color-border-light: #edf1f7;
+  --color-primary-pale: #e8edf5;
+  --color-secondary-pale: #edf1f7;
+  --color-bg-primary: #f5f7fb;
+  --color-bg-secondary: #edf1f7;
+  --color-bg-tertiary: #d9e0eb;
 
-  /* ── PRIMARY BUTTON · the logo's blue with white text on a light ground;
-     the ball's lime with dark text in dark ──────────────────────────────── */
-  --color-btn-bg: #174f8a;
+  /* ── PRIMARY BUTTON · the logo's navy with white text on a light ground;
+     its red (lifted) with white text in dark ──────────────────────────── */
+  --color-btn-bg: #021e46;
   --color-btn-text: #ffffff;
 
   /* ── RADII ──────────────────────────────────────────────────────────────── */
@@ -106,8 +107,8 @@
   --color-info: #22c55e;
 
   /* ── ACCENT CHIP GRADIENT (drawer header mark only) ─────────────────────── */
-  --gradient-primary: linear-gradient(135deg, #174f8a 0%, #4189c8 100%);
-  --gradient-background: linear-gradient(135deg, #f4f7fb 0%, #ffffff 100%);
+  --gradient-primary: linear-gradient(135deg, #021e46 0%, #1f4f9e 100%);
+  --gradient-background: linear-gradient(135deg, #f5f7fb 0%, #ffffff 100%);
 
   /* ── SHADOWS — structure comes from borders, not shadows. Flat by design;
      floating layers (dropdown/modal/drawer) get their shadow from shadcn/Radix. ── */
@@ -121,42 +122,45 @@
    ============================================================================ */
 .dark {
   /* Accent — lift slightly for legibility on dark surfaces */
-  --color-link: #8cc0ee; /* the logo's blue, lifted for the dark surface */
-  --color-primary-color: #8cc0ee;
+  --color-link: #8fb2ee; /* the navy-blue, lifted for the dark surface */
+  --color-primary-color: #8fb2ee;
+
+  /* Accent — the red lifted for the dark surface (>=3:1 on the canvas) */
+  --color-secondary-color: #ff4a44;
 
   /* Chart series — the blue lifted for the dark surface (>=3:1). */
-  --chart-series-1: #8cc0ee;
+  --chart-series-1: #8fb2ee;
 
   /* Text */
-  --color-text-dark: #eef4fa;
-  --color-text2: #d8e3ee;
-  --color-text-secondary: #a5b7c9;
-  --color-text-muted: #6e8499;
+  --color-text-dark: #eef3fa;
+  --color-text2: #d8e1ee;
+  --color-text-secondary: #a7b5c9;
+  --color-text-muted: #6f8098;
 
-  /* Surfaces — the dark of the ball's holes, cards a step up */
-  --color-canvas: #0b2333;
-  --color-surface: #10304a;
-  --color-surface-raised: #163b5a;
-  --color-surface-sunken: #163b5a;
+  /* Surfaces — a night navy under the logo's navy, cards a step up */
+  --color-canvas: #050f24;
+  --color-surface: #0b1a36;
+  --color-surface-raised: #12254a;
+  --color-surface-sunken: #12254a;
 
   /* Lines */
-  --color-line: #22496b;
-  --color-line-soft: #163b5a;
+  --color-line: #22385f;
+  --color-line-soft: #12254a;
 
   /* Legacy aliases */
-  --color-border: #22496b;
-  --color-border-light: #163b5a;
-  --color-primary-pale: #163b5a;
-  --color-secondary-pale: #163b5a;
-  --color-bg-primary: #0b2333;
-  --color-bg-secondary: #163b5a;
-  --color-bg-tertiary: #22496b;
+  --color-border: #22385f;
+  --color-border-light: #12254a;
+  --color-primary-pale: #12254a;
+  --color-secondary-pale: #12254a;
+  --color-bg-primary: #050f24;
+  --color-bg-secondary: #12254a;
+  --color-bg-tertiary: #22385f;
 
-  /* Primary button: the ball's lime with dark text — the dark theme's action */
-  --color-btn-bg: #e2f41f;
-  --color-btn-text: #0b2333;
+  /* Primary button: the logo's red (lifted) with white text — the dark theme's action */
+  --color-btn-bg: #e0201c;
+  --color-btn-text: #ffffff;
 
-  --gradient-background: linear-gradient(135deg, #0b2333 0%, #10304a 100%);
+  --gradient-background: linear-gradient(135deg, #050f24 0%, #0b1a36 100%);
 }
 
 /* ============================================================================
@@ -173,8 +177,8 @@
      legacy `@theme` values. No collision.
 
    Notably: `--color-primary` maps to the INVERTED monochrome button (never the
-   green accent — that stays reserved for bars/ticks/focus/chips), and `--ring`
-   is the green accent, per the Modern design system.
+   red accent — that stays reserved for bars/ticks/focus/chips), and `--ring`
+   is the red accent, per the Modern design system.
 
    When re-theming, change the Modern tokens above; this bridge follows.
    ============================================================================ */
@@ -214,7 +218,7 @@
   --color-destructive: var(--color-error);
   --color-destructive-foreground: var(--color-text-color);
 
-  /* Borders, inputs, focus ring (ring = green accent) */
+  /* Borders, inputs, focus ring (ring = red accent) */
   --color-border: var(--color-line);
   --color-input: var(--color-line);
   --color-ring: var(--color-secondary-color);
@@ -312,14 +316,14 @@ summary:focus-visible {
   animation: court-rally 3.2s ease-in-out infinite;
 }
 
-/* The Admin sidebar's current page (CR-011): its icon in court blue, next to
-   the lime bar Sidebar.jsx draws. */
+/* The Admin sidebar's current page (CR-011): its icon in the link blue, next to
+   the red bar Sidebar.jsx draws. */
 .nav-item.is-active svg {
   color: var(--color-link);
 }
 
-/* The blue court band on the landing page (CR-011): the theme toggle's icon
-   button reads on blue. */
+/* The navy court band on the landing page (CR-011): the theme toggle's icon
+   button reads on navy. */
 .on-court .icon-btn {
   color: rgb(255 255 255 / 0.8);
 }

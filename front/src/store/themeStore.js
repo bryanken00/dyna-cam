@@ -3,6 +3,15 @@ import { persist } from "zustand/middleware";
 
 const MODES = ["auto", "light", "dark"];
 
+const THEME_KEY = `${import.meta.env.VITE_STORE_KEY}-theme`;
+
+// CR-063: the theme was saved as `-ui-theme` before; it's no longer read, so clear it
+try {
+  localStorage.removeItem(`${import.meta.env.VITE_STORE_KEY}-ui-theme`);
+} catch {
+  // Storage blocked: nothing saved to clear
+}
+
 /** The OS colour-scheme query (null outside the browser). */
 const systemDark =
   typeof window !== "undefined"
@@ -22,10 +31,10 @@ const applyClass = (resolved) => {
 export const useThemeStore = create(
   persist(
     (set) => ({
-      // The user's choice: "auto" (default — follow the OS), "light" or "dark".
-      mode: "auto",
+      // The user's choice: "light" (default, CR-063), "dark" or "auto" (follow the OS).
+      mode: "light",
       // What is on screen right now — always "light" or "dark".
-      resolved: resolve("auto"),
+      resolved: "light",
 
       setMode: (mode) => {
         const resolved = resolve(mode);
@@ -35,12 +44,12 @@ export const useThemeStore = create(
     }),
     {
       // Read by the pre-paint script in index.html — keep the two in step.
-      name: `${import.meta.env.VITE_STORE_KEY}-ui-theme`,
+      // CR-063: a new name (was `-ui-theme`), so every earlier choice is dropped and
+      // everyone starts again on light.
+      name: THEME_KEY,
       version: 1,
       // Only the choice is saved; `resolved` is worked out again on load.
       partialize: (state) => ({ mode: state.mode }),
-      // v0 had no "auto" — it saved a light/dark pick — so start everyone on auto.
-      migrate: () => ({ mode: "auto" }),
       merge: (persisted, current) => {
         const mode = MODES.includes(persisted?.mode)
           ? persisted.mode

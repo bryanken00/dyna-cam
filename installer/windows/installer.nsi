@@ -22,10 +22,18 @@ ${StrStr}
   !define STAGE "stage"
 !endif
 !ifndef OUTFILE
-  !define OUTFILE "DGSports-Standalone-Setup-${VERSION}.exe"
+  !define OUTFILE "DiGiSports-Cam-Setup-${VERSION}.exe"
 !endif
 
-!define APP "DGSports Standalone"
+; CR-063: the product's name. The IDs below (install folder, registry key, services,
+; firewall rules, the IP task, DGSports.exe) keep the old DGSports name so an update
+; still finds and replaces the earlier install.
+!define APP "DiGiSports Cam"
+!define SHORTCUT "DiGiSports Cam"
+!define SM_DIR "DiGiSports Cam"
+; The installer's, the uninstaller's and the shortcuts' icon: drawn by front/scripts/brand-icons.mjs,
+; staged with the website
+!define ICON "${STAGE}\app\back\web\brand\app.ico"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DGSportsStandalone"
 !define IP_TASK "DGSports IP check"
 !define FW_WEB "DGSports website and API (TCP 4021)"
@@ -46,13 +54,13 @@ InstallDir "C:\DGSports"
 InstallDirRegKey HKLM "${REGKEY}" "InstallLocation"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-BrandingText "DGSports ${VERSION}"
+BrandingText "DiGiSports Cam ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP} installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "DGSports"
+VIAddVersionKey "LegalCopyright" "DiGiSports Cam"
 
 Var Upgrade
 Var LanIp
@@ -77,7 +85,9 @@ Var C4
 Var C5
 
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "This installs the DGSports standalone edition on this PC:$\r$\n$\r$\n  • the Admin website and the players' pages (port 4021),$\r$\n  • the recorder box for the court cameras,$\r$\n$\r$\nboth as Windows services that start with the PC.$\r$\n$\r$\nBefore you start: MySQL must be installed and running, with a user that can create a database.$\r$\n$\r$\nUpdating? Your settings and recordings are kept."
+!define MUI_ICON "${ICON}"
+!define MUI_UNICON "${ICON}"
+!define MUI_WELCOMEPAGE_TEXT "This installs the DiGiSports Cam standalone edition on this PC:$\r$\n$\r$\n  • the Admin website and the players' pages (port 4021),$\r$\n  • the recorder box for the court cameras,$\r$\n$\r$\nboth as Windows services that start with the PC.$\r$\n$\r$\nBefore you start: MySQL must be installed and running, with a user that can create a database.$\r$\n$\r$\nUpdating? Your settings and recordings are kept."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE.txt"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpgrade
@@ -88,11 +98,11 @@ Page custom OwnerPage OwnerLeave
 Page custom GooglePage GoogleLeave
 Page custom MailPage MailLeave
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "DGSports is installed"
-!define MUI_FINISHPAGE_TEXT "Open DGSports (the desktop icon) and sign in with the Owner email and password.$\r$\n$\r$\nThe website is http://$LanIp:4021/admin - the same link on this PC, other computers and phones on this network.$\r$\n$\r$\nIt can take up to a minute after installing before the website answers."
+!define MUI_FINISHPAGE_TITLE "DiGiSports Cam is installed"
+!define MUI_FINISHPAGE_TEXT "Open DiGiSports Cam (the desktop icon) and sign in with the Owner email and password.$\r$\n$\r$\nThe website is http://$LanIp:4021/admin - the same link on this PC, other computers and phones on this network.$\r$\n$\r$\nIt can take up to a minute after installing before the website answers."
 ; The launcher opens the LAN IP link (never localhost), waiting until the website answers
 !define MUI_FINISHPAGE_RUN "$INSTDIR\DGSports.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Open DGSports"
+!define MUI_FINISHPAGE_RUN_TEXT "Open DiGiSports Cam"
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -164,7 +174,7 @@ FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "DGSports needs 64-bit Windows 10 or 11."
+    MessageBox MB_ICONSTOP "DiGiSports Cam needs 64-bit Windows 10 or 11."
     Abort
   ${EndIf}
   SetRegView 64
@@ -184,7 +194,7 @@ Function .onInit
   StrCpy $DbPort "3306"
   StrCpy $DbUser "root"
   StrCpy $DbName "dgsports"
-  StrCpy $Company "DGSports"
+  StrCpy $Company "DiGiSports Cam"
 
   ; This PC's LAN address, found with the bundled node (the IP page's default)
   InitPluginsDir
@@ -209,7 +219,7 @@ Function DbPage
   ${If} $Upgrade == 1
     Abort
   ${EndIf}
-  !insertmacro MUI_HEADER_TEXT "MySQL database" "DGSports keeps its data in your MySQL server."
+  !insertmacro MUI_HEADER_TEXT "MySQL database" "DiGiSports Cam keeps its data in your MySQL server."
   nsDialogs::Create 1018
   Pop $Dialog
   ${NSD_CreateLabel} 0 0 100% 24u "MySQL must already be installed and running. The user needs permission to create the database (it's made if it doesn't exist)."
@@ -373,7 +383,7 @@ Function MailPage
   !insertmacro MUI_HEADER_TEXT "Email (optional)" "Players' Google Drive links, password resets and venue alerts."
   nsDialogs::Create 1018
   Pop $Dialog
-  ${NSD_CreateLabel} 0 0 100% 36u "The SendGrid API key from DGSports (starts with SG.). Emails are sent as DGSports <no-reply@dynamicglobalsoft.ph>. Leave it empty to send no email for now — add SENDGRID_API_KEY to back\.env.standalone later. Needs internet."
+  ${NSD_CreateLabel} 0 0 100% 36u "The SendGrid API key from DiGiSports Cam (starts with SG.). Emails are sent as DiGiSports Cam <no-reply@dynamicglobalsoft.ph>. Leave it empty to send no email for now — add SENDGRID_API_KEY to back\.env.standalone later. Needs internet."
   Pop $0
   ${NSD_CreateLabel} 0 44u 30% 12u "SendGrid API key"
   Pop $0
@@ -396,7 +406,7 @@ FunctionEnd
 
 ; ── install ─────────────────────────────────────────────────────────────────
 
-Section "DGSports" SecMain
+Section "DiGiSports Cam" SecMain
   SetRegView 64
   SetShellVarContext all
 
@@ -405,7 +415,7 @@ Section "DGSports" SecMain
   !insertmacro RemoveService "DGSports-API"
 
   ; Code is replaced; .env.standalone, keys, uploads, recordings and logs are kept
-  DetailPrint "Copying DGSports ${VERSION}…"
+  DetailPrint "Copying DiGiSports Cam ${VERSION}…"
   RMDir /r "$INSTDIR\node"
   RMDir /r "$INSTDIR\ffmpeg"
   RMDir /r "$INSTDIR\back\server"
@@ -450,7 +460,7 @@ Section "DGSports" SecMain
     !insertmacro ClearEnv "DGS_SENDGRID_KEY"
   ${EndIf}
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "DGSports couldn't finish its setup (see the details above). Fix the cause — usually the MySQL login — and run this installer again."
+    MessageBox MB_ICONSTOP "DiGiSports Cam couldn't finish its setup (see the details above). Fix the cause — usually the MySQL login — and run this installer again."
     Abort "Setup failed"
   ${EndIf}
 
@@ -488,19 +498,21 @@ Section "DGSports" SecMain
 
   ; Shortcuts
   ; DGSports.exe (launcher.nsi): open the Admin page, starting DGSports first if it isn't running
-  CreateDirectory "$SMPROGRAMS\DGSports"
-  Delete "$SMPROGRAMS\DGSports\DGSports Admin.url"
+  ; CR-063: the product is DiGiSports Cam — an update removes the DGSports shortcuts
+  RMDir /r "$SMPROGRAMS\DGSports"
   Delete "$DESKTOP\DGSports Admin.url"
-  CreateShortCut "$SMPROGRAMS\DGSports\DGSports.lnk" "$INSTDIR\DGSports.exe" "" "$INSTDIR\DGSports.exe" 0
-  CreateShortCut "$DESKTOP\DGSports.lnk" "$INSTDIR\DGSports.exe" "" "$INSTDIR\DGSports.exe" 0
-  CreateShortCut "$SMPROGRAMS\DGSports\DGSports folder.lnk" "$INSTDIR"
-  CreateShortCut "$SMPROGRAMS\DGSports\Uninstall DGSports.lnk" "$INSTDIR\Uninstall.exe"
+  Delete "$DESKTOP\DGSports.lnk"
+  CreateDirectory "$SMPROGRAMS\${SM_DIR}"
+  CreateShortCut "$SMPROGRAMS\${SM_DIR}\${SHORTCUT}.lnk" "$INSTDIR\DGSports.exe" "" "$INSTDIR\DGSports.exe" 0
+  CreateShortCut "$DESKTOP\${SHORTCUT}.lnk" "$INSTDIR\DGSports.exe" "" "$INSTDIR\DGSports.exe" 0
+  CreateShortCut "$SMPROGRAMS\${SM_DIR}\${SHORTCUT} folder.lnk" "$INSTDIR"
+  CreateShortCut "$SMPROGRAMS\${SM_DIR}\Uninstall ${SHORTCUT}.lnk" "$INSTDIR\Uninstall.exe"
 
   ; Uninstaller and Apps & features entry
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${REGKEY}" "DisplayName" "${APP}"
   WriteRegStr HKLM "${REGKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "${REGKEY}" "Publisher" "DGSports"
+  WriteRegStr HKLM "${REGKEY}" "Publisher" "DiGiSports Cam"
   WriteRegStr HKLM "${REGKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKLM "${REGKEY}" "URLInfoAbout" "http://$LanIp:4021/admin"
@@ -525,7 +537,9 @@ Section "Uninstall"
 
   Delete "$DESKTOP\DGSports Admin.url"
   Delete "$DESKTOP\DGSports.lnk"
+  Delete "$DESKTOP\${SHORTCUT}.lnk"
   RMDir /r "$SMPROGRAMS\DGSports"
+  RMDir /r "$SMPROGRAMS\${SM_DIR}"
 
   ; The code goes; settings and data only if asked
   RMDir /r "$INSTDIR\node"
@@ -542,7 +556,7 @@ Section "Uninstall"
   Delete "$INSTDIR\DGSports.exe"
   Delete "$INSTDIR\Uninstall.exe"
 
-  MessageBox MB_YESNO|MB_ICONQUESTION "Also delete DGSports' settings and data in $INSTDIR (the .env.standalone settings, sign-in keys, uploaded logos, recordings and logs)?$\r$\n$\r$\nChoose No to keep them for a reinstall. The MySQL database is never deleted." IDNO keep
+  MessageBox MB_YESNO|MB_ICONQUESTION "Also delete DiGiSports Cam's settings and data in $INSTDIR (the .env.standalone settings, sign-in keys, uploaded logos, recordings and logs)?$\r$\n$\r$\nChoose No to keep them for a reinstall. The MySQL database is never deleted." IDNO keep
     RMDir /r "$INSTDIR"
   keep:
 

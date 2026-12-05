@@ -15,8 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ThemeToggle from "@/components/ThemeToggle";
-import DGMark from "@/components/brand/DGMark";
-import Wordmark from "@/components/brand/Wordmark";
+import BrandLogo from "@/components/brand/BrandLogo";
 import { APP_NAME } from "@/components/brand/appName";
 import HeroCourt, { ReplayBar } from "@/components/brand/HeroCourt";
 
@@ -233,8 +232,7 @@ const LandingPage = () => {
               className="inline-flex items-center gap-2.5"
               style={{ textDecoration: "none" }}
             >
-              <DGMark size={30} tile={false} />
-              <Wordmark size={18} onBrand />
+              <BrandLogo height={50} onDark />
             </a>
             <nav className="flex items-center gap-1">
               <NavLink href="#how-it-works">How it works</NavLink>
@@ -297,7 +295,7 @@ const LandingPage = () => {
             <SectionHead
               eyebrow="Four steps. That's it."
               title="Your whole game, without stopping play."
-              body="Scan, start, and play. DGSports records in the background so you can stay focused on the game, not the camera."
+              body="Scan, start, and play. DiGiSports Cam records in the background so you can stay focused on the game, not the camera."
             />
             <ItemRow items={STEPS} numbered />
           </div>
@@ -397,7 +395,7 @@ const LandingPage = () => {
           style={{ fontSize: 13, color: "rgb(255 255 255 / 0.7)" }}
         >
           <span className="inline-flex items-center gap-2">
-            <DGMark size={20} tile={false} />© {new Date().getFullYear()} {APP_NAME}
+            <BrandLogo height={24} onDark title="" />© {new Date().getFullYear()} {APP_NAME}
           </span>
           <button
             type="button"

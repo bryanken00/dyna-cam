@@ -16,8 +16,8 @@ const PlayerAppOnlyPage = () => (
     <ResultState
       status="404"
       icon={<Smartphone className="w-6 h-6" strokeWidth={1.8} />}
-      title="Open this in the DGSports player app"
-      description="This page lives in the DGSports player app, which isn't available from this site yet. You can still book a court here."
+      title="Open this in the DiGiSports Cam player app"
+      description="This page lives in the DiGiSports Cam player app, which isn't available from this site yet. You can still book a court here."
       action={
         <Button asChild>
           <Link to="/book">Book a court</Link>

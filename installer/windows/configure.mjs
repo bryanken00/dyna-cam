@@ -53,7 +53,7 @@ const clean = (value) => String(value ?? "").replace(/[\r\n]+/g, " ").trim();
  * Set `values` in an .env text: replaces each KEY= line (the first; later duplicates are
  * dropped) or appends it under `heading`. Comments and order are kept.
  */
-export function setEnv(text, values, heading = "# Added by the DGSports installer") {
+export function setEnv(text, values, heading = "# Added by the DiGiSports Cam installer") {
   let lines = String(text || "").split(/\r?\n/);
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
   const appended = [];
@@ -89,8 +89,26 @@ export function checkIp(ip) {
 
 export class InputError extends Error {}
 
-/** Every standalone install sends as DGSports — fixed, not asked (verified in DGSports' SendGrid). */
-export const MAIL_FROM = "DGSports <no-reply@dynamicglobalsoft.ph>";
+/** Every standalone install sends as DiGiSports Cam — fixed, not asked (the address is verified in our SendGrid). */
+export const MAIL_FROM = "DiGiSports Cam <no-reply@dynamicglobalsoft.ph>";
+
+/**
+ * CR-063: the product was DGSports. An update renames these settings where an install still
+ * has that old default; a name the venue chose itself is kept.
+ */
+export const OLD_NAME = "DGSports";
+export const RENAMED = { APP_NAME: "DiGiSports Cam", ALERT_DISCORD_USERNAME: "DiGiSports Cam" };
+
+/** An .env text with RENAMED applied where the value is still OLD_NAME (quoted or not). */
+export function renameProduct(text) {
+  const have = parseEnv(text);
+  const values = {};
+  for (const [key, name] of Object.entries(RENAMED)) {
+    const value = (have.get(key) || "").trim().replace(/^(["'])(.*)\1$/, "$2");
+    if (value === OLD_NAME) values[key] = name;
+  }
+  return Object.keys(values).length ? setEnv(text, values) : text;
+}
 
 /**
  * Email through SendGrid (optional): the player's Google Drive link, password resets and venue
@@ -211,7 +229,7 @@ export function buildEnv({
       if (have.has(key) && !String(have.get(key)).trim() && values[key]) empty[key] = values[key];
     }
     if (Object.keys(empty).length) existingText = setEnv(existingText, empty);
-    text = Object.keys(missing).length ? setEnv(existingText, missing, "# Added by a DGSports update") : existingText;
+    text = Object.keys(missing).length ? setEnv(existingText, missing, "# Added by a DiGiSports Cam update") : existingText;
   }
   const now = parseEnv(text);
   const fresh = {};
@@ -343,7 +361,7 @@ export function configure({ root, answers, log = console.log }) {
   // The sender is fixed: an update puts it back if it was changed
   const fixedText =
     parseEnv(backText).get("MAIL_FROM") === MAIL_FROM ? backText : setEnv(backText, { MAIL_FROM });
-  writePrivate(backEnvFile, fixedText);
+  writePrivate(backEnvFile, renameProduct(fixedText));
   log(upgrade ? `Kept back\\${ENV_NAME} (added any new settings)` : `Wrote back\\${ENV_NAME}`);
 
   const edgeExisted = fs.existsSync(edgeEnvFile);

@@ -184,7 +184,7 @@ export const exchangeCode = async (code) => {
   const granted = String(body.scope || "").split(/\s+/);
   if (!granted.includes(DRIVE_SCOPE)) {
     throw new DriveError(
-      "DGSports needs permission to add files to Google Drive. Connect again and tick it.",
+      "DiGiSports Cam needs permission to add files to Google Drive. Connect again and tick it.",
       { retryable: false }
     );
   }
@@ -215,7 +215,7 @@ export const accessToken = async (refreshToken) => {
   const body = await readJson(res);
   if (res.ok && body.access_token) return body.access_token;
   if (body.error === "invalid_grant" || res.status === 401) {
-    throw new DriveAuthError("Google removed DGSports' access to this account. Reconnect it.");
+    throw new DriveAuthError("Google removed DiGiSports Cam's access to this account. Reconnect it.");
   }
   throw new DriveError(`Google sign-in failed (${body.error || res.status})`, {
     status: res.status,
@@ -248,7 +248,7 @@ const driveFailure = async (res, what) => {
   const reason = body?.error?.errors?.[0]?.reason || body?.error?.status || "";
   const message = body?.error?.message || `HTTP ${res.status}`;
   if (res.status === 401) {
-    return new DriveAuthError("Google removed DGSports' access to this account. Reconnect it.");
+    return new DriveAuthError("Google removed DiGiSports Cam's access to this account. Reconnect it.");
   }
   if (res.status === 404) return new DriveNotFoundError(`${what}: not found`);
   if (reason === "storageQuotaExceeded") {

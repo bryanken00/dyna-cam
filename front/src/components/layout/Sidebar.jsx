@@ -28,8 +28,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import DGMark from "../brand/DGMark";
-import Wordmark from "../brand/Wordmark";
+import BrandLogo from "../brand/BrandLogo";
+import { APP_NAME } from "../brand/appName";
 import { confirm } from "../../store/confirmStore";
 import { useWindowSize } from "../../hooks/useWindowSize";
 
@@ -93,15 +93,14 @@ const Brand = ({ collapsed, subtitle = "Court replay admin" }) => {
         collapsed && "justify-center px-0",
       )}
     >
-      {/* CR-036: the DGPlay logo, no tile (blue frame; white in dark) */}
-      <DGMark size={26} />
-      {!collapsed && (
+      {/* CR-063: the DiGiSports Cam logo, smaller on the collapsed rail */}
+      {collapsed ? (
+        <BrandLogo height={22} title={APP_NAME} />
+      ) : (
         <div className="min-w-0 leading-tight">
-          <div className="truncate">
-            <Wordmark size={15} />
-          </div>
+          <BrandLogo height={44} />
           <div
-            className="truncate"
+            className="truncate mt-1"
             style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}
           >
             {subtitle}

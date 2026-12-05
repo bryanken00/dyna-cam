@@ -402,7 +402,7 @@ const VenueFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                     >
                       {isEditMode
                         ? "Update venue details and clip settings"
-                        : "Add a venue that hosts DGSports courts"}
+                        : "Add a venue that hosts DiGiSports Cam courts"}
                     </p>
                   </div>
                 </div>

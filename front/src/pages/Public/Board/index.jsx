@@ -8,8 +8,7 @@ import BoardClock from "./components/BoardClock";
 import OpenPlayPanel from "./components/OpenPlayPanel";
 import TournamentPanel from "./components/TournamentPanel";
 import CourtDayGrid from "../../../components/CourtDayGrid";
-import DGMark from "../../../components/brand/DGMark";
-import Wordmark from "../../../components/brand/Wordmark";
+import BrandLogo from "../../../components/brand/BrandLogo";
 import ResultState from "../../../components/ResultState";
 import Spinner from "../../../components/Spinner";
 import { BOARD_TONE, formatHour } from "../../../utils/dynaCam";
@@ -99,8 +98,7 @@ const BoardPage = () => {
         style={{ background: "var(--color-brand-court)", color: "var(--color-brand-on-court)" }}
       >
         <div className="flex items-center gap-4 min-w-0">
-          <DGMark size={40} tile={false} />
-          <Wordmark size={26} onBrand />
+          <BrandLogo height={56} onDark />
           <span className="mx-2 h-10 w-px shrink-0" style={{ background: "rgb(255 255 255 / 0.3)" }} />
           <div className="min-w-0">
             <div className="truncate" style={{ fontSize: "clamp(20px, 2.2vw, 34px)", fontWeight: 600, lineHeight: 1.15 }}>

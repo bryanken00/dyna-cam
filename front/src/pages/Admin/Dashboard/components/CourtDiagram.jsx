@@ -4,8 +4,8 @@
  * lighter, white lines. To scale: 44 × 20 ft, a 7 ft kitchen each side of the
  * net, a centre line from each baseline to its kitchen. The court's state:
  *
- *   playing  → lime outline and net, the lime ball crossing the court
- *   waiting  → dashed lime outline (a game is set up, no device yet)
+ *   playing  → red outline and net, the red ball crossing the court
+ *   waiting  → dashed red outline (a game is set up, no device yet)
  *   idle     → white lines only
  *
  * Each configured camera sits behind its baseline (Cam 1 left, Cam 2 right) as
@@ -57,7 +57,7 @@ const CourtDiagram = ({ state = "idle", cameras = [], label }) => {
       <line x1={0} y1={H / 2} x2={15} y2={H / 2} style={line} />
       <line x1={29} y1={H / 2} x2={W} y2={H / 2} style={line} />
 
-      {/* Outline: lime while a game is on (dashed while it waits for a device) */}
+      {/* Outline: red while a game is on (dashed while it waits for a device) */}
       <rect
         x={0}
         y={0}

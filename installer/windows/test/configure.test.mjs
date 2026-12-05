@@ -18,6 +18,7 @@ import {
   mailValues,
   needsSecret,
   parseEnv,
+  renameProduct,
   safeOutput,
   setEnv,
 } from "../configure.mjs";
@@ -72,7 +73,7 @@ describe("configure.mjs (PLAN-011)", () => {
     const text = "# head\nA=1\nB=2\n# note\nA=3\n";
     assert.equal(parseEnv(text).get("A"), "3");
     const out = setEnv(text, { A: "x", C: "new\nline" });
-    assert.match(out, /^# head\nA=x\nB=2\n# note\n\n# Added by the DGSports installer\nC=new line\n$/);
+    assert.match(out, /^# head\nA=x\nB=2\n# note\n\n# Added by the DiGiSports Cam installer\nC=new line\n$/);
   });
 
   it("checks the LAN address and the answers", () => {
@@ -148,8 +149,8 @@ describe("configure.mjs (PLAN-011)", () => {
     assert.equal(parseEnv(kept).get("API_URL"), "http://10.0.0.9:4021", "a set value is never replaced");
   });
 
-  it("email: the SendGrid key is optional; the sender is always DGSports", () => {
-    const FROM = "DGSports <no-reply@dynamicglobalsoft.ph>";
+  it("email: the SendGrid key is optional; the sender is always DiGiSports Cam", () => {
+    const FROM = "DiGiSports Cam <no-reply@dynamicglobalsoft.ph>";
     assert.deepEqual(mailValues({}), { SENDGRID_API_KEY: "", MAIL_FROM: FROM });
     assert.deepEqual(mailValues({ sendgridKey: " SG.abc " }), { SENDGRID_API_KEY: "SG.abc", MAIL_FROM: FROM });
     assert.equal(mailValues({ sendgridKey: "SG.abc", mailFrom: "x@y.ph" }).MAIL_FROM, FROM, "not changeable");
@@ -213,7 +214,24 @@ describe("configure.mjs (PLAN-011)", () => {
     const file = path.join(root, "back", ".env.standalone");
     fs.writeFileSync(file, setEnv(fs.readFileSync(file, "utf8"), { MAIL_FROM: "Someone <x@y.ph>" }));
     configure({ root, answers: null, log: () => {} });
-    assert.equal(parseEnv(fs.readFileSync(file, "utf8")).get("MAIL_FROM"), "DGSports <no-reply@dynamicglobalsoft.ph>");
+    assert.equal(parseEnv(fs.readFileSync(file, "utf8")).get("MAIL_FROM"), "DiGiSports Cam <no-reply@dynamicglobalsoft.ph>");
+  });
+
+  it("CR-063: an upgrade renames DGSports to DiGiSports Cam, but keeps a name the venue chose", () => {
+    const old = "APP_NAME=DGSports\nALERT_DISCORD_USERNAME=\"DGSports\"\nOTHER=DGSports\n";
+    const renamed = parseEnv(renameProduct(old));
+    assert.equal(renamed.get("APP_NAME"), "DiGiSports Cam");
+    assert.equal(renamed.get("ALERT_DISCORD_USERNAME"), "DiGiSports Cam");
+    assert.equal(renamed.get("OTHER"), "DGSports", "only the product-name settings");
+    const own = "APP_NAME=Smash Point Replays\n";
+    assert.equal(renameProduct(own), own);
+
+    const root = fakeInstall();
+    configure({ root, answers: ANSWERS, log: () => {} });
+    const file = path.join(root, "back", ".env.standalone");
+    fs.writeFileSync(file, setEnv(fs.readFileSync(file, "utf8"), { APP_NAME: "DGSports" }));
+    configure({ root, answers: null, log: () => {} });
+    assert.equal(parseEnv(fs.readFileSync(file, "utf8")).get("APP_NAME"), "DiGiSports Cam");
   });
 
   it("an upgrade keeps the settings and needs no answers", () => {

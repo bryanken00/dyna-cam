@@ -6,7 +6,7 @@ import ResultState from "../../../../components/ResultState";
 import Spinner from "../../../../components/Spinner";
 import { getImageUrl } from "../../../../utils/upload";
 
-const APP_NAME = import.meta.env.VITE_APP_NAME || "DGSports";
+const APP_NAME = import.meta.env.VITE_APP_NAME || "DiGiSports Cam";
 
 /**
  * A5 court sign (148 × 210 mm): venue logo + name, court name, a large QR code

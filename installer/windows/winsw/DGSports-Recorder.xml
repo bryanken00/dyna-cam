@@ -2,8 +2,8 @@
      Starts after the API; reads ..\back\.box-enroll-key to enrol itself (CR-053). -->
 <service>
   <id>DGSports-Recorder</id>
-  <name>DGSports Recorder</name>
-  <description>DGSports standalone: records the court cameras and sends each game to Google Drive.</description>
+  <name>DiGiSports Cam Recorder</name>
+  <description>DiGiSports Cam: records the court cameras and sends each game to Google Drive.</description>
   <executable>%BASE%\..\node\node.exe</executable>
   <arguments>src\index.js</arguments>
   <workingdirectory>%BASE%\..\edge</workingdirectory>

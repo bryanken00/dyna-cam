@@ -22,19 +22,23 @@ Unicode true
 !define FALLBACK_URL "http://localhost:4021/admin"
 !define NODE '"$EXEDIR\node\node.exe"'
 
-Name "DGSports"
-Caption "DGSports"
+; CR-063: the app's icon (front/scripts/brand-icons.mjs), passed by build.sh
+!ifdef ICON
+  Icon "${ICON}"
+!endif
+Name "DiGiSports Cam"
+Caption "DiGiSports Cam"
 OutFile "${OUTFILE}"
 RequestExecutionLevel user
 SilentInstall silent
 SetCompressor /SOLID lzma
 
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey "ProductName" "DGSports"
+VIAddVersionKey "ProductName" "DiGiSports Cam"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "FileDescription" "DGSports"
+VIAddVersionKey "FileDescription" "DiGiSports Cam"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "DGSports"
+VIAddVersionKey "LegalCopyright" "DiGiSports Cam"
 
 Section
   ${GetParameters} $R0
@@ -53,16 +57,16 @@ Section
     ClearErrors
     ExecShellWait "runas" "$EXEPATH" "/start" SW_HIDE
     ${If} ${Errors}
-      MessageBox MB_ICONEXCLAMATION "DGSports isn't running, and starting it needs administrator \
-        approval. Open DGSports again and choose Yes."
+      MessageBox MB_ICONEXCLAMATION "DiGiSports Cam isn't running, and starting it needs administrator \
+        approval. Open DiGiSports Cam again and choose Yes."
       Quit
     ${EndIf}
-    Banner::show /set 76 "Starting DGSports..." "This takes a few seconds."
+    Banner::show /set 76 "Starting DiGiSports Cam..." "This takes a few seconds."
     nsExec::Exec '${NODE} "$EXEDIR\tools\launch.mjs" --wait 90'
     Pop $0
     Banner::destroy
     ${If} $0 != 0
-      MessageBox MB_ICONEXCLAMATION "DGSports didn't start. Is MySQL running? The reason is in \
+      MessageBox MB_ICONEXCLAMATION "DiGiSports Cam didn't start. Is MySQL running? The reason is in \
         $EXEDIR\services\logs\DGSports-API.out.log."
       Quit
     ${EndIf}

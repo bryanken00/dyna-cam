@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PLAN-011 — build DGSports-Standalone-Setup-<version>.exe on macOS, Linux or Windows (Git Bash).
+# PLAN-011 — build DiGiSports-Cam-Setup-<version>.exe on macOS, Linux or Windows (Git Bash).
 #
 #   installer/windows/build.sh            # build everything → installer/windows/out/
 #   installer/windows/build.sh --stage    # stop before makensis (inspect stage/)
@@ -14,7 +14,7 @@
 #    (argon2 and sharp's win32-x64 binaries checked)
 # 3. edge: src + package.json (no dependencies)
 # 4. node.exe, ffmpeg.exe/ffprobe.exe, WinSW — pinned, downloaded once to cache/, SHA-256 checked
-# 5. makensis installer.nsi → out/DGSports-Standalone-Setup-<version>.exe
+# 5. makensis installer.nsi → out/DiGiSports-Cam-Setup-<version>.exe
 #
 # Code signing (optional): with installer/windows/sign.env (copy sign.env.example) or SIGN_*
 # variables, sign.sh signs DGSports.exe, the uninstaller and the setup .exe with jsign, so Windows
@@ -133,7 +133,7 @@ if [[ $STAGE_ONLY -eq 0 && "$(sign_setting SIGN)" != "off" && -n "$(sign_setting
 fi
 
 VERSION="$(node -p "require('$(native "$ROOT")/back/package.json').version")"
-say "DGSports Standalone $VERSION"
+say "DiGiSports Cam $VERSION"
 
 # ── downloads (pinned, checked) ─────────────────────────────────────────────
 fetch() { # <file> <url>
@@ -171,7 +171,7 @@ say "Website (front/)"
     npm ci
   fi
   # Vite: variables already in the environment beat front/.env (a developer's local settings)
-  VITE_API_URL="" VITE_SOCKET_URL="" VITE_PLAYER_APP_URL="" VITE_APP_NAME="DGSports" \
+  VITE_API_URL="" VITE_SOCKET_URL="" VITE_PLAYER_APP_URL="" VITE_APP_NAME="DiGiSports Cam" \
     VITE_STORE_KEY="dgsports" VITE_APP_ENV="production" VITE_SENTRY_DSN="" \
     npx vite build --outDir "$(native "$APP/back/web")" --emptyOutDir
 )
@@ -225,14 +225,16 @@ fi
 
 # ── launcher → app\DGSports.exe (the desktop / Start menu shortcut) ─────────
 say "Launcher"
+ICON="$APP/back/web/brand/app.ico" # CR-063: the app's icon, from the website build
+[[ -f "$ICON" ]] || die "the website build has no brand/app.ico (front/scripts/brand-icons.mjs)"
 MSYS2_ARG_CONV_EXCL="*" "$MAKENSIS" -V2 -DVERSION="$VERSION" -DOUTFILE="$(native "$APP/DGSports.exe")" \
-  "$(native "$HERE/launcher.nsi")"
+  -DICON="$(native "$ICON")" "$(native "$HERE/launcher.nsi")"
 [[ $SIGNING -eq 1 ]] && "$HERE/sign.sh" "$APP/DGSports.exe"
 
 # ── installer ───────────────────────────────────────────────────────────────
 say "Installer"
 mkdir -p "$OUT"
-EXE="$OUT/DGSports-Standalone-Setup-$VERSION.exe"
+EXE="$OUT/DiGiSports-Cam-Setup-$VERSION.exe"
 # Signing: makensis runs sign.sh on the uninstaller before packing it (!uninstfinalize)
 SIGN_DEFINE=()
 [[ $SIGNING -eq 1 ]] && SIGN_DEFINE=(-DSIGN_SH="$(native "$HERE/sign.sh")")

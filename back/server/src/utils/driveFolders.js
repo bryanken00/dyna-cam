@@ -17,8 +17,8 @@ import { createFolder, folderUsable, folderViewUrl, shareWithLink } from "./goog
 export const stamp = (local) => String(local || "").replace(/:/g, ".");
 
 /** The court's folder name in Drive. */
-// CR-036: new courts' folders; an existing folder keeps the name it was made with
-const courtFolderName = (row) => `DGSports · ${row.venueName} · ${row.courtName}`;
+// CR-036 / CR-063: new courts' folders; an existing folder keeps the name it was made with
+const courtFolderName = (row) => `DiGiSports Cam · ${row.venueName} · ${row.courtName}`;
 
 /**
  * The court's folder, made on first use and again if it was deleted. Stored

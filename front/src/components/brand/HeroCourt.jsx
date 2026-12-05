@@ -1,7 +1,7 @@
 /**
  * The brand court (landing page hero, staff sign-in): a pickleball court from above, to scale (44 × 20 ft,
  * 7 ft kitchens; 10 units = 1 ft), painted like a real court on the blue band —
- * deep-blue playing area, white lines, a lime ball. Cam 1 and Cam 2 sit behind
+ * navy playing area, white lines, a red ball. Cam 1 and Cam 2 sit behind
  * the baselines. A rally is drawn once on load (a shot from the far baseline
  * that lands in the kitchen, with a speed trail like the venue's wall art),
  * and under it the game it ends up in (the whole game, from check-in).
@@ -140,7 +140,7 @@ const HeroCourt = () => (
   </svg>
 );
 
-/** The game the rally ends up in: a lime bar that fills from check-in up to "now". */
+/** The game the rally ends up in: a red bar that fills from check-in up to "now". */
 export const ReplayBar = () => (
   <div>
     <div

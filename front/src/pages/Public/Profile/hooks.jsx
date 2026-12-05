@@ -71,7 +71,7 @@ export const useProfilePageHooks = () => {
           onError: (err) =>
             setSaveError(
               err?.response?.data?.message ||
-                (err?.response ? "Couldn't save your profile. Please try again." : "Couldn't reach DGSports — check your connection."),
+                (err?.response ? "Couldn't save your profile. Please try again." : "Couldn't reach DiGiSports Cam — check your connection."),
             ),
         },
       );

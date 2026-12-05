@@ -48,7 +48,7 @@ const bookErrorMessage = (error) => {
   const apiMessage = error?.response?.data?.message;
   if (status === 429) return apiMessage || "Too many tries — wait a minute and try again.";
   if (status === 401) return "Your sign-in has ended — sign in with Google again to book.";
-  if (!error?.response) return "Couldn't reach DGSports — check your connection and try again.";
+  if (!error?.response) return "Couldn't reach DiGiSports Cam — check your connection and try again.";
   return apiMessage || "Something went wrong. Please try again.";
 };
 

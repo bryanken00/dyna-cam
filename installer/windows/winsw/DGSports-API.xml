@@ -2,8 +2,8 @@
      %BASE% is this folder (<install dir>\services). -->
 <service>
   <id>DGSports-API</id>
-  <name>DGSports API</name>
-  <description>DGSports standalone: the API, the Admin website and the players' pages on port 4021.</description>
+  <name>DiGiSports Cam API</name>
+  <description>DiGiSports Cam: the API, the Admin website and the players' pages on port 4021.</description>
   <executable>%BASE%\..\node\node.exe</executable>
   <!-- update-ip.mjs points back\.env.standalone at this PC's current LAN IP, then runs server\bin\www.js
        in the same process (WinSW 2.12 has no pre-start hook) -->

@@ -19,8 +19,10 @@
 > templates: `<part>/.env.example.standalone`. `./run-mac.sh` does the same (back + front + edge by default) and also updates the LAN IP in those files; `run.sh` (Windows) still uses `.env`.
 > Everything below describes `main`; where it talks about booking, the player app or the
 > court QR being gone, this edition differs.
+> **Name (CR-063):** this edition is **DiGiSports Cam** (navy + red logo, `front/scripts/brand-icons.mjs`);
+> code names, the install folder, service IDs and the database keep DGSports.
 > **Windows installer (PLAN-011):** `installer/windows/build.sh` (macOS, `brew install makensis`) builds
-> `DGSports-Standalone-Setup-<version>.exe`: node.exe + ffmpeg + `back/` (with the website in `back/web`,
+> `DiGiSports-Cam-Setup-<version>.exe` (icon `front/public/brand/app.ico`): node.exe + ffmpeg + `back/` (with the website in `back/web`,
 > served by the API when `WEB_DIST` is set) + `edge/`, as WinSW services; `COOKIE_SECURE=false` lets
 > production run over plain HTTP. MySQL is installed separately. Code signing (optional): `sign.sh` + jsign
 > from the git-ignored `installer/windows/sign.env` (template `sign.env.example`); unsigned without it. See `installer/windows/README.md`.

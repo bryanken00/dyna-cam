@@ -67,8 +67,8 @@ const AdminRoute = () => {
     },
     {
       key: "dyna-cam",
-      name: "DGSports",
-      label: "DGSports",
+      name: "DiGiSports Cam",
+      label: "DiGiSports Cam",
       icon: <Video className="h-5 w-5" />,
       // CR-053 (standalone): Sessions only — no booking, Open Play, tournaments,
       // clubs or payments in this edition

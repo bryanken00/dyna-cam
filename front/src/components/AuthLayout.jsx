@@ -1,8 +1,7 @@
 import dayjs from "dayjs";
 import { Link } from "react-router";
 
-import DGMark from "./brand/DGMark";
-import Wordmark from "./brand/Wordmark";
+import BrandLogo from "./brand/BrandLogo";
 import { APP_NAME } from "./brand/appName";
 import HeroCourt from "./brand/HeroCourt";
 
@@ -30,9 +29,8 @@ const AuthLayout = ({ children }) => (
         className="inline-flex items-center gap-2.5 self-start"
         style={{ textDecoration: "none" }}
       >
-        {/* CR-036: the letters alone on the navy band, as the kit's dark lockup */}
-        <DGMark size={30} tile={false} />
-        <Wordmark size={18} onBrand />
+        {/* CR-063: the logo in white and red on the navy band */}
+        <BrandLogo height={56} onDark />
       </Link>
 
       <div className="hidden lg:flex flex-1 flex-col justify-center py-10">

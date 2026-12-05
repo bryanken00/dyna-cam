@@ -1,11 +1,11 @@
 {
-  "name": "DGSports",
-  "short_name": "DGSports",
-  "description": "Court booking and replay cameras for pickleball venues.",
+  "name": "DiGiSports Cam",
+  "short_name": "DiGiSports",
+  "description": "Court replay cameras for pickleball venues.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#174F8A",
-  "theme_color": "#174F8A",
+  "background_color": "#021E46",
+  "theme_color": "#021E46",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

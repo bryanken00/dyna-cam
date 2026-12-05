@@ -1,8 +1,8 @@
-# DGSports Standalone — Windows installer
+# DiGiSports Cam (standalone) — Windows installer
 
 PLAN-011 ([plan](../../docs/plans/PLAN-011-windows-installer/plan.md)) · branch `standalone`
 
-`DGSports-Standalone-Setup-<version>.exe` installs the standalone edition (CR-053) on a venue's
+`DiGiSports-Cam-Setup-<version>.exe` (called `DGSports-Standalone-Setup-…` before CR-063) installs the standalone edition (CR-053) on a venue's
 Windows 10/11 x64 PC:
 
 | Folder (default `C:\DGSports`) | What |
@@ -11,7 +11,7 @@ Windows 10/11 x64 PC:
 | `ffmpeg\` | `ffmpeg.exe`, `ffprobe.exe` (gyan.dev 9.1 essentials, GPL) |
 | `back\` | The API **and the website** (`web\`, served on port 4021 — `WEB_DIST`), `.env.standalone`, `auth-keys\`, `.box-enroll-key`, uploads, logs |
 | `edge\` | The recorder box, `.env.standalone`, `data\` (recordings) |
-| `services\` | WinSW: **DGSports API** and **DGSports Recorder** (auto start, restart on failure), their logs |
+| `services\` | WinSW: **DiGiSports Cam API** and **DiGiSports Cam Recorder** (service IDs `DGSports-API`, `DGSports-Recorder`) (auto start, restart on failure), their logs |
 | `tools\configure.mjs` | Writes the `.env.standalone` files and runs the database setup |
 
 **MySQL is not included.** Install MySQL 8 first, with a user that can create a database.
@@ -26,7 +26,7 @@ Windows 10/11 x64 PC:
 
 ```bash
 brew install makensis            # once
-installer/windows/build.sh       # → installer/windows/out/DGSports-Standalone-Setup-<version>.exe
+installer/windows/build.sh       # → installer/windows/out/DiGiSports-Cam-Setup-<version>.exe
 installer/windows/build.sh --stage   # stop before makensis, to look at installer/windows/stage/
 ```
 
@@ -86,9 +86,9 @@ programs as "DGSports" on the PCs that trust it.
 4. Answer: install folder, MySQL login, the PC's LAN IP (pre-filled), company / venue / Owner
    email and password, optionally the Google Drive OAuth client and the **SendGrid API key**
    (players' Drive links, password resets, venue alerts; empty = no email, only logged). Email
-   is always sent as `DGSports <no-reply@dynamicglobalsoft.ph>` — not asked, and an update puts
+   is always sent as `DiGiSports Cam <no-reply@dynamicglobalsoft.ph>` — not asked, and an update puts
    it back if `MAIL_FROM` was changed.
-5. Finish → **Open DGSports** runs the launcher, which opens `http://<LAN IP>:4021/admin` — the
+5. Finish → **Open DiGiSports Cam** runs the launcher, which opens `http://<LAN IP>:4021/admin` — the
    one link for this PC, other PCs and phones (never `localhost`). Sign in as the Owner, add the
    courts, their cameras and QR signs; connect each court's Google Drive **from a browser on this
    PC**: Google only accepts a `localhost` redirect, so its sign-in passes through
@@ -98,7 +98,8 @@ The installer writes `back\.env.standalone` and `edge\.env.standalone` (from the
 (migrations, company, Owner, venue, box key), removes the Owner password from `.env.standalone`, limits the
 secret files to SYSTEM and Administrators, installs and starts both services, opens TCP 4021
 (website/API) and 8090 (live view) in Windows Firewall (all network profiles — venue Wi-Fi is
-often "Public"), and adds the **DGSports** shortcuts (desktop and Start menu).
+often "Public"), and adds the **DiGiSports Cam** shortcuts (desktop and Start menu, with the camera icon from
+`front/public/brand/app.ico` — CR-063; an update removes the old DGSports ones).
 
 **DGSports.exe** (the shortcuts; `launcher.nsi` + `tools\launch.mjs`) opens the Admin page. If
 the website already answers it just opens the browser. If not, it asks for administrator once
@@ -118,8 +119,12 @@ reservation** in the venue router so its IP (and the QRs) never change.
 
 **Update:** run a newer `.exe`. It skips the questions, stops the services, replaces the code,
 keeps `.env.standalone` (an older install's `.env` is renamed to it), keys, uploads, recordings and logs, applies new migrations and starts again.
+CR-063: an update over a **DGSports** install keeps its folder (`C:\DGSports`), services, firewall
+rules and settings; it swaps the shortcuts and the Apps list entry to DiGiSports Cam, and sets
+`APP_NAME` / `ALERT_DISCORD_USERNAME` to DiGiSports Cam where they still say DGSports
+(`renameProduct()` in `configure.mjs`; a name the venue chose itself is kept).
 
-**Uninstall:** Apps & features → DGSports Standalone. It removes the services, firewall rules and
+**Uninstall:** Apps & features → DiGiSports Cam. It removes the services, firewall rules and
 code, and asks before deleting settings and data. The MySQL database is never deleted.
 
 ## Troubleshooting

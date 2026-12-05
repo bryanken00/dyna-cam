@@ -43,9 +43,9 @@ Load the relevant doc for the detail; these are the ones worth knowing cold.
   library.
 - **Never hardcode a hex.** Every colour is a token in `src/index.css`. No `bg-white`,
   `bg-gray-*`, `text-slate-*` — they don't flip in dark mode.
-- **The primary button is blue with white text** (lime with dark text in dark) — the default
-  `<Button>` variant (DGSports brand, CR-036). Never an inline `background`, never a gradient.
-  Lime is a highlight only, never text on a light surface; links are court blue (`--color-link`). The sidebar and top bar
+- **The primary button is navy with white text** (red with white text in dark) — the default
+  `<Button>` variant (DiGiSports Cam brand, CR-063). Never an inline `background`, never a gradient.
+  Red is the accent (bars, ticks, focus), never a light-theme button fill; links are navy-blue (`--color-link`). The sidebar and top bar
   stay light (they follow the theme); don't make them navy.
 - **Structure comes from hairline borders, not shadows.** `shadow-*` belongs only on genuinely
   floating layers (dropdown, dialog, sheet), which the shadcn primitives already handle.

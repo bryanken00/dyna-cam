@@ -1,8 +1,7 @@
 import { Link } from "react-router";
 
 import ThemeToggle from "../ThemeToggle";
-import DGMark from "../brand/DGMark";
-import Wordmark from "../brand/Wordmark";
+import BrandLogo from "../brand/BrandLogo";
 
 /**
  * Chrome for the player pages (`/court/:qrToken`, `/clip/:shareToken`):
@@ -31,14 +30,13 @@ const PublicLayout = ({ children, footer, wide = false, header = true }) => {
           <div
             className={`mx-auto ${width} flex items-center justify-between gap-3`}
           >
-            {/* CR-036: the DGSports mark and wordmark */}
+            {/* CR-063: the DiGiSports Cam logo */}
             <Link
               to="/"
               className="inline-flex items-center gap-2"
               style={{ textDecoration: "none" }}
             >
-              <DGMark size={22} />
-              <Wordmark size={15.5} />
+              <BrandLogo height={36} />
             </Link>
             <div className="flex items-center gap-2">
               <ThemeToggle />
