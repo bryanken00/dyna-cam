@@ -110,10 +110,72 @@ export function nextSegmentNumber(names, nowMs) {
 }
 
 /**
+ * BUG-053: an ffmpeg expression (av_expr, for `setts` and `asetpts`) that gives
+ * a stream steady timestamps again.
+ *
+ * With video AND sound, ffmpeg's RTSP reader re-times each stream from the
+ * camera's RTCP sender reports. A Tapo's reports disagree with its frames by
+ * ~0.4 s, so about every half second the clock jumps ±0.4 s: a dozen frames
+ * pile onto one moment, then one is held (the "flicker"), and the sound skips.
+ * The camera's own frame-to-frame steps are clean (a video-only recording is
+ * smooth), so the output is those steps — a jump (≤ 0 or ≥ `jumpSeconds`)
+ * replaced by the previous step — plus a slowly averaged offset to the
+ * reader's clock, which keeps picture and sound on its long-term time and so
+ * in step with each other. The average is a running mean at first, then
+ * `averageSeconds` long, and moves by at most `slew` of a step per packet. An
+ * offset `resyncSeconds` past the average (a real stall) is followed at once.
+ * A stream without jumps comes out as it went in.
+ *
+ * `ts` is the variable to repair (`DTS`, `PTS`), `missing` the test for "no
+ * timestamp" (setts: eq(TS,NOPTS); asetpts: isnan(PTS)) — passed through.
+ * Registers: 0 timeline · 1 last input · 2 step · 3 average offset · 4 count ·
+ * 5 this step · 6 this offset. Each expression keeps its own registers.
+ */
+export function steadyTimestampExpr(
+  ts,
+  {
+    missing = `eq(${ts},NOPTS)`,
+    averageSeconds = 20,
+    jumpSeconds = 0.25,
+    resyncSeconds = 1.5,
+    slew = 0.03,
+  } = {}
+) {
+  return [
+    `if(${missing},${ts},`,
+    `if(eq(ld(4),0),st(4,1);st(0,${ts});st(1,${ts});st(2,0);st(3,0);${ts},`,
+    `st(5,${ts}-ld(1));st(1,${ts});`,
+    `if(gt(ld(5),0)*lt(ld(5)*TB,${jumpSeconds}),st(2,ld(5)));`,
+    `st(0,ld(0)+ld(2));st(4,ld(4)+1);`,
+    `st(6,${ts}-ld(0));`,
+    `if(gt(abs(ld(6)-ld(3))*TB,${resyncSeconds}),st(0,${ts}-ld(3));st(6,ld(3)));`,
+    `st(3,ld(3)+clip((ld(6)-ld(3))*max(1/ld(4),ld(2)*TB/${averageSeconds}),-${slew}*ld(2),${slew}*ld(2)));`,
+    `ld(0)+ld(3)))`,
+  ].join("");
+}
+
+/**
+ * BUG-053: the recorder's video bitstream filter (stream copy, no re-encode).
+ * The decode clock (DTS) is repaired; PTS keeps its distance to it, so a
+ * camera that sends B-frames keeps its frame order.
+ */
+export const STEADY_VIDEO_BSF =
+  `setts=dts='${steadyTimestampExpr("DTS")}'` +
+  `:pts='if(eq(DTS,NOPTS),PTS,st(9,${steadyTimestampExpr("DTS")});if(eq(PTS,NOPTS),PTS,PTS-DTS+ld(9)))'`;
+
+/**
+ * BUG-053: the recorder's audio filter, before the AAC encoder: the same
+ * repair, then aresample keeps the sound gap-free while the average moves.
+ */
+export const STEADY_AUDIO_FILTER = `asetpts='${steadyTimestampExpr("PTS", { missing: "isnan(PTS)" })}',aresample=async=1000`;
+
+/**
  * ffmpeg arguments for one camera's recorder. segments.csv lists each closed
  * segment's content start/end; segments.js turns those into wall-clock times.
  * `startNumber` (a number) names segments by counter from there (`%d.ts`, Windows);
  * null names them by the epoch second they opened (`-strftime 1` + `%s.ts`).
+ * Timestamps are made steady (BUG-053: STEADY_VIDEO_BSF, STEADY_AUDIO_FILTER) —
+ * still the camera's own steps, never the wall clock.
  */
 export function buildRecordArgs({
   rtspUrl,
@@ -126,6 +188,8 @@ export function buildRecordArgs({
   const naming = Number.isInteger(startNumber)
     ? { opts: ["-segment_start_number", String(startNumber)], pattern: "%d.ts" }
     : { opts: ["-strftime", "1"], pattern: "%s.ts" };
+  // BUG-053: steady timestamps (setts needs ffmpeg ≥ 4.4; 4.x boxes keep the old way)
+  const steady = ffmpegMajor >= 5;
   return [
     "-hide_banner",
     "-nostdin",
@@ -143,9 +207,20 @@ export function buildRecordArgs({
     rtspUrl,
     "-map",
     "0:v:0",
-    ...(recordAudio ? ["-map", "0:a?", "-c:a", "aac", "-b:a", "64k"] : ["-an"]),
+    ...(recordAudio
+      ? [
+          "-map",
+          "0:a?",
+          ...(steady ? ["-af", STEADY_AUDIO_FILTER] : []),
+          "-c:a",
+          "aac",
+          "-b:a",
+          "64k",
+        ]
+      : ["-an"]),
     "-c:v",
     "copy",
+    ...(steady ? ["-bsf:v", STEADY_VIDEO_BSF] : []),
     "-f",
     "segment",
     "-segment_time",

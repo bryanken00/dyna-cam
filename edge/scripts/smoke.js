@@ -10,6 +10,9 @@
  * 1. Makes two fake cameras for ONE court: a Tapo-like H.264 High 1280x720@30
  *    with keyframes at irregular intervals (2.1 s … 6.1 s) + G.711 A-law 8 kHz
  *    audio (camera 1), and a 1280x720@25 camera without audio (camera 2).
+ *    Camera 1's timestamps jump like a Tapo's over RTSP with sound (BUG-053:
+ *    +0.39 s every other 15 frames, +0.30 s every other 6 audio packets), so
+ *    the recorder has to make them steady again.
  * 2. Plays each in real time into its own REAL CourtRecorder (only the RTSP
  *    input options are swapped for a pipe), so segments, segments.csv,
  *    index.json and the wall-clock stamping are the production ones.
@@ -22,7 +25,8 @@
  *    per camera with makeGameFile() — a one-camera job (`camera: 0`, camera
  *    1's buffer) and a `camera: 2` job: h264, faststart, duration ≈ the
  *    window, codec parameters equal to the recorded segments (no re-encode),
- *    JPEG thumbnail. Then uploadGameFile() sends each to a tiny local HTTP
+ *    JPEG thumbnail, and steady frames (BUG-053: no two frames on one moment,
+ *    no frame held for more than 3 frame times). Then uploadGameFile() sends each to a tiny local HTTP
  *    stand-in for /game-videos/:id/start|chunk|finish (1 MiB chunks there),
  *    which forces one OFFSET_MISMATCH and drops one connection mid-chunk; the
  *    reassembled bytes must equal the file. CR-040: camera 1's file is also
@@ -168,17 +172,29 @@ async function makeCamera(dir) {
 const inputFormat = () => (flag("--bursty") ? "matroska" : "nut");
 
 /**
- * spawn() stand-in for the recorder: same arguments, except the RTSP-only
- * input options are dropped and the input is a real-time pipe from the file.
+ * BUG-053: input bitstream filters that make a fake camera's timestamps jump
+ * the way ffmpeg's RTSP reader makes a Tapo's (video and sound) jump.
  */
-function pipedSpawn(cameraFile, format = inputFormat()) {
+const TAPO_JUMPS = [
+  "-bsf:v",
+  "setts=ts='if(eq(TS\\,NOPTS)\\,TS\\,TS+if(mod(floor(N/15)\\,2)\\,0.39/TB\\,0))'",
+  "-bsf:a",
+  "setts=ts='if(eq(TS\\,NOPTS)\\,TS\\,TS+if(mod(floor(N/6)\\,2)\\,0.30/TB\\,0))'",
+];
+
+/**
+ * spawn() stand-in for the recorder: same arguments, except the RTSP-only
+ * input options are dropped and the input is a real-time pipe from the file
+ * (with `jumps`, timestamps that jump like a Tapo's — BUG-053).
+ */
+function pipedSpawn(cameraFile, { format = inputFormat(), jumps = false } = {}) {
   return (bin, args) => {
     const out = [];
     for (let i = 0; i < args.length; i += 1) {
       if (args[i] === "-rtsp_transport" || args[i] === "-timeout" || args[i] === "-stimeout") {
         i += 1;
       } else if (args[i] === "-i") {
-        out.push("-f", format, "-i", "pipe:0");
+        out.push(...(jumps ? TAPO_JUMPS : []), "-f", format, "-i", "pipe:0");
         i += 1;
       } else {
         out.push(args[i]);
@@ -486,6 +502,27 @@ async function cameraSetupPhase({ dir, bufferDir, settings }) {
     fail("no JPEG preview");
 }
 
+/** BUG-053: the gaps between video frames, in seconds, in presentation order. */
+async function frameSteps(file) {
+  const { stdout } = await runFfmpeg(FFPROBE, [
+    "-v",
+    "error",
+    "-select_streams",
+    "v:0",
+    "-show_entries",
+    "packet=pts_time",
+    "-of",
+    "csv=p=0",
+    file,
+  ]);
+  const times = stdout
+    .split("\n")
+    .map((line) => Number.parseFloat(line))
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+  return times.slice(1).map((t, i) => t - times[i]);
+}
+
 /** Codec parameters of every stream (what a re-encode would change). */
 async function streamParams(file) {
   const { stdout } = await runFfmpeg(FFPROBE, [
@@ -779,7 +816,7 @@ async function driveThroughStandIn(made) {
 }
 
 /** The pass/fail rules for a copied game video. */
-function checkGameFile({ camera, info, video, made, boxes, got, want, thumb, result }) {
+function checkGameFile({ camera, info, video, made, boxes, got, want, thumb, steps, result }) {
   if (video?.codec !== "h264" || video.width !== 1280 || video.height !== 720)
     fail(`not the camera's h264 1280x720 — ${result}`);
   // The start is the first segment's keyframe (≤ one segment early), the end the game's end
@@ -798,6 +835,12 @@ function checkGameFile({ camera, info, video, made, boxes, got, want, thumb, res
   if (camera === 2 ? hasAudio : !hasAudio) fail(`wrong audio for camera ${camera} — ${result}`);
   if (!thumb || thumb[0] !== 0xff || thumb[1] !== 0xd8 || thumb[2] !== 0xff)
     fail(`thumbnail is not a JPEG — ${result}`);
+  // BUG-053: steady frames — none on top of another, none held (camera 1 jumps like a Tapo)
+  const frame = 1 / (camera === 2 ? 25 : 30);
+  const piled = steps.filter((s) => s < frame / 3).length;
+  const held = steps.filter((s) => s > frame * 3).length;
+  if (piled || held)
+    fail(`unsteady frames: ${piled} on top of another, ${held} held (BUG-053) — ${result}`);
 }
 
 /** CR-006: one camera's game window copied into one mp4, checked, then uploaded in chunks. */
@@ -828,12 +871,14 @@ async function gameVideo({ dir, bufferDirs, startedAt, settings, camera, standIn
   const source = (await loadTimeline(bufferDirs[camera === 2 ? 1 : 0]))[0].path;
   const [got, want] = await Promise.all([streamParams(made.videoPath), streamParams(source)]);
   const thumb = made.thumbnailPath ? await fs.readFile(made.thumbnailPath) : null;
+  const steps = await frameSteps(made.videoPath);
   const result =
     `game video camera ${camera}: ${info.duration.toFixed(2)}s (${made.durationSeconds}s recorded, ` +
     `${made.gaps.length} gaps), ${info.streams.map((st) => st.codec).join("+")} ${video?.width}x${video?.height}, ` +
-    `${made.sizeBytes} bytes, copied in ${copySeconds.toFixed(1)}s, boxes ${boxes.join(" → ")}`;
+    `${made.sizeBytes} bytes, copied in ${copySeconds.toFixed(1)}s, boxes ${boxes.join(" → ")}, ` +
+    `frame steps ${(Math.min(...steps) * 1000).toFixed(1)}–${(Math.max(...steps) * 1000).toFixed(1)} ms`;
   console.log(`\n${result}`);
-  checkGameFile({ camera, info, video, made, boxes, got, want, thumb, result });
+  checkGameFile({ camera, info, video, made, boxes, got, want, thumb, steps, result });
 
   const attempts = await uploadThroughStandIn(standIn, id, made);
   const stored = standIn.games.get(id);
@@ -886,7 +931,8 @@ const smokeRecorder = ({ bufferDir, file, settings, camera = 1 }) =>
     settings,
     ffmpegMajor: 99,
     log: createLogger(camera === 2 ? "recorder-cam2" : "recorder"),
-    spawnImpl: pipedSpawn(file),
+    // camera 1 jumps like a Tapo with sound (BUG-053)
+    spawnImpl: pipedSpawn(file, { jumps: camera === 1 }),
   });
 
 async function main() {

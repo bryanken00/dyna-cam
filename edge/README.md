@@ -240,6 +240,13 @@ The venues use TP-Link **Tapo C200** cameras (Wi-Fi, indoor pan/tilt). On firmwa
    settings in the Tapo app.
 8. **Battery Tapo models** (the C4xx battery cameras, C425 and similar) **don't support RTSP** and
    can't be used.
+9. **Steady timestamps (BUG-053).** With picture *and* sound, ffmpeg re-times both from the
+   camera's RTCP reports, and a Tapo's reports are off by ~0.4 s, so about every half second the
+   clock jumps back and forth (a dozen frames on one moment, then a held frame: the video
+   "flickers"). The recorder repairs this as it records (`-bsf:v setts` on the copied video,
+   `-af asetpts,aresample` before the AAC encoder; `steadyTimestampExpr` in `src/recorder.js`):
+   it keeps the camera's own frame steps and follows its long-term clock slowly, so picture and
+   sound stay smooth and together. Cameras without jumps are unchanged. Needs ffmpeg 5+.
 
 Other RTSP cameras work the same way. H.264 or H.265 is fine, since the clip is re-encoded to
 H.264 anyway.
