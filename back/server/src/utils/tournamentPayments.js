@@ -5,8 +5,11 @@ import { openProviderCheckout, readCheckout } from "./paymentCheckouts.js";
 import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
 import { tournamentUrl } from "./clips.js";
 import {
+  CHECKOUT_DOWN,
   expireCheckout,
   MIN_CHECKOUT_SECONDS,
+  paymentFailedMessage,
+  recordFailedCheckout,
   REFUND_QUEUED,
   sendRefunds,
   settleInvoice,
@@ -78,8 +81,14 @@ export const openTeamCheckout = async (db, tournamentTeamId, { method = null } =
       customer: { name: team.captainName || team.name, email: team.email, phone: team.captainPhone },
     });
   } catch (err) {
-    logger.error("Payment: could not open a tournament checkout", { tournamentTeamId, error: err.message });
-    return fail(502, "Online payment isn't working right now — try again in a minute");
+    logger.error("Payment: could not open a tournament checkout", {
+      tournamentTeamId,
+      method,
+      error: err.message,
+      code: err.code,
+      reply: err.reply, // BUG-054: what the provider answered
+    });
+    return fail(502, CHECKOUT_DOWN);
   }
   const updated = await db.query(
     `UPDATE tournament_teams SET checkoutId = ?, checkoutUrl = ?, dateUpdated = ?
@@ -109,6 +118,12 @@ export const resumeTeamCheckout = async (db, tournamentTeamId, { method = null }
       }
       if (invoice.status === "PROCESSING") {
         return fail(409, "Your payment is still being processed — check again in a minute");
+      }
+      // BUG-054: it failed — remembered, and said when the page asks on the way back
+      // (no method); Pay with a method opens a new one
+      if (invoice.status === "FAILED") {
+        await recordFailedCheckout(db, invoice);
+        if (!method) return fail(409, paymentFailedMessage(invoice.failureReason), "PAYMENT_FAILED");
       }
       const sameMethod = invoice.provider !== "tlpe" || !method || invoice.method === method;
       if (invoice.status === "PENDING" && team.checkoutUrl && sameMethod) {

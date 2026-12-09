@@ -19,16 +19,19 @@ import { PaymentError, readBody } from "./errors.js";
  *   POST /checkout    { payload: JWT } → transaction_id + payment_url (TLPE's page)
  *   POST /sync        { transaction_id } → its status. It does NOT return our reference
  *                     or the amount — utils/paymentCheckouts.js keeps those.
+ *   GET  /report/:id  the whole transaction, with `result.message` — why it failed
+ *                     (BUG-054: read once, only for a failed one)
  *   POST /refund      { transaction_id, reason[, amount] } — full, or partial with amount
  *   notifications     { payload: JWT } signed with the Secret, iss TLPE, aud
- *                     "TLPE Notification", data.transaction_id — only a hint: the
- *                     webhook reads the transaction back with /sync.
+ *                     "TLPE Notification", data: the transaction with its `result`. A
+ *                     paid one is only a hint: the webhook reads it back with /sync.
+ *                     A failed one (BUG-054) is taken as it says — it changes no money.
  *
  * A TLPE checkout has no expiry and can't be cancelled; a payment after our hold ran
  * out is refunded by the settle logic. TLPE_API_URL points the client at a fake
  * server in tests; otherwise the account's mode picks the test or live host.
- * TLPE's docs disagree on whether /sync and /refund are signed too: TLPE_SIGN_ALL=true
- * sends them as signed payloads as well.
+ * Only /checkout is signed: /sync, /report and /refund are plain JSON (TLPE's docs and
+ * its test host — a signed-only /sync is refused with 422; BUG-054).
  */
 
 const HOSTS = { test: "https://test-api.tlpe.io", live: "https://api.tlpe.io" };
@@ -54,8 +57,6 @@ export class TlpeError extends PaymentError {
 
 const baseUrl = (account) =>
   (process.env.TLPE_API_URL || HOSTS[account?.mode === "live" ? "live" : "test"]).replace(/\/+$/, "");
-
-const signAll = () => String(process.env.TLPE_SIGN_ALL || "").trim().toLowerCase() === "true";
 
 /** Are this account's credentials set? */
 export const isConnected = (account) =>
@@ -117,9 +118,6 @@ const request = async (method, path, body, account) => {
   }
   return json || {};
 };
-
-/** A body for /sync or /refund: plain, or signed when TLPE_SIGN_ALL is on. */
-const bodyFor = (path, data, account) => (signAll() ? { payload: signPayload(path, "POST", data, account) } : data);
 
 // ── payment methods ──────────────────────────────────────────────────────────
 
@@ -263,14 +261,27 @@ export const statusOf = (code) => {
   return "UNKNOWN";
 };
 
+/** TLPE's words for a failed transaction (GET /report/:id → result.message), or null. Never throws. */
+export const failureReasonOf = async (transactionId, account) => {
+  try {
+    const json = await request("GET", `/report/${encodeURIComponent(transactionId)}`, undefined, account);
+    const result = (json.data || json).result || {};
+    const reason = typeof result.message === "string" ? result.message.trim() : "";
+    return reason ? reason.slice(0, 255) : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * A transaction as TLPE has it (POST /sync) — the only source a payment is believed
  * from. `externalId` and `amount` are null: TLPE doesn't return them
- * (utils/paymentCheckouts.js fills them in from our own record).
+ * (utils/paymentCheckouts.js fills them in from our own record). BUG-054: a failed
+ * one carries TLPE's reason (`failureReason`, from /report).
  */
 export const getInvoice = async (transactionId, account) => {
   const data = { transaction_id: transactionId, notify_user: "false" };
-  const json = await request("POST", "/sync", bodyFor("/sync", data, account), account);
+  const json = await request("POST", "/sync", data, account);
   const status = statusOf(statusCodeOf(json));
   return {
     provider: "tlpe",
@@ -278,6 +289,7 @@ export const getInvoice = async (transactionId, account) => {
     externalId: null,
     status,
     paid: status === "PAID",
+    failureReason: status === "FAILED" ? await failureReasonOf(transactionId, account) : null,
     amount: null,
     currency: "PHP",
     url: null,
@@ -296,7 +308,7 @@ export const refund = async ({ transactionId, amount, partial = false, reason = 
     reason: String(reason).slice(0, 200),
     ...(partial ? { amount: money(amount) } : {}),
   };
-  const json = await request("POST", "/refund", bodyFor("/refund", data, account), account);
+  const json = await request("POST", "/refund", data, account);
   const code = statusCodeOf(json);
   const body = json.data || json;
   const id = body.refund_id || body.reference || body.refund_reference || null;
@@ -306,23 +318,34 @@ export const refund = async ({ transactionId, amount, partial = false, reason = 
 };
 
 /**
- * A TLPE notification's `payload` → the transaction it's about, or null when it isn't
- * signed with this account's Secret (or is stale, or not from TLPE).
+ * A TLPE notification's `payload` → what it says, `{ transactionId, status, statusCode,
+ * message }`, or null when it isn't signed with this account's Secret (or is stale, or
+ * not from TLPE). TLPE's docs spell the code `status_code` and `statusCode`; both are read.
  */
 export const verifyNotification = (payload, account) => {
   if (!isConnected(account) || typeof payload !== "string" || payload.length === 0) return null;
+  let claims;
   try {
-    const claims = jwt.verify(payload, account.secret, {
+    claims = jwt.verify(payload, account.secret, {
       algorithms: ["HS256"],
       issuer: "TLPE",
       audience: "TLPE Notification",
       clockTolerance: 300,
     });
-    const id = claims?.data?.transaction_id;
-    return id ? String(id) : null;
   } catch {
     return null;
   }
+  const data = claims?.data || {};
+  if (!data.transaction_id) return null;
+  const result = data.result || {};
+  const statusCode = result.status_code || result.statusCode || data.status_code || data.statusCode || null;
+  const message = typeof result.message === "string" ? result.message.trim().slice(0, 255) : "";
+  return {
+    transactionId: String(data.transaction_id),
+    status: statusCode ? statusOf(statusCode) : "UNKNOWN",
+    statusCode,
+    message: message || null,
+  };
 };
 
 /** Prove the credentials work (and the IP is whitelisted): the methods list, fresh. */

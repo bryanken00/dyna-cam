@@ -157,6 +157,8 @@ export const useOpenPlaySessionHooks = () => {
       onSuccess: (response) => {
         if (response?.data?.paid) toast.success("Paid — you're in");
       },
+      // BUG-054: a declined TLPE payment comes back here too — say so, and why
+      onError: (err) => setActionError(errorText(err)),
       onSettled: () => {
         params.delete("checkout");
         setParams(params, { replace: true });

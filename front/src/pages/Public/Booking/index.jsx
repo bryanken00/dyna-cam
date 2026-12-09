@@ -79,6 +79,7 @@ const BookingPage = () => {
     checkInError,
     awaitingPayment,
     paymentFailed,
+    failureReason,
     payAmount,
     orderBookings,
     reconnecting,
@@ -228,6 +229,7 @@ const BookingPage = () => {
             )}
             {booking.status === "Pending" && booking.payBy && !awaitingPayment && (
               <p className="m-0 mt-3" style={{ fontSize: 13.5, color: "var(--color-text-dark)" }}>
+                {paymentFailed && failureReason && `${failureReason.charAt(0).toUpperCase()}${failureReason.slice(1)}. `}
                 {paymentFailed && "Nothing was charged. "}
                 {`Pay ${formatPeso(payAmount)} online by `}
                 <strong>{dayjs(booking.payBy).format("h:mm A, ddd MMM D")}</strong>, or the court is released.

@@ -42,9 +42,12 @@ import {
   sendOrderConfirmedEmail,
 } from "../../../utils/bookingEmails.js";
 import {
+  invoiceExternalId,
+  lastCheckoutFailure,
   MIN_CHECKOUT_SECONDS,
   openCheckout,
   openOrderCheckout,
+  orderExternalId,
   resumeCheckout,
   runPaymentFollowUps,
   settleInvoice,
@@ -595,7 +598,10 @@ const releaseHold = async (db, bookingId) => {
 const CHECKOUT_SYNC_MS = 15 * 1000;
 const lastCheckoutSync = new Map();
 
-/** Settle a paid checkout the webhook hasn't reported yet. Never throws. */
+/**
+ * Settle a paid checkout the webhook hasn't reported yet — or (BUG-054) record one that
+ * failed. True when the booking changed (re-read it). Never throws.
+ */
 const syncCheckout = async (db, checkoutId) => {
   const last = lastCheckoutSync.get(checkoutId) || 0;
   if (Date.now() - last < CHECKOUT_SYNC_MS) return false;
@@ -607,7 +613,7 @@ const syncCheckout = async (db, checkoutId) => {
   }
   try {
     const settled = await settleInvoice(db, checkoutId);
-    return settled.outcome === "CONFIRMED";
+    return settled.outcome === "CONFIRMED" || settled.outcome === "FAILED";
   } catch {
     return false;
   }
@@ -694,6 +700,18 @@ router.get(
     const checkInFrom = start.clone().subtract(b.checkInEarlyMinutes, "minutes").format(FORMAT);
     const changes = playerChanges(b, now);
 
+    // BUG-054: still unpaid and the last checkout failed — the page says so, and why
+    let paymentFailure = null;
+    if (b.status === "Pending" && b.paymentStatus === "Unpaid" && !b.checkoutId) {
+      const orders = b.orderId
+        ? await req.db.query(`SELECT orderCode FROM booking_orders WHERE orderId = ? LIMIT 1`, [b.orderId])
+        : [];
+      paymentFailure = await lastCheckoutFailure(req.db, [
+        invoiceExternalId(b.bookingCode),
+        orders[0] ? orderExternalId(orders[0].orderCode) : null,
+      ]);
+    }
+
     // BUG-019: booked with other courts in one checkout — Pay charges all of them, and
     // they're released together. The page shows the order's total and its courts.
     let order = null;
@@ -733,6 +751,8 @@ router.get(
         payBy: b.status === "Pending" ? b.holdExpiresAt : null,
         // Phase F: a checkout is open — the page polls until the payment lands
         checkoutOpen: b.status === "Pending" && Boolean(b.checkoutId),
+        // BUG-054: the last checkout failed — `{ reason, at }` (reason: the provider's words, or null)
+        paymentFailure,
         cancelledAt: b.cancelledAt,
         cancelledBy: b.cancelledBy,
         cancelCutoffAt: changes.cutoffAt,

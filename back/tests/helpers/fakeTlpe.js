@@ -1,6 +1,7 @@
 // PLAN-012 — a fake TLPE (AltPayNet's payment gateway) for the TLPE tests: payment
-// methods, signed checkouts, /sync, refunds, and signed notifications. Point
-// TLPE_API_URL at its server.
+// methods, signed checkouts, /sync, /report, refunds, and signed notifications. Point
+// TLPE_API_URL at its server. Like the real one (BUG-054), /sync and /refund take plain
+// JSON: a body with only a signed `payload` is refused with 422.
 
 import crypto from "node:crypto";
 import http from "node:http";
@@ -18,9 +19,10 @@ export const TLPE_METHODS = [
  */
 export const fakeTlpe = ({ accounts }) => {
   const state = {
-    transactions: new Map(), // id → { id, reference, amount, option, status, account, customer, callbackUrl }
+    transactions: new Map(), // id → { id, reference, amount, option, status, message, account, customer, callbackUrl }
     refunds: [], // { transactionId, amount, partial, reason }
     calls: [],
+    syncs: [], // transaction_id of every /sync (BUG-054: how often we ask)
     refuseRefunds: false,
     count: 0,
     issued: new Map(), // option code → method name
@@ -75,6 +77,26 @@ export const fakeTlpe = ({ accounts }) => {
     });
   };
 
+  /** /sync and /refund are plain JSON, as TLPE has them — a signed-only body has no transaction_id. */
+  const notPlain = (req, body) =>
+    req.method === "POST" && ["/sync", "/refund"].includes(req.url) && (!body?.transaction_id || !body?.notify_user);
+  const refusePlain = (res) =>
+    json(res, 422, {
+      status: 422,
+      messages: { transaction_id: ["is required"], notify_user: ["is required"] },
+      data: { status_code: "ER.02.30", status_description: "Invalid client request due to 'invalid parameters'" },
+    });
+
+  /** GET /report/:id — the whole transaction, with TLPE's words for its result. */
+  const report = (res, t) => {
+    if (!t) return json(res, 404, { data: { status_code: "ER.02.30" } });
+    return json(res, 200, {
+      transaction_id: t.id,
+      payment: { amount: String(t.amount), merchant_reference_id: t.reference },
+      result: { status_code: t.status, message: t.message || null },
+    });
+  };
+
   state.server = http.createServer(async (req, res) => {
     const body = await read(req);
     state.calls.push(`${req.method} ${req.url}`);
@@ -96,8 +118,12 @@ export const fakeTlpe = ({ accounts }) => {
 
     if (req.method === "POST" && req.url === "/checkout") return checkout(res, account, body);
 
-    const data = body?.payload ? jwt.verify(body.payload, account.secret).data : body;
+    if (notPlain(req, body)) return refusePlain(res);
+    const data = body;
+    const reportOf = req.method === "GET" && req.url.match(/^\/report\/([^/]+)$/);
+    if (reportOf) return report(res, mine(decodeURIComponent(reportOf[1])));
     if (req.method === "POST" && req.url === "/sync") {
+      state.syncs.push(data.transaction_id);
       const t = mine(data?.transaction_id);
       if (!t) return json(res, 404, { status_code: "ER.10.00", status_message: "Not found" });
       return json(res, 200, { data: { transaction_id: t.id, status_code: t.status } });
@@ -117,14 +143,28 @@ export const fakeTlpe = ({ accounts }) => {
   state.pay = (id) => {
     state.transactions.get(id).status = "OK.00.00";
   };
-  /** A notification TLPE would send for this transaction, signed with `secret`. */
-  state.notification = (id, secret) => ({
-    payload: jwt.sign({ data: { transaction_id: id } }, secret, {
+  /** The payment is declined on TLPE's page (BUG-054), with TLPE's reason. */
+  state.fail = (id, message = "transaction declined (limit exceeded)") => {
+    const t = state.transactions.get(id);
+    t.status = "ER.00.00";
+    t.message = message;
+  };
+  /**
+   * A notification TLPE would send for this transaction, signed with `secret` — with
+   * its current result (code and message) unless `result` is given.
+   */
+  state.notification = (id, secret, result) => ({
+    payload: jwt.sign({ data: notificationData(id, result) }, secret, {
       algorithm: "HS256",
       issuer: "TLPE",
       audience: "TLPE Notification",
       expiresIn: 180,
     }),
   });
+  const notificationData = (id, result) => {
+    const t = state.transactions.get(id);
+    const r = result || (t ? { status_code: t.status, message: t.message || null } : null);
+    return r ? { transaction_id: id, result: r } : { transaction_id: id };
+  };
   return state;
 };
