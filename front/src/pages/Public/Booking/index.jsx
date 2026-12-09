@@ -10,6 +10,7 @@ import {
   Navigation,
   Play,
   RotateCcw,
+  Timer,
   UserX,
   Video,
 } from "lucide-react";
@@ -28,7 +29,7 @@ import CourtSlotPicker from "../../../components/CourtSlotPicker";
 import PaymentMethodPicker from "../../../components/PaymentMethodPicker";
 import { getImageUrl } from "../../../utils/upload";
 import { decodeHTML } from "../../../utils/decode-html";
-import { formatMinutes, formatPeso } from "../../../utils/dynaCam";
+import { formatDuration, formatMinutes, formatPeso } from "../../../utils/dynaCam";
 import { formatPhoneDisplay } from "../../../utils/phoneFormat";
 
 const cardStyle = {
@@ -80,6 +81,7 @@ const BookingPage = () => {
     awaitingPayment,
     paymentFailed,
     failureReason,
+    payLeft,
     payAmount,
     orderBookings,
     reconnecting,
@@ -216,6 +218,22 @@ const BookingPage = () => {
             <p className="m-0 mt-1" style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
               {courtName} · {venueName}
             </p>
+
+            {/* CR-064: the time left to pay, when it's under an hour */}
+            {booking.status === "Pending" && payLeft > 0 && payLeft < 3600 && (
+              <p
+                role="timer"
+                className="m-0 mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold tabular-nums"
+                style={{
+                  fontSize: 15,
+                  color: payLeft <= 60 ? "var(--color-error)" : "var(--color-warning)",
+                  border: "1px solid currentColor",
+                }}
+              >
+                <Timer className="size-4" />
+                {formatDuration(payLeft)} left to pay
+              </p>
+            )}
 
             {booking.status === "Pending" && awaitingPayment && (
               <p
