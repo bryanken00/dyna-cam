@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import dayjs from "dayjs";
 
 import { confirm } from "../../../store/confirmStore";
+import { usePayCountdown } from "../../../hooks/usePayCountdown";
 import { copyText } from "../../../utils/clipboard";
 import { formatPeso, hourMinutes } from "../../../utils/dynaCam";
 import { decodeHTML } from "../../../utils/decode-html";
@@ -38,6 +39,8 @@ export const useBookingPageHooks = () => {
   const navigate = useNavigate();
   const { data, isLoading, error, refetch, isFetching } = useGetMyBooking(manageToken);
   const booking = data?.data?.booking || null;
+  // CR-064: seconds left to pay; at 0 the booking is read again (the API has released it)
+  const payLeft = usePayCountdown(booking?.status === "Pending" ? booking?.payBy : null, refetch);
 
   const checkInMutation = useCheckInBooking();
   const [checkInError, setCheckInError] = useState("");
@@ -233,6 +236,7 @@ export const useBookingPageHooks = () => {
     handleCheckIn,
     isCheckingIn: checkInMutation.isPending,
     checkInError,
+    payLeft,
     // Waiting for an online payment to land (back from the checkout)
     awaitingPayment:
       checkoutReturn === "done" && !checkWindowOver && booking?.status === "Pending" && !!booking?.checkoutOpen,
