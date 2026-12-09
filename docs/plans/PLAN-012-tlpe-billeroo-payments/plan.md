@@ -416,7 +416,7 @@ These are for AltPayNet unless noted.
 - [ ] 8. **Refunds:** which methods support full and partial refunds? Does a refund need to be
   posted or reversed in Billeroo?
 - [ ] 9. **Notification retries:** how often and for how long? What reply does TLPE expect?
-- [ ] 10. **Signing:** must `/sync` and `/refund` be signed JWTs, or plain JSON?
+- [x] 10. **Signing:** must `/sync` and `/refund` be signed JWTs, or plain JSON? **Plain JSON** (2026-12-09: a signed `/sync` gets 422 `ER.02.30` "transaction_id is required"; plain answers the status). Keep `TLPE_SIGN_ALL=false`.
 - [ ] 11. **Amount format:** a number with 2 decimals, or a string? What are the minimum and
   maximum amounts per method?
 - [ ] 12. **Live credentials:** what does going live take (KYC, settlement account), and are they
@@ -446,6 +446,9 @@ These are for AltPayNet unless noted.
   pick a stable key made from the method's name (`GCASH`, `CREDIT_DEBIT_CARD`) and each checkout
   fetches a fresh code from `/options`; Billeroo's `option` is that key. The raw token is sent as
   the `Authorization` header (no `Bearer`), as in TLPE's samples.
+- 2026-12-09: First real TLPE test payments.
+  - `/sync` must be plain JSON (Open question 10): with `TLPE_SIGN_ALL=true` every read was refused (422), so a paid VISA checkout stayed Pending until the setting was turned off; the minute job then confirmed it.
+  - The test merchant's `/checkout` fails for GCash (500 `ER.01.00`) and InstaPay QR (`ER.03.00` "Error encountered in integration request") with any payload; Maya and VISA work. To raise with AltPayNet.
 - 2026-12-03: Merged into `main` after PLAN-011 (branch `merge/plan-012-tlpe`).
   - **Conflicts:** six, each resolved by keeping both sides: PLAN-011's new imports and error codes, and BUG-048's `leaveTo` next to `paymentMethod` in the Book, Open Play and Event hooks.
   - **Fixed in the merge:**
