@@ -174,11 +174,15 @@ const BookingPage = () => {
   const canChange = booking.actions.cancel || booking.actions.move;
   const cutoff = dayjs(booking.cancelCutoffAt).format("h:mm A, ddd MMM D");
   const paidOnline = booking.paymentStatus === "Paid" && booking.payMethod === "Online";
-  const cutoffText = booking.actions.cancel
-    ? paidOnline
-      ? `Cancel by ${cutoff} for a full refund.`
-      : `You can cancel until ${cutoff}.`
-    : `You can change it until ${cutoff}.`;
+  // CR-063: an unpaid booking cancels after the cut-off too (Move doesn't)
+  const cutoffText =
+    booking.actions.cancel && booking.cutoffPassed
+      ? "It isn't paid yet, so you can still cancel it to free the court."
+      : booking.actions.cancel
+        ? paidOnline
+          ? `Cancel by ${cutoff} for a full refund.`
+          : `You can cancel until ${cutoff}.`
+        : `You can change it until ${cutoff}.`;
 
   return (
     <PublicLayout wide footer="Keep this page's link — it's how you get back to your booking.">

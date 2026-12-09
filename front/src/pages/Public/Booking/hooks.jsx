@@ -114,7 +114,9 @@ export const useBookingPageHooks = () => {
       title: "Cancel this booking?",
       description: paidOnline
         ? `The court is released and your ${formatPeso(booking.price)} is refunded in full to the account you paid with.`
-        : "The court is released for others to book. This can't be undone.",
+        : booking.checkoutOpen
+          ? "The court is released for others to book. If a payment still comes through, it's refunded in full."
+          : "The court is released for others to book. This can't be undone.",
       confirmText: "Cancel booking",
       cancelText: "Keep it",
       danger: true,

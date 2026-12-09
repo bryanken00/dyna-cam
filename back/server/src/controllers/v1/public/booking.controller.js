@@ -22,6 +22,7 @@ import {
   cancelBooking,
   createBooking,
   expireHolds,
+  isUnpaidHold,
   moveBooking,
   toStartLocal,
 } from "../../../utils/bookings.js";
@@ -641,7 +642,9 @@ const canPayOnline = (b, now, payOnline) =>
 /**
  * Phase H: what the player may change themselves, and why not. Only an
  * unplayed booking, before the venue's cut-off; a cash payment is given back
- * at the desk, so that one is cancelled there; a booking moves once.
+ * at the desk, so that one is cancelled there; a booking moves once. CR-063: a
+ * booking still waiting for payment cancels any time — nothing to refund, it
+ * only frees the court.
  */
 const playerChanges = (b, now) => {
   const cutoffAt = moment
@@ -650,12 +653,14 @@ const playerChanges = (b, now) => {
     .format(FORMAT);
   const open = ["Pending", "Confirmed"].includes(b.status);
   const beforeCutoff = now < cutoffAt;
+  const unpaidHold = isUnpaidHold(b);
   return {
     cutoffAt,
     cutoffPassed: open && !beforeCutoff,
+    unpaidHold,
     paidAtDesk: Number(b.paidCash) === 1,
     movedOnce: Number(b.rescheduledCount) > 0,
-    cancel: open && beforeCutoff && Number(b.paidCash) !== 1,
+    cancel: open && (beforeCutoff || unpaidHold) && Number(b.paidCash) !== 1,
     move: open && beforeCutoff && Number(b.rescheduledCount) === 0,
   };
 };
@@ -733,6 +738,8 @@ router.get(
         cancelCutoffAt: changes.cutoffAt,
         // Phase H: why Cancel / Move may be missing — past the cut-off, paid in cash, moved once
         cutoffPassed: changes.cutoffPassed,
+        // CR-063: still waiting for payment — Cancel stays after the cut-off
+        unpaidHold: changes.unpaidHold,
         paidAtDesk: changes.paidAtDesk,
         movedOnce: changes.movedOnce,
         checkInFrom,
@@ -778,7 +785,8 @@ const changeRefusal = (b, changes, what) => {
       ? "This booking has been played"
       : `This booking is ${b.status === "NoShow" ? "a no-show" : b.status.toLowerCase()} — it can't be changed`;
   }
-  if (changes.cutoffPassed)
+  // CR-063: an unpaid hold cancels after the cut-off too
+  if (changes.cutoffPassed && !(what === "cancel" && changes.unpaidHold))
     return `It's too close to the start to ${what} it online — call the venue`;
   if (what === "cancel" && changes.paidAtDesk) {
     return "It was paid at the desk — call the venue to cancel it and get your money back";

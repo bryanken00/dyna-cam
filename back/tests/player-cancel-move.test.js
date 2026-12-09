@@ -206,6 +206,40 @@ describe("player cancel and move (PLAN-003 Phase H)", () => {
     assert.equal((await pub("POST", `/public/bookings/${b.manageToken}/cancel`)).status, 409);
   });
 
+  it("CR-063: an unpaid hold inside the cut-off still cancels — Move doesn't", async () => {
+    const soon = hoursFromNow(5);
+    const b = await deskBooking({ date: soon.slice(0, 10), startTime: soon.slice(11, 16), payment: "Hold" });
+    const p = await page(b.manageToken);
+    assert.equal(p.cutoffPassed, true);
+    assert.equal(p.unpaidHold, true);
+    assert.equal(p.actions.cancel, true);
+    assert.equal(p.actions.move, false);
+    assert.equal((await moveOptions(b.manageToken, day(4))).status, 409);
+
+    const res = await pub("POST", `/public/bookings/${b.manageToken}/cancel`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const after = await row(b.bookingId);
+    assert.equal(after.status, "Cancelled");
+    assert.equal(after.cancelledBy, "Player");
+  });
+
+  it("CR-063: once paid, a booking inside the cut-off is cancelled by the venue again", async () => {
+    const soon = hoursFromNow(5);
+    const b = await deskBooking({ date: soon.slice(0, 10), startTime: soon.slice(11, 16), payment: "Hold" });
+    // Paid online meanwhile (how the webhook leaves it)
+    await ctx.sql.query(
+      `UPDATE bookings SET status = 'Confirmed', paymentStatus = 'Paid', holdExpiresAt = NULL WHERE bookingId = ?`,
+      [b.bookingId]
+    );
+    const p = await page(b.manageToken);
+    assert.equal(p.unpaidHold, false);
+    assert.equal(p.actions.cancel, false);
+    const res = await pub("POST", `/public/bookings/${b.manageToken}/cancel`);
+    assert.equal(res.status, 409);
+    assert.match(res.body.message, /call the venue/);
+    assert.equal((await row(b.bookingId)).status, "Confirmed");
+  });
+
   it("a booking paid in cash (before CR-046) is cancelled at the desk, not online", async () => {
     // No new cash payments (CR-046) — one paid at the desk before then, as it's stored
     const b = await deskBooking({ payment: "Hold" });

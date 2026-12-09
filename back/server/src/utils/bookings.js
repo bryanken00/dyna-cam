@@ -402,6 +402,9 @@ export const recordBookingPayment = async (conn, { bookingId, accountId, note })
 
 const pesos = (amount) => `₱${Number(amount).toLocaleString("en-PH")}`;
 
+/** CR-063: still waiting for payment — the player may cancel it any time (nothing to refund). */
+export const isUnpaidHold = (booking) => booking.status === "Pending" && booking.paymentStatus === "Unpaid";
+
 /**
  * Phase H: a player may cancel or move their own booking only until the
  * venue's cut-off (cancelCutoffHours before the start). After it, the desk can.
@@ -534,8 +537,10 @@ export const cancelBooking = async (
         : `This booking is already ${booking.status === "NoShow" ? "a no-show" : booking.status.toLowerCase()}`
     );
   }
+  // CR-063: an unpaid hold cancels after the cut-off too (read under the lock, so a
+  // payment that confirmed first brings the cut-off back)
   if (asPlayer) {
-    const refused = await playerCutoffProblem(conn, booking, now, "cancel");
+    const refused = isUnpaidHold(booking) ? null : await playerCutoffProblem(conn, booking, now, "cancel");
     if (refused) return refused;
     if (booking.paymentStatus === "Paid") {
       const [cash] = await conn.execute(
