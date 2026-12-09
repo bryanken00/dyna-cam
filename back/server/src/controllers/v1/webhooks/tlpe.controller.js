@@ -17,6 +17,8 @@ import { tlpeWebhookParamsSchema, tlpeWebhookSchema } from "../../../validators/
  * Secret is a 401 and nothing changes. Even a verified one is only a hint: the
  * transaction is read back with TLPE's /sync, and only that company's venues'
  * bookings are settled (WRONG_COMPANY otherwise) — utils/bookingPayments.js.
+ * BUG-054: a verified **failed** result is taken as it says, with its reason — it
+ * changes no money (the checkout is let go; Pay opens a new one), so no /sync call.
  *
  * Every verified notification answers 200 so TLPE stops sending it; only when TLPE's
  * own API can't be reached do we answer 503, so it tries again (the minute job also
@@ -30,13 +32,21 @@ router.post(
   validateBody(tlpeWebhookSchema),
   catchAsync(async (req, res) => {
     const account = await tlpeAccountForWebhookKey(req.db, req.params.webhookKey);
-    const transactionId = account ? verifyNotification(req.body.payload, account) : null;
-    if (!transactionId) {
+    const notice = account ? verifyNotification(req.body.payload, account) : null;
+    if (!notice) {
       logger.warn("TLPE notification that doesn't verify", { ip: req.ip });
       return res.sendError("Invalid notification", 401);
     }
+    const failed =
+      notice.status === "FAILED"
+        ? { provider: "tlpe", id: notice.transactionId, status: "FAILED", paid: false, failureReason: notice.message }
+        : undefined;
     try {
-      const { outcome } = await settleInvoice(req.db, transactionId, { account, companyId: account.companyId });
+      const { outcome } = await settleInvoice(req.db, notice.transactionId, {
+        invoice: failed,
+        account,
+        companyId: account.companyId,
+      });
       return res.sendSuccess("Notification handled", { outcome });
     } catch (err) {
       if (err instanceof PaymentError && err.transient) {

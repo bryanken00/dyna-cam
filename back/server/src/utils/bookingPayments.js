@@ -51,6 +51,64 @@ export const MIN_CHECKOUT_SECONDS = 120;
 
 const fail = (status, message, code) => ({ ok: false, status, message, code });
 
+/** A checkout couldn't be opened (the provider refused or is down). CR-046: no desk to send them to. */
+export const CHECKOUT_DOWN =
+  "Online payment isn't working right now — try again in a minute, or pick another way to pay";
+
+/** BUG-054: what the player reads when their payment failed — with the provider's reason. */
+export const paymentFailedMessage = (reason) =>
+  `Your payment didn't go through${reason ? ` (${reason})` : ""} — nothing was charged. Pick a way to pay and try again.`;
+
+/**
+ * BUG-054: a checkout its provider says failed (TLPE ER.00.00 — a declined card): kept
+ * on our record with its reason (payment_checkouts.failedAt / failureReason), and let
+ * go by the booking(s), Open Play spot or tournament team still waiting on it, so
+ * their page says it didn't go through and Pay opens a new one. Holds and pay-by times
+ * stay. `companyId` (a company's own webhook): only a checkout of that company's venues.
+ * @returns {Promise<boolean>} false when it isn't a checkout we opened (for that company)
+ */
+export const recordFailedCheckout = async (db, invoice, { companyId = null } = {}) => {
+  const now = getCurrentTimestampLocal();
+  const ours = await db.query(
+    `SELECT pc.paymentCheckoutId FROM payment_checkouts pc
+     JOIN venues v ON v.venueId = pc.venueId
+     WHERE pc.provider = ? AND pc.checkoutId = ? ${companyId ? "AND v.companyId = ?" : ""}
+     ORDER BY pc.id DESC LIMIT 1`,
+    [invoice.provider, invoice.id, ...(companyId ? [companyId] : [])]
+  );
+  if (ours.length === 0) return false;
+  const reason = invoice.failureReason ? String(invoice.failureReason).slice(0, 255) : null;
+  await db.query(
+    `UPDATE payment_checkouts
+     SET failedAt = COALESCE(failedAt, ?), failureReason = COALESCE(failureReason, ?), dateUpdated = ?
+     WHERE paymentCheckoutId = ?`,
+    [now, reason, now, ours[0].paymentCheckoutId]
+  );
+  // Fixed table names: everything that pays through one checkout
+  for (const table of ["bookings", "play_signups", "tournament_teams"]) {
+    await db.query(
+      `UPDATE ${table} SET checkoutId = NULL, checkoutUrl = NULL, dateUpdated = ?
+       WHERE checkoutId = ? AND paymentStatus = 'Unpaid'`,
+      [now, invoice.id]
+    );
+  }
+  logger.info("Payment: a checkout failed", { checkoutId: invoice.id, reason });
+  return true;
+};
+
+/** BUG-054: the last checkout for these references failed → `{ reason, at }`, else null. */
+export const lastCheckoutFailure = async (db, externalIds) => {
+  const ids = externalIds.filter(Boolean);
+  if (ids.length === 0) return null;
+  const rows = await db.query(
+    `SELECT failedAt, failureReason FROM payment_checkouts
+     WHERE externalId IN (${ids.map(() => "?").join(", ")})
+     ORDER BY id DESC LIMIT 1`,
+    ids
+  );
+  return rows[0]?.failedAt ? { reason: rows[0].failureReason || null, at: rows[0].failedAt } : null;
+};
+
 /** Our reference on the Xendit invoice — the code the player already has, never an ID. */
 export const invoiceExternalId = (bookingCode) => `booking-${bookingCode}`;
 /** CR-047: an order's invoice pays several bookings at once. */
@@ -165,15 +223,15 @@ export const openCheckout = async (db, { bookingId, method = null }) => {
       customer: { name: b.playerName, email: b.email, phone: b.phone },
     });
   } catch (err) {
+    // BUG-054: what the provider answered (TLPE: its status and body), to see why
     logger.error("Payment: could not open a checkout", {
       bookingId,
+      method,
       error: err.message,
       code: err.code,
+      reply: err.reply,
     });
-    return fail(
-      502,
-      "Online payment isn't working right now — try again in a minute, or pay at the desk"
-    );
+    return fail(502, CHECKOUT_DOWN);
   }
 
   // Only while it's still waiting for payment (staff may have acted meanwhile)
@@ -248,7 +306,13 @@ export const openOrderCheckout = async (db, { orderId, method = null }) => {
       customer: { name: items[0].playerName, email: items[0].email, phone: items[0].phone },
     });
   } catch (err) {
-    logger.error("Payment: could not open an order checkout", { orderId, error: err.message, code: err.code });
+    logger.error("Payment: could not open an order checkout", {
+      orderId,
+      method,
+      error: err.message,
+      code: err.code,
+      reply: err.reply,
+    });
     return fail(502, "Online payment isn't working right now — try again in a minute");
   }
 
@@ -312,6 +376,8 @@ export const resumeCheckout = async (db, booking, { method = null } = {}) => {
     if (invoice?.status === "PROCESSING") {
       return fail(409, "Your payment is still being processed — check again in a minute");
     }
+    // BUG-054: it failed — remembered (the page says why), and Pay opens a new one
+    if (invoice?.status === "FAILED") await recordFailedCheckout(db, invoice);
     if (canReopen(invoice, { method, amount: expected })) return { ok: true, checkoutUrl: invoice.url };
     if (invoice?.status === "PENDING") await expireCheckout(invoice.id, account);
   }
@@ -394,8 +460,10 @@ const decide = async (conn, booking, invoice, now) => {
  *   already read from Xendit; the account to read it with (default: its booking's venue's
  *   company's — PLAN-008); `companyId` (a company's own webhook): the booking must be a venue
  *   of that company, or nothing changes (WRONG_COMPANY)
- * @returns {Promise<{ outcome: "NOT_PAID"|"UNKNOWN_BOOKING"|"ALREADY_RECORDED"|"CONFIRMED"
- *   |"REFUNDED"|"REFUND_FAILED", why?: string }>}
+ * BUG-054: a checkout the provider says failed is recorded (recordFailedCheckout) → FAILED.
+ *
+ * @returns {Promise<{ outcome: "NOT_PAID"|"FAILED"|"UNKNOWN_BOOKING"|"ALREADY_RECORDED"|"CONFIRMED"
+ *   |"REFUNDED"|"REFUND_FAILED", why?: string, reason?: string|null }>}
  * @throws {PaymentError} when the provider can't be asked (the webhook answers 503, it retries)
  */
 export const settleInvoice = async (db, invoiceId, { invoice: known, account, companyId = null } = {}) => {
@@ -407,6 +475,10 @@ export const settleInvoice = async (db, invoiceId, { invoice: known, account, co
       return { outcome: "UNKNOWN_BOOKING" };
     }
     invoice = await readCheckout(db, invoiceId, readWith);
+  }
+  if (invoice.status === "FAILED") {
+    const recorded = await recordFailedCheckout(db, invoice, { companyId });
+    return recorded ? { outcome: "FAILED", reason: invoice.failureReason || null } : { outcome: "UNKNOWN_BOOKING" };
   }
   if (!invoice.paid) return { outcome: "NOT_PAID" };
   const ref = invoiceRef(invoice.externalId);
@@ -433,14 +505,15 @@ const POLL_TLPE_MINUTES = 120;
 /**
  * PLAN-012, every minute (jobs/bookingMaintenance.js): TLPE's notification retries
  * aren't documented, so its checkouts opened in the last two hours that nothing has
- * paid yet are read back with /sync and settled when paid. Never throws.
+ * paid yet are read back with /sync and settled when paid — not one already known to
+ * have failed (BUG-054: TLPE limits how often /sync is called). Never throws.
  * @returns {Promise<number>} how many were settled
  */
 export const pollTlpeCheckouts = async (db, { now = getCurrentTimestampLocal(), limit = 20 } = {}) => {
   const since = moment.tz(now, FORMAT, TIMEZONE).subtract(POLL_TLPE_MINUTES, "minutes").format(FORMAT);
   const open = await db.query(
     `SELECT pc.checkoutId FROM payment_checkouts pc
-     WHERE pc.provider = 'tlpe' AND pc.dateCreated >= ?
+     WHERE pc.provider = 'tlpe' AND pc.dateCreated >= ? AND pc.failedAt IS NULL
        AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.providerRef = pc.checkoutId)
      ORDER BY pc.id DESC LIMIT ${Math.max(1, Math.min(100, Number(limit) || 20))}`,
     [since]

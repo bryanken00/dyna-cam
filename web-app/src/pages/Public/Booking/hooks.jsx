@@ -245,8 +245,13 @@ export const useBookingPageHooks = () => {
     // BUG-021: back from a checkout Xendit reports cancelled or declined. (After the
     // minute of "Checking…", a payment that hasn't shown is just "Pay now" again — it can
     // still land, and the page keeps polling while a checkout is open.)
+    // BUG-054: or the API learned the last checkout failed (TLPE comes back the same way
+    // either way) — with the provider's reason when it gave one
     paymentFailed:
-      checkoutReturn === "failed" && booking?.status === "Pending" && booking?.paymentStatus === "Unpaid",
+      booking?.status === "Pending" &&
+      booking?.paymentStatus === "Unpaid" &&
+      (checkoutReturn === "failed" || Boolean(booking?.paymentFailure)),
+    failureReason: booking?.paymentFailure?.reason || null,
     // BUG-019: Pay charges the whole order this booking was booked with
     payAmount: booking?.order?.total ?? booking?.price ?? 0,
     orderBookings: booking?.order?.bookings || [],

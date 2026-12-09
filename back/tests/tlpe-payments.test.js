@@ -448,6 +448,118 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal(refund.partial, false);
   });
 
+  // ─── BUG-054: a declined payment ──────────────────────────────────────────
+
+  const checkoutRow = async (checkoutId) =>
+    (await ctx.sql.query(`SELECT * FROM payment_checkouts WHERE checkoutId = ?`, [checkoutId]))[0][0];
+  const syncsOf = (transactionId) => tlpe.syncs.filter((id) => id === transactionId).length;
+
+  it("BUG-054: a declined payment shows on the booking page with TLPE's reason, and is asked about once", async () => {
+    const b = await bookOnline(co.a, { hours: 64 });
+    tlpe.fail(b.transactionId);
+
+    // Back from TLPE's page: the page reads the checkout, learns it failed, and says why
+    const page = (await ctx.api("GET", `/public/bookings/${b.manageToken}`)).data.booking;
+    assert.equal(page.status, "Pending");
+    assert.equal(page.checkoutOpen, false);
+    assert.deepEqual(page.paymentFailure?.reason, "transaction declined (limit exceeded)");
+    const row = await bookingRow(b.bookingCode);
+    assert.equal(row.checkoutId, null);
+    assert.equal(row.paymentStatus, "Unpaid");
+    const record = await checkoutRow(b.transactionId);
+    assert.ok(record.failedAt);
+    assert.equal(record.failureReason, "transaction declined (limit exceeded)");
+
+    // The minute job doesn't ask TLPE about it again
+    const asked = syncsOf(b.transactionId);
+    await runJob();
+    assert.equal(syncsOf(b.transactionId), asked);
+
+    // Pay again opens a new checkout; the failure is no longer shown
+    const again = await ctx.api("POST", `/public/bookings/${b.manageToken}/pay`, { body: { paymentMethod: "GCASH" } });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.notEqual(again.data.checkoutUrl, b.res.data.checkoutUrl);
+    const after = (await ctx.api("GET", `/public/bookings/${b.manageToken}`)).data.booking;
+    assert.equal(after.checkoutOpen, true);
+    assert.equal(after.paymentFailure, null);
+
+    // …and paying that one confirms the booking as usual
+    const second = again.data.checkoutUrl.split("/").pop();
+    tlpe.pay(second);
+    assert.equal((await notify(co.a, tlpe.notification(second, TLPE.a.secret))).data.outcome, "CONFIRMED");
+    assert.equal((await bookingRow(b.bookingCode)).status, "Confirmed");
+  });
+
+  it("BUG-054: a signed 'failed' notification closes the checkout without asking /sync — only for its own company", async () => {
+    const b = await bookOnline(co.a, { hours: 66 });
+    tlpe.fail(b.transactionId, "insufficient funds");
+    const asked = syncsOf(b.transactionId);
+
+    // B's URL and Secret naming A's checkout: not B's to close
+    const other = await notify(co.b, tlpe.notification(b.transactionId, TLPE.b.secret));
+    assert.equal(other.status, 200);
+    assert.equal(other.data.outcome, "UNKNOWN_BOOKING");
+    assert.equal((await bookingRow(b.bookingCode)).checkoutId, b.transactionId);
+
+    const res = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.data.outcome, "FAILED");
+    assert.equal(syncsOf(b.transactionId), asked);
+    assert.equal((await bookingRow(b.bookingCode)).checkoutId, null);
+    assert.equal((await checkoutRow(b.transactionId)).failureReason, "insufficient funds");
+  });
+
+  it("BUG-054: the status check and refunds go to TLPE as plain JSON", async () => {
+    const b = await bookOnline(co.a, { hours: 68 });
+    tlpe.pay(b.transactionId);
+    await runJob(); // /sync — the fake refuses a signed-only body, as TLPE does
+    assert.equal((await bookingRow(b.bookingCode)).status, "Confirmed");
+    const cancelled = await ctx.api("POST", `/public/bookings/${b.manageToken}/cancel`);
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
+    assert.ok(tlpe.refunds.some((r) => r.transactionId === b.transactionId));
+  });
+
+  it("BUG-054: back from a declined Open Play checkout, the player is told it didn't go through", async () => {
+    const [courts] = await ctx.sql.query(`SELECT courtId FROM courts WHERE venueId = ? ORDER BY name`, [co.a.venueId]);
+    const date = moment().tz("Asia/Manila").add(7, "days").format("YYYY-MM-DD");
+    const made = await as(co.a)("POST", "/admin/open-play/sessions", {
+      venueId: co.a.venueId,
+      title: "Declined Open Play",
+      date,
+      startTime: "18:00",
+      endTime: "21:00",
+      courtIds: courts.map((c) => c.courtId),
+      capacity: 8,
+      pricePerHead: 150,
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const playToken = made.data.shareUrl.split("/open-play/")[1];
+    const player = await newPlayer();
+    const joined = await ctx.api("POST", `/player/play/sessions/${playToken}/join`, {
+      player: player.token,
+      body: { paymentMethod: "GCASH" },
+    });
+    assert.equal(joined.status, 201, JSON.stringify(joined.body));
+    const transactionId = joined.data.checkoutUrl.split("/").pop();
+    tlpe.fail(transactionId);
+
+    const pay = (body) =>
+      ctx.api("POST", `/player/play/signups/${joined.data.signupCode}/pay`, { player: player.token, body });
+    // The page's check on the way back (no method): it failed, and why
+    const back = await pay(undefined);
+    assert.equal(back.status, 409);
+    assert.equal(back.body.code, "PAYMENT_FAILED");
+    assert.match(back.body.message, /didn't go through \(transaction declined \(limit exceeded\)\)/);
+    const [[spot]] = await ctx.sql.query(`SELECT status, checkoutId FROM play_signups WHERE signupCode = ?`, [
+      joined.data.signupCode,
+    ]);
+    assert.deepEqual([spot.status, spot.checkoutId], ["Pending", null]);
+    // Pay with a method opens a new checkout
+    const again = await pay({ paymentMethod: "GCASH" });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.notEqual(again.data.checkoutUrl, joined.data.checkoutUrl);
+  });
+
   it("disconnecting TLPE stops online booking for the company", async () => {
     const res = await as(co.b)("DELETE", "/admin/company-payments");
     assert.equal(res.status, 200);

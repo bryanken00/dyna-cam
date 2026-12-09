@@ -1,5 +1,6 @@
 // PLAN-012 — the TLPE client's pure parts (lib/payments/tlpe.js): payload signing,
-// notification checks, our reference, names and status codes.
+// notification checks (and, BUG-054, what a notification says), our reference, names and
+// status codes.
 
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
@@ -27,7 +28,7 @@ describe("TLPE client (PLAN-012)", () => {
   });
 
   it("believes a notification only when signed with this Secret, from TLPE, to TLPE Notification", () => {
-    assert.equal(tlpe.verifyNotification(notice({ data: { transaction_id: "TX1" } }), ACCOUNT), "TX1");
+    assert.equal(tlpe.verifyNotification(notice({ data: { transaction_id: "TX1" } }), ACCOUNT).transactionId, "TX1");
     assert.equal(tlpe.verifyNotification(notice({ data: { transaction_id: "TX1" } }, "other-secret"), ACCOUNT), null);
     assert.equal(
       tlpe.verifyNotification(notice({ data: { transaction_id: "TX1" } }, ACCOUNT.secret, { audience: "x" }), ACCOUNT),
@@ -62,6 +63,22 @@ describe("TLPE client (PLAN-012)", () => {
     assert.equal(tlpe.methodKey("GCash"), "GCASH");
     assert.equal(tlpe.methodKey("Credit / Debit Card"), "CREDIT_DEBIT_CARD");
     assert.equal(tlpe.methodKey("  Maya  "), "MAYA");
+  });
+
+  it("BUG-054: hands over the notification's result — code in either spelling, and TLPE's reason", () => {
+    const declined = notice({
+      data: { transaction_id: "TX2", result: { statusCode: "ER.00.00", message: "transaction declined (limit exceeded)" } },
+    });
+    assert.deepEqual(tlpe.verifyNotification(declined, ACCOUNT), {
+      transactionId: "TX2",
+      status: "FAILED",
+      statusCode: "ER.00.00",
+      message: "transaction declined (limit exceeded)",
+    });
+    const paid = notice({ data: { transaction_id: "TX3", result: { status_code: "OK.00.00" } } });
+    assert.equal(tlpe.verifyNotification(paid, ACCOUNT).status, "PAID");
+    const bare = tlpe.verifyNotification(notice({ data: { transaction_id: "TX4" } }), ACCOUNT);
+    assert.deepEqual([bare.status, bare.statusCode, bare.message], ["UNKNOWN", null, null]);
   });
 
   it("maps TLPE's status codes", () => {
