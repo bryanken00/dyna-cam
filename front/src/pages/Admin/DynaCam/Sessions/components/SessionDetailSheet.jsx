@@ -81,7 +81,9 @@ const driveVideoStatus = (video) => {
   if (video.status === "Pending") return "Being made on the box";
   if (video.status === "Uploading") return `To Google Drive ${video.uploadPercent ?? 0}%`;
   if (video.status === "Ready") {
-    return video.driveStatus === "Uploaded" ? "On Google Drive" : "Only on the venue box";
+    if (video.driveStatus === "Uploaded") return "On Google Drive";
+    // CR-065: staff deleted it from the court's Drive
+    return video.driveStatus === "Deleted" ? "Removed from Google Drive" : "Only on the venue box";
   }
   return video.status === "Expired" ? "Deleted" : video.status;
 };
@@ -91,7 +93,9 @@ const WholeVideoRow = ({ video, sessionId, canWrite, driveConnected = true }) =>
   const ready = video.status === "Ready";
   // CR-040: sent from the venue box to Google Drive; the server never has it
   const onDrive = video.delivery === "Drive";
-  const keptOnBox = onDrive && ready && video.driveStatus !== "Uploaded";
+  // CR-065: one staff removed from Drive isn't sent again
+  const keptOnBox =
+    onDrive && ready && video.driveStatus !== "Uploaded" && video.driveStatus !== "Deleted";
   const muted = { fontSize: 12, color: "var(--color-text-muted)" };
   return (
     <div className="p-3.5" style={{ borderTop: "1px solid var(--color-line)" }}>

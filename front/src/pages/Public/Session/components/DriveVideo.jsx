@@ -63,6 +63,18 @@ const DriveVideo = ({ video, label = "Open in Google Drive", qr = false }) => {
     );
   }
 
+  // CR-065: the venue deleted it from the court's Google Drive
+  if (video.status === "Ready" && video.driveState === "Removed") {
+    return (
+      <div className="flex items-start gap-2 px-4 pb-3" style={muted}>
+        <CloudOff className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--color-text-muted)" }} />
+        <p className="m-0">
+          This video was removed from Google Drive — ask the front desk.
+        </p>
+      </div>
+    );
+  }
+
   if (video.status === "Ready" && video.driveState === "NotShared") {
     return (
       <div className="flex items-start gap-2 px-4 pb-3" style={muted}>

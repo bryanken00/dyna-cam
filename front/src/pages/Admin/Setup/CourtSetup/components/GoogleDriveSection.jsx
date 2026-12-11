@@ -1,6 +1,7 @@
 import { Cloud, CloudOff, Loader2, RefreshCw, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SetupSection from "./SetupSection";
+import DeleteFromDrive from "./DeleteFromDrive";
 import StatusDot from "../../../../../components/StatusDot";
 import { confirm } from "../../../../../store/confirmStore";
 import { formatDateTime } from "../../../../../utils/dynaCam";
@@ -24,6 +25,15 @@ const Panel = ({ children }) => (
     {children}
   </div>
 );
+
+/** CR-065: "12 videos on the Drive · 3 being moved to the trash" */
+const holdingsLine = (queue) => {
+  if (!queue || queue.onDrive === undefined) return null;
+  const count = (n) => `${n} video${n === 1 ? "" : "s"}`;
+  const parts = [`${count(queue.onDrive)} on the Drive`];
+  if (queue.deleting) parts.push(`${count(queue.deleting)} being moved to the trash`);
+  return parts.join(" · ");
+};
 
 /** "3 waiting · 1 couldn't upload · last upload Nov 17, 2026 2:30 PM" */
 const queueLine = (queue) => {
@@ -146,6 +156,7 @@ const GoogleDriveSection = ({ court, canWrite }) => {
     );
   } else {
     const queue = queueLine(drive.queue);
+    const holdings = holdingsLine(drive.queue);
     body = (
       <div className="space-y-4">
         <Panel>
@@ -169,15 +180,22 @@ const GoogleDriveSection = ({ court, canWrite }) => {
               {queue}
             </div>
           )}
+          {holdings && (
+            <div className="mt-1" style={muted}>
+              {holdings}
+            </div>
+          )}
           {drive.queue?.lastError && (drive.queue.waiting > 0 || drive.queue.failed > 0) && (
             <div className="mt-1" style={muted}>
               Last problem: {drive.queue.lastError}
             </div>
           )}
-          {/* CR-017 / CR-026; CR-040: sent from the box, kept the venue's keep time */}
+          {/* CR-017 / CR-026; CR-040: sent from the box, kept the venue's keep time;
+              CR-065: or sooner, by hand below */}
           <div className="mt-1" style={muted}>
             Each video&apos;s Drive copy is moved to the Drive&apos;s trash when the
-            venue&apos;s keep time is over (Google empties the trash after 30 days).
+            venue&apos;s keep time is over, or sooner when you delete it below (Google
+            empties the trash after 30 days).
             A week of games is about 35 GB per camera — the account needs that much
             Google storage.
           </div>
@@ -218,6 +236,7 @@ const GoogleDriveSection = ({ court, canWrite }) => {
             </Button>
           </div>
         )}
+        {canWrite && <DeleteFromDrive court={court} />}
       </div>
     );
   }

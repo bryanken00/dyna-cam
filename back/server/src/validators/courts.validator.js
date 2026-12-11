@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { emptyToUndefined, queryEnum, queryEnumDefault, queryInt } from "./_helpers.js";
 import { COURT_SURFACES } from "../utils/venueFacts.js";
+import { MANUAL_DRIVE_DELETE_HOURS } from "../utils/driveKeep.js";
 
 /**
  * The court camera's RTSP URL, e.g. rtsp://user:pass@192.168.1.50:554/stream1.
@@ -115,4 +116,17 @@ export const listCourtsQuerySchema = z.object({
   status: queryEnum(["Active", "Inactive", "Deleted"]),
   sortBy: queryEnumDefault(["dateCreated", "dateUpdated", "name"], "name"),
   sortOrder: queryEnumDefault(["ASC", "DESC"], "ASC"),
+});
+
+/**
+ * CR-065 (standalone): Delete from Google Drive — the court's videos that have
+ * been on its Drive at least this many hours (24, 48, 72 or 168).
+ */
+export const deleteFromDriveSchema = z.object({
+  olderThanHours: z
+    .number()
+    .int()
+    .refine((hours) => MANUAL_DRIVE_DELETE_HOURS.includes(hours), {
+      message: `Choose ${MANUAL_DRIVE_DELETE_HOURS.join(", ")} hours`,
+    }),
 });

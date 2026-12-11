@@ -23,12 +23,15 @@ import {
   disconnectCourtDrive,
   driveQueue,
   driveSummary,
+  requestDriveDelete,
 } from "../../../utils/courtDrive.js";
+import { nudgeDriveJobs } from "../../../jobs/driveJobs.js";
 import { consentUrl, driveConfigured, signDriveState } from "../../../utils/googleDrive.js";
 import APIError, { ERROR_CODES } from "../../../utils/APIError.js";
 import { callerCompany, courtInCompany } from "../../../utils/companyScope.js";
 import {
   createCourtSchema,
+  deleteFromDriveSchema,
   listCourtsQuerySchema,
   updateCourtSchema,
 } from "../../../validators/courts.validator.js";
@@ -635,6 +638,46 @@ router.delete(
       return res.sendError("Court not found", 404);
     }
     return res.sendSuccess("Google Drive disconnected");
+  })
+);
+
+/**
+ * POST /:courtId/google-drive/delete-old  (CR-065, standalone)
+ * Body: { olderThanHours: 24 | 48 | 72 | 168 }. Moves the court's videos that
+ * have been on its Drive that long to the Drive's trash — flagged here, trashed
+ * by jobs/driveCleanup.js (nudged to start now). Players lose their Drive link
+ * to them; the automatic cleanup is unchanged.
+ */
+router.post(
+  "/:courtId/google-drive/delete-old",
+  checkPermission("venues", "courts", "write"),
+  validateBody(deleteFromDriveSchema),
+  catchAsync(async (req, res) => {
+    const rows = await req.db.query(
+      `SELECT c.courtId, c.driveRefreshToken FROM courts c
+       JOIN venues v ON v.venueId = c.venueId AND v.status != 'Deleted' AND v.companyId = ?
+       WHERE c.courtId = ? AND c.status != 'Deleted'
+       LIMIT 1`,
+      [callerCompany(req), req.params.courtId]
+    );
+    if (rows.length === 0) {
+      return res.sendError("Court not found", 404);
+    }
+    if (!driveConfigured() || !rows[0].driveRefreshToken) {
+      throw new APIError(
+        "This court's Google Drive isn't connected",
+        409,
+        ERROR_CODES.INVALID_STATUS
+      );
+    }
+    const queued = await requestDriveDelete(req.db, req.params.courtId, req.body.olderThanHours);
+    if (queued > 0) nudgeDriveJobs();
+    return res.sendSuccess(
+      queued > 0
+        ? `${queued} video${queued === 1 ? "" : "s"} going to the Drive's trash`
+        : "Nothing on the Drive is that old",
+      { queued }
+    );
   })
 );
 

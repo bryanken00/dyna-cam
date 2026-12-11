@@ -61,6 +61,16 @@ export const disconnectCourtDriveApi = async (courtId) => {
   return response.data;
 };
 
+// CR-065 (standalone): move the court's videos that have been on its Drive at
+// least `olderThanHours` (24, 48, 72 or 168) to the Drive's trash → { queued }
+export const deleteFromCourtDriveApi = async ({ courtId, olderThanHours }) => {
+  const response = await api.post(
+    `/api/v1/admin/courts/${courtId}/google-drive/delete-old`,
+    { olderThanHours },
+  );
+  return response.data;
+};
+
 export const deleteCourtApi = async (courtId) => {
   const response = await api.delete(`/api/v1/admin/courts/${courtId}`);
   return response.data;

@@ -2,6 +2,8 @@ import { getCurrentTimestampLocal } from "./dateUtils.js";
 import { decryptSecret, encryptSecret } from "./crypto/secretBox.js";
 import { driveConfigured, revokeToken } from "./googleDrive.js";
 import { resendFromBox } from "./boxVideos.js";
+import { hoursAgoLocal, MANUAL_DRIVE_DELETE_HOURS } from "./driveKeep.js";
+import { DRIVE_DELETE_MAX_ATTEMPTS } from "../jobs/driveCleanup.js";
 
 /**
  * A court's Google Drive connection (CR-001): connect, change, disconnect, and
@@ -36,8 +38,92 @@ export const driveSummary = (row, queue = null) => {
 };
 
 /**
- * Upload counts for one court: waiting, given up, and the latest upload.
- * @returns {Promise<{ waiting: number, failed: number, lastUploadedAt: string|null, lastError: string|null }>}
+ * CR-065: the court's videos whose copy is in its Drive now (replays and
+ * whole-game videos / saves), with when it got there. Needs (courtId, courtId).
+ */
+const ON_DRIVE = `
+  SELECT COALESCE(driveUploadedAt, dateCreated) AS onDriveSince,
+         driveDeleteRequestedAt, driveDeleteAttempts
+  FROM clips WHERE courtId = ? AND driveStatus = 'Uploaded' AND driveFileId IS NOT NULL
+  UNION ALL
+  SELECT COALESCE(sv.driveUploadedAt, sv.dateCreated), sv.driveDeleteRequestedAt,
+         sv.driveDeleteAttempts
+  FROM session_videos sv JOIN recording_sessions s ON s.sessionId = sv.sessionId
+  WHERE s.courtId = ? AND sv.driveStatus = 'Uploaded' AND sv.driveFileId IS NOT NULL`;
+
+/**
+ * A copy staff asked to delete that's still being worked on (alias-free).
+ * One that gave up counts as on the Drive again, so it can be asked for again.
+ */
+const BEING_DELETED = `(driveDeleteRequestedAt IS NOT NULL
+  AND driveDeleteAttempts < ${DRIVE_DELETE_MAX_ATTEMPTS})`;
+
+/**
+ * CR-065: what the court's Drive holds — how many copies, how many of them
+ * each Delete from Google Drive range would take, and how many are on their
+ * way to the trash.
+ * @returns {Promise<{ onDrive: number, deleting: number, olderThan: Record<number, number> }>}
+ */
+const driveHoldings = async (db, courtId) => {
+  const ranges = MANUAL_DRIVE_DELETE_HOURS.map(
+    (hours) => `SUM(NOT ${BEING_DELETED} AND onDriveSince <= ?) AS h${hours}`
+  );
+  const [row] = await db.query(
+    `SELECT SUM(NOT ${BEING_DELETED}) AS onDrive, SUM(${BEING_DELETED}) AS deleting,
+            ${ranges.join(", ")}
+     FROM (${ON_DRIVE}) items`,
+    [...MANUAL_DRIVE_DELETE_HOURS.map(hoursAgoLocal), courtId, courtId]
+  );
+  return {
+    onDrive: Number(row?.onDrive || 0),
+    deleting: Number(row?.deleting || 0),
+    olderThan: Object.fromEntries(
+      MANUAL_DRIVE_DELETE_HOURS.map((hours) => [hours, Number(row?.[`h${hours}`] || 0)])
+    ),
+  };
+};
+
+/**
+ * CR-065 (standalone): staff move the court's Drive copies that have been on
+ * the Drive at least `hours` to the Drive's trash. Only flags them —
+ * jobs/driveCleanup.js trashes them (with its retries, and waiting while the
+ * court needs reconnecting), then each game's folder once it's empty.
+ *
+ * @param {number} hours - one of MANUAL_DRIVE_DELETE_HOURS
+ * @returns {Promise<number>} how many copies were flagged
+ */
+export const requestDriveDelete = async (db, courtId, hours) => {
+  const now = getCurrentTimestampLocal();
+  const cutoff = hoursAgoLocal(hours);
+  // A copy whose earlier delete gave up starts its attempts again. Single-table
+  // UPDATEs set left to right: driveError reads driveDeleteAttempts before it
+  // is reset (a multi-table UPDATE wouldn't promise that order).
+  const SET = `
+    driveError = IF(driveDeleteAttempts >= ${DRIVE_DELETE_MAX_ATTEMPTS}, NULL, driveError),
+    driveDeleteAttempts = IF(driveDeleteAttempts >= ${DRIVE_DELETE_MAX_ATTEMPTS}, 0, driveDeleteAttempts),
+    driveDeleteRequestedAt = ?, dateUpdated = ?`;
+  const DUE = `driveStatus = 'Uploaded' AND driveFileId IS NOT NULL
+    AND COALESCE(driveUploadedAt, dateCreated) <= ?
+    AND (driveDeleteRequestedAt IS NULL OR driveDeleteAttempts >= ${DRIVE_DELETE_MAX_ATTEMPTS})`;
+
+  const clips = await db.query(`UPDATE clips SET ${SET} WHERE courtId = ? AND ${DUE}`, [
+    now,
+    now,
+    courtId,
+    cutoff,
+  ]);
+  const videos = await db.query(
+    `UPDATE session_videos SET ${SET}
+     WHERE sessionId IN (SELECT sessionId FROM recording_sessions WHERE courtId = ?) AND ${DUE}`,
+    [now, now, courtId, cutoff]
+  );
+  return (clips.affectedRows || 0) + (videos.affectedRows || 0);
+};
+
+/**
+ * Upload counts for one court: waiting, given up, and the latest upload —
+ * and (CR-065) what its Drive holds, from `driveHoldings`.
+ * @returns {Promise<{ waiting: number, failed: number, lastUploadedAt: string|null, lastError: string|null, onDrive: number, deleting: number, olderThan: Record<number, number> }>}
  */
 export const driveQueue = async (db, courtId) => {
   // Replays (clips) and whole-game videos (CR-003) of the court, together
@@ -68,6 +154,7 @@ export const driveQueue = async (db, courtId) => {
     failed: Number(counts?.failed || 0),
     lastUploadedAt: counts?.lastUploadedAt || null,
     lastError: errors[0]?.driveError || null,
+    ...(await driveHoldings(db, courtId)),
   };
 };
 

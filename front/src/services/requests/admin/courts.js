@@ -15,6 +15,7 @@ import {
   requestCourtPreviewApi,
   connectCourtDriveApi,
   disconnectCourtDriveApi,
+  deleteFromCourtDriveApi,
   deleteCourtApi,
 } from "../../api/admin/courts";
 
@@ -154,6 +155,25 @@ export const useDisconnectCourtDrive = () => {
     onError: (error) => {
       toast.error(
         error.response?.data?.message || "Failed to disconnect Google Drive",
+      );
+    },
+  });
+};
+
+// Mutation: CR-065 — delete the court's older videos from its Google Drive
+export const useDeleteFromCourtDrive = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: deleteFromCourtDriveApi,
+    onSuccess: (response) => {
+      toast.success(response?.message || "Deleting from Google Drive");
+      queryClient.invalidateQueries({ queryKey: ["courts"] });
+      queryClient.invalidateQueries({ queryKey: ["sessions"] });
+    },
+    onError: (error) => {
+      toast.error(
+        error.response?.data?.message || "Couldn't delete from Google Drive",
       );
     },
   });

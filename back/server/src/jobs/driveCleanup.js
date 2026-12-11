@@ -6,7 +6,9 @@ import { accessToken, DriveAuthError, driveConfigured, trashFile } from "../util
 
 /**
  * CR-017 / CR-026: a video's Google Drive copy goes DRIVE_KEEP_DAYS (2) after
- * the video was saved — or sooner, once its server copy expired.
+ * the video was saved — or sooner, once its server copy expired. CR-065
+ * (standalone): also as soon as staff ask for it (`driveDeleteRequestedAt`,
+ * Admin → court setup → Google Drive → Delete from Google Drive).
  *
  * jobs/clipMaintenance.js expires a video after the venue's days (7 by
  * default): status Expired, server files deleted. This pass moves a Drive copy
@@ -40,14 +42,19 @@ const minutesFromNow = (minutes) => moment().tz(TIMEZONE).add(minutes, "minutes"
 const COURT_CONNECTED = `c.driveStatus = 'Connected' AND c.driveRefreshToken IS NOT NULL
   AND c.status != 'Deleted'`;
 
-/** A video (alias `a`) whose Drive copy is due: past its Drive days (1st ?) or expired. */
-const driveDue = (a) => `(${a}.status = 'Expired' OR ${a}.dateCreated <= ?)`;
+/**
+ * A video (alias `a`) whose Drive copy is due: past its Drive days (1st ?),
+ * expired, or (CR-065) staff asked for it to go.
+ */
+const driveDue = (a) =>
+  `(${a}.status = 'Expired' OR ${a}.dateCreated <= ? OR ${a}.driveDeleteRequestedAt IS NOT NULL)`;
 /**
  * CR-040: a video the venue box sent to Drive itself — Drive is the players'
  * only copy, so it stays the venue's keep time (until it expires), not 2 days.
  */
 const sessionVideoDriveDue = (a) =>
-  `(${a}.status = 'Expired' OR (${a}.delivery = 'Server' AND ${a}.dateCreated <= ?))`;
+  `(${a}.status = 'Expired' OR (${a}.delivery = 'Server' AND ${a}.dateCreated <= ?)
+    OR ${a}.driveDeleteRequestedAt IS NOT NULL)`;
 
 /** Videos whose Drive copy is due and still there: replays and whole-game videos / saves. */
 const KINDS = [

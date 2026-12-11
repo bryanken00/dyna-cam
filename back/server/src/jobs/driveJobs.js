@@ -10,7 +10,7 @@ import { runDriveEmails } from "./driveEmails.js";
  * 1. CR-018: email each finished, paid game's Drive link to its player
  *    (jobs/driveEmails.js);
  * 2. CR-017 / CR-026: move Drive copies to the trash once their keep time is
- *    over (jobs/driveCleanup.js).
+ *    over, or (CR-065) once staff asked for it (jobs/driveCleanup.js).
  */
 const INTERVAL_MS = 30 * 1000;
 
@@ -30,6 +30,18 @@ export const runDriveJobs = async (db) => {
   }
 };
 
+/** The scheduled runner, while scheduleDriveJobs is on (not in tests). */
+let scheduledRun = null;
+
+/**
+ * CR-065: start a pass now rather than at the next tick — after staff ask to
+ * delete from a court's Drive. Nothing when the jobs aren't scheduled, or a
+ * pass is already running.
+ */
+export const nudgeDriveJobs = () => {
+  scheduledRun?.();
+};
+
 /**
  * Run every `intervalMs`, one pass at a time. Returns a function that stops it.
  * @param {import("../../config/database.js").default} db
@@ -44,7 +56,11 @@ export const scheduleDriveJobs = (db, intervalMs = INTERVAL_MS) => {
     });
   };
   run();
+  scheduledRun = run;
   const timer = setInterval(run, intervalMs);
   timer.unref(); // never keep the process alive just for this
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    if (scheduledRun === run) scheduledRun = null;
+  };
 };

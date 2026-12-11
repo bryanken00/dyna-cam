@@ -223,6 +223,10 @@ describe("Google Drive per court", () => {
         failed: 0,
         lastUploadedAt: null,
         lastError: null,
+        // CR-065: what the Drive holds, for Delete from Google Drive
+        onDrive: 0,
+        deleting: 0,
+        olderThan: { 24: 0, 48: 0, 72: 0, 168: 0 },
       });
       assert.doesNotMatch(JSON.stringify(shown), /refresh-/);
 
@@ -552,6 +556,142 @@ describe("Google Drive per court", () => {
         [home.courtId]
       );
       assert.ok(!google.state.files.get(driveFolderId).trashed);
+    });
+  });
+
+  // CR-065 (standalone): staff delete a court's older Drive copies by hand
+  describe("deleting from Drive by hand (CR-065)", () => {
+    let courtId;
+    const newCourt = async (name, ip) =>
+      (
+        await call("POST", "/admin/courts", {
+          venueId: home.venueId,
+          name,
+          cameraRtspUrl: `rtsp://u:p@${ip}:554/stream1`,
+        })
+      ).data.courtId;
+    const deleteOld = (olderThanHours, id = courtId, who = admin) =>
+      call("POST", `/admin/courts/${id}/google-drive/delete-old`, { olderThanHours }, who);
+    const holdings = async () => (await court(courtId)).googleDrive.queue;
+    /** The video reached Drive `hours` ago. */
+    const onDriveSince = (sessionVideoId, hours) =>
+      ctx.sql.query(
+        `UPDATE session_videos
+         SET driveUploadedAt = DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+08:00'),
+                                        INTERVAL ? MINUTE)
+         WHERE sessionVideoId = ?`,
+        [hours * 60, sessionVideoId]
+      );
+    const deleteRow = async (sessionVideoId) =>
+      (
+        await ctx.sql.query(
+          `SELECT driveStatus, driveFileId, driveDeleteRequestedAt, driveDeleteAttempts, driveError
+           FROM session_videos WHERE sessionVideoId = ?`,
+          [sessionVideoId]
+        )
+      )[0][0];
+    const games = {};
+
+    before(async () => {
+      courtId = await newCourt("Court 9", "10.0.0.9");
+      await connect("carol@club.test", courtId);
+      games.old = await sentGame(courtId);
+      games.recent = await sentGame(courtId);
+      await onDriveSince(games.old.sessionVideoId, 25);
+    });
+
+    it("shows what the court's Drive holds, by how long it's been there", async () => {
+      assert.deepEqual(
+        await holdings().then(({ onDrive, deleting, olderThan }) => ({
+          onDrive,
+          deleting,
+          olderThan,
+        })),
+        {
+          onDrive: 2,
+          deleting: 0,
+          olderThan: { 24: 1, 48: 0, 72: 0, 168: 0 },
+        }
+      );
+    });
+
+    it("moves only the chosen range to the Drive's trash, then the game's folder", async () => {
+      const res = await deleteOld(24);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(res.data.queued, 1);
+      let queue = await holdings();
+      assert.equal(queue.deleting, 1);
+      assert.equal(queue.onDrive, 1);
+      assert.equal((await deleteOld(24)).data.queued, 0, "already on its way");
+
+      const oldFile = (await deleteRow(games.old.sessionVideoId)).driveFileId;
+      const recentFile = (await deleteRow(games.recent.sessionVideoId)).driveFileId;
+      const [[{ driveFolderId }]] = await ctx.sql.query(
+        `SELECT driveFolderId FROM recording_sessions WHERE sessionId = ?`,
+        [games.old.sessionId]
+      );
+      const tally = await runDriveCleanup(db);
+      assert.equal(tally.trashed, 1);
+      assert.equal(tally.folder, 1);
+
+      assert.equal((await deleteRow(games.old.sessionVideoId)).driveStatus, "Deleted");
+      assert.equal(google.state.files.get(oldFile).trashed, true);
+      assert.equal(google.state.files.get(driveFolderId).trashed, true);
+      assert.equal((await deleteRow(games.recent.sessionVideoId)).driveStatus, "Uploaded");
+      assert.equal(google.state.files.get(recentFile).trashed, undefined, "newer one stays");
+
+      const page = await sessionPage(games.old.shareToken);
+      assert.equal(page.videos[0].driveState, "Removed");
+      assert.equal(page.videos[0].driveUrl, null);
+      assert.equal((await sessionPage(games.recent.shareToken)).videos[0].driveState, "OnDrive");
+
+      queue = await holdings();
+      assert.equal(queue.onDrive, 1);
+      assert.equal(queue.deleting, 0);
+    });
+
+    it("takes a copy whose earlier delete gave up again", async () => {
+      const game = await sentGame(courtId);
+      await onDriveSince(game.sessionVideoId, 49);
+      await ctx.sql.query(
+        `UPDATE session_videos
+         SET driveDeleteRequestedAt = driveUploadedAt, driveDeleteAttempts = 8,
+             driveError = 'Not deleted from Drive: gone wrong'
+         WHERE sessionVideoId = ?`,
+        [game.sessionVideoId]
+      );
+      const queue = await holdings();
+      assert.equal(queue.deleting, 0, "given up — not shown as being deleted");
+      assert.equal(queue.olderThan[48], 1);
+
+      assert.equal((await deleteOld(48)).data.queued, 1);
+      const row = await deleteRow(game.sessionVideoId);
+      assert.equal(row.driveDeleteAttempts, 0);
+      assert.equal(row.driveError, null);
+      assert.ok(row.driveDeleteRequestedAt);
+
+      await runDriveCleanup(db);
+      assert.equal((await deleteRow(game.sessionVideoId)).driveStatus, "Deleted");
+    });
+
+    it("refuses read-only staff, other ranges, and a court without Drive", async () => {
+      assert.equal((await deleteOld(24, courtId, viewer)).status, 403);
+      assert.equal((await deleteOld(12)).status, 400);
+      assert.equal((await deleteOld("24")).status, 400);
+      const plain = await newCourt("Court 10", "10.0.0.10");
+      assert.equal((await deleteOld(24, plain)).status, 409);
+    });
+
+    it("is a 404 for a deleted court and another company's court", async () => {
+      const gone = await newCourt("Court 11", "10.0.0.11");
+      await connect("dave@club.test", gone);
+      assert.equal((await call("DELETE", `/admin/courts/${gone}`)).status, 200);
+      assert.equal((await deleteOld(24, gone)).status, 404);
+
+      const other = (await ctx.createCompany("Drive Rivals")).owner;
+      const res = await deleteOld(168, courtId, other);
+      assert.equal(res.status, 404);
+      assert.equal((await holdings()).deleting, 0, "nothing flagged");
     });
   });
 

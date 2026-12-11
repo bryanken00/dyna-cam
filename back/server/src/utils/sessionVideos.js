@@ -15,13 +15,16 @@
 
 /**
  * CR-040: where a box-sent video is for players — Uploading (to Drive), OnDrive,
- * NotShared (kept at the venue only: no usable Drive), Expired; null for a
- * video the API holds.
+ * NotShared (kept at the venue only: no usable Drive), Removed (CR-065: staff
+ * deleted it from the Drive), Expired; null for a video the API holds.
  */
 const driveStateOf = (row) => {
   if (row.delivery !== "Drive") return null;
   if (row.status === "Expired") return "Expired";
-  if (row.status === "Ready") return row.driveStatus === "Uploaded" ? "OnDrive" : "NotShared";
+  if (row.status === "Ready") {
+    if (row.driveStatus === "Uploaded") return "OnDrive";
+    return row.driveStatus === "Deleted" ? "Removed" : "NotShared";
+  }
   if (row.status === "Uploading" && row.driveStatus === "Uploading") return "Uploading";
   return null;
 };
