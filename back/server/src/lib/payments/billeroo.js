@@ -1,3 +1,4 @@
+import { moment } from "../../utils/dateUtils.js";
 import { PaymentError, readJson } from "./errors.js";
 
 /**
@@ -11,12 +12,20 @@ import { PaymentError, readJson } from "./errors.js";
  *   200 → data { reference, statusCode "OK.00.05", statusDescription "Payment Posted" }
  *   400 / 401 / 422 (messages) → refused
  *
+ * BUG-055: Billeroo reads its dates as UTC (a Manila time looks 8 hours ahead and is
+ * refused, "Must be a date in the past or in the present."), so the Manila times we
+ * keep are sent in UTC.
+ *
  * jobs/billerooPosts.js queues and retries; this file only makes the call.
  * BILLEROO_API_URL points it at a fake server in tests.
  */
 
 const API_URL = () => (process.env.BILLEROO_API_URL || "https://fs-api.billeroo.com").replace(/\/+$/, "");
 const REQUEST_TIMEOUT_MS = 15000;
+const FORMAT = "YYYY-MM-DD HH:mm:ss";
+
+/** "2026-12-09 13:48:50" (Manila) → "2026-12-09 05:48:50" (UTC), as Billeroo reads it. */
+export const billerooDate = (manila) => moment.tz(manila, FORMAT, "Asia/Manila").utc().format(FORMAT);
 const POSTED = "OK.00.05";
 
 export class BillerooError extends PaymentError {
@@ -62,8 +71,8 @@ export const postTransaction = async (payment, account) => {
           sku: payment.sku || "",
           billAmount: payment.billAmount,
           serviceFee: payment.serviceFee || 0,
-          paymentDate: payment.paymentDate,
-          postingDate: payment.postingDate,
+          paymentDate: billerooDate(payment.paymentDate),
+          postingDate: billerooDate(payment.postingDate),
           option: payment.option || "",
         },
         customParameters: {},

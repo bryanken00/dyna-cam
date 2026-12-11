@@ -257,6 +257,11 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal(sent.payment.sku, "DGS-COURT");
     assert.equal(sent.payment.option, "GCASH");
     assert.match(sent.payment.paymentDate, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    // BUG-055: in UTC — the payment's Manila time, 8 hours back
+    const { moment: m } = await ctx.importFromBack("server/src/utils/dateUtils.js");
+    const paidAtUtc = m.tz((await postOf(b.transactionId)).paymentDate, "YYYY-MM-DD HH:mm:ss", "Asia/Manila").utc();
+    assert.equal(sent.payment.paymentDate, paidAtUtc.format("YYYY-MM-DD HH:mm:ss"));
+    assert.ok(Date.parse(`${sent.payment.postingDate.replace(" ", "T")}Z`) <= Date.now(), sent.payment.postingDate);
 
     // Again: recorded once, posted once
     const again = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
