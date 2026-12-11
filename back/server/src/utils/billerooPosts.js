@@ -104,7 +104,7 @@ export const sendBillerooPost = async (db, billerooPostId, { now = getCurrentTim
         billAmount: Number(post.billAmount),
         serviceFee: account.serviceFee,
         paymentDate: post.paymentDate,
-        postingDate: now,
+        postingDate: getCurrentTimestampLocal(), // the real moment it is sent, never the job's clock (BUG-055)
         option: post.paymentOption,
       },
       account
