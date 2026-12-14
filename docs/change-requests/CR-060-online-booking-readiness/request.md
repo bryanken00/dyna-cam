@@ -1,6 +1,6 @@
 # CR-060 · Venue booking settings: say what's stopping online booking
 
-> **Status:** In progress (built 2026-12-03 on `cr/review-2026-12-03-player`; to be seen in Admin and signed off) · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** S
+> **Status:** Done · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** S
 > **Checklist:** [checklist.md](checklist.md) · **Related:** PLAN-003 (court booking), CR-030 (the `/book` directory), PLAN-008 phase C (each company's own Xendit), CR-046 (pay online to reserve)
 
 ## Requested change

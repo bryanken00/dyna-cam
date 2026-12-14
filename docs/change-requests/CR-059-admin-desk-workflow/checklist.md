@@ -34,5 +34,5 @@
 - [x] `cd back && npm run lint && npm test` passes — 723 tests
 - [x] `cd front && npm run lint && npm run build` passes — 9 older lint warnings
 - [x] Changelog entry added (`ref: CR-059`) — `2026-12-03-admin-desk-workflow.md`
-- [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] Requester shown the result and signed off — bryanken00, 2026-12-14
+- [x] `request.md` status set to `Done`

@@ -32,5 +32,5 @@
 - [x] `cd back && npm run lint && npm test` passes — 710 tests; `player-sign-in.test.js` › "lists the player's bookings" fails in the last minutes of an hour (books the current hour; fails the same without this change) — passes once the hour turns
 - [x] `cd web-app && npm run lint && npm run build` passes
 - [x] Changelog entry added (`ref: CR-057`) — added to `2026-11-26-pick-hours-multi-court.md` (CR-047, not yet released)
-- [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] Requester shown the result and signed off — bryanken00, 2026-12-14
+- [x] `request.md` status set to `Done`
