@@ -1,6 +1,6 @@
 # CR-063 · Cancel an unpaid booking any time
 
-> **Status:** In progress · **Requested:** 2026-12-09 · **Requested by:** bryanken00, DGSI · **Size:** S
+> **Status:** Done · **Requested:** 2026-12-09 · **Requested by:** bryanken00, DGSI · **Size:** S
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** — · **Related:** PLAN-003 (Phase H, player cancel and move), CR-046 (online payment only), PLAN-012 (TLPE)
 
 ## Requested change

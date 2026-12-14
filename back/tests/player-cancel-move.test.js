@@ -54,6 +54,15 @@ describe("player cancel and move (PLAN-003 Phase H)", () => {
   const day = (daysAhead) => moment().tz("Asia/Manila").add(daysAhead, "days").format("YYYY-MM-DD");
   const hoursFromNow = (hours) =>
     moment().tz("Asia/Manila").startOf("hour").add(hours, "hours").format(FORMAT);
+  /** A start inside the 24 h cut-off that is also inside 06:00–23:00, whenever the tests run. */
+  const soonInsideHours = () => {
+    for (let h = 3; h < 24; h += 1) {
+      const start = hoursFromNow(h);
+      const hour = Number(start.slice(11, 13));
+      if (hour >= 6 && hour <= 21) return start;
+    }
+    throw new Error("no hour inside the cut-off and opening hours");
+  };
 
   const row = async (bookingId) =>
     (await ctx.sql.query(`SELECT * FROM bookings WHERE bookingId = ?`, [bookingId]))[0][0];
@@ -172,7 +181,7 @@ describe("player cancel and move (PLAN-003 Phase H)", () => {
     assert.equal(p.cutoffPassed, false);
 
     // Inside the 24 h cut-off
-    const soon = hoursFromNow(5);
+    const soon = soonInsideHours();
     const late = await deskBooking({
       date: soon.slice(0, 10),
       startTime: soon.slice(11, 16),
@@ -207,7 +216,7 @@ describe("player cancel and move (PLAN-003 Phase H)", () => {
   });
 
   it("CR-063: an unpaid hold inside the cut-off still cancels — Move doesn't", async () => {
-    const soon = hoursFromNow(5);
+    const soon = soonInsideHours();
     const b = await deskBooking({ date: soon.slice(0, 10), startTime: soon.slice(11, 16), payment: "Hold" });
     const p = await page(b.manageToken);
     assert.equal(p.cutoffPassed, true);
@@ -224,7 +233,7 @@ describe("player cancel and move (PLAN-003 Phase H)", () => {
   });
 
   it("CR-063: once paid, a booking inside the cut-off is cancelled by the venue again", async () => {
-    const soon = hoursFromNow(5);
+    const soon = soonInsideHours();
     const b = await deskBooking({ date: soon.slice(0, 10), startTime: soon.slice(11, 16), payment: "Hold" });
     // Paid online meanwhile (how the webhook leaves it)
     await ctx.sql.query(
@@ -238,6 +247,72 @@ describe("player cancel and move (PLAN-003 Phase H)", () => {
     assert.equal(res.status, 409);
     assert.match(res.body.message, /call the venue/);
     assert.equal((await row(b.bookingId)).status, "Confirmed");
+  });
+
+  it("CR-063: an unpaid online booking cancelled inside the cut-off frees the court; a payment that still lands is refunded", async () => {
+    const soon = soonInsideHours();
+    const courtId = await newCourt();
+    const link = await call("POST", `/admin/booking-settings/${home.venueId}/link`);
+    const token = link.data.bookingUrl.split("/book/")[1];
+    const court = (await pub("GET", `/public/book/${token}`)).data.courts.find(
+      (c) => c.name === `Court ${courtNo}`
+    );
+    const booked = await bookAsPlayer(`/public/book/${token}/bookings`, {
+      courtKey: court.key,
+      date: soon.slice(0, 10),
+      startTime: soon.slice(11, 16),
+      durationMinutes: 60,
+      payMethod: "Online",
+    });
+    assert.equal(booked.status, 201, JSON.stringify(booked.body));
+    const { manageToken } = booked.data;
+    const invoiceId = booked.data.checkoutUrl.split("/").pop();
+    const [[{ bookingId, price }]] = await ctx.sql.query(
+      `SELECT bookingId, price FROM bookings WHERE manageToken = ?`,
+      [manageToken]
+    );
+
+    // Waiting for payment, inside the cut-off: Cancel is offered, Move isn't
+    const p = await page(manageToken);
+    assert.equal(p.cutoffPassed, true);
+    assert.equal(p.unpaidHold, true);
+    assert.equal(p.actions.cancel, true);
+    assert.equal(p.actions.move, false);
+
+    const res = await pub("POST", `/public/bookings/${manageToken}/cancel`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal((await row(bookingId)).status, "Cancelled");
+    assert.equal(xendit.invoices.get(invoiceId).status, "EXPIRED");
+
+    // The court is free again: the same hour books at the desk
+    const desk = await call("POST", "/admin/bookings", {
+      courtId,
+      date: soon.slice(0, 10),
+      startTime: soon.slice(11, 16),
+      durationMinutes: 60,
+      playerName: "Walk-in",
+      payment: "Free",
+    });
+    assert.equal(desk.status, 201, JSON.stringify(desk.body));
+
+    // The player's payment went through as the cancel ran: it comes back in full
+    xendit.pay(invoiceId);
+    const hook = await ctx.api("POST", "/webhooks/xendit", {
+      body: { id: invoiceId },
+      headers: { "x-callback-token": XENDIT_TEST_CALLBACK_TOKEN },
+    });
+    assert.equal(hook.data.outcome, "REFUNDED", JSON.stringify(hook.body));
+    const after = await row(bookingId);
+    assert.equal(after.status, "Cancelled");
+    assert.equal(after.paymentStatus, "Unpaid");
+    const [payments] = await ctx.sql.query(
+      `SELECT status, amount, providerRefundRef FROM payments WHERE bookingId = ?`,
+      [bookingId]
+    );
+    assert.equal(payments.length, 1);
+    assert.equal(payments[0].status, "Refunded");
+    const refund = xendit.refunds.get(payments[0].providerRefundRef);
+    assert.equal(Number(refund.amount), Number(price));
   });
 
   it("a booking paid in cash (before CR-046) is cancelled at the desk, not online", async () => {
