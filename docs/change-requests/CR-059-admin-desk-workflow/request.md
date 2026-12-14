@@ -1,6 +1,6 @@
 # CR-059 · Admin desk workflow: remember where I was, find things faster, tablet-friendly
 
-> **Status:** In progress · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
+> **Status:** Done · **Requested:** 2026-12-03 · **Requested by:** bryanken00, DGSI · **Size:** M
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-011](../../plans/PLAN-011-system-review-fixes/plan.md) · **Related:** PLAN-003 (bookings), PLAN-009 phases E–F (tournaments, clubs), [system review 2026-12-03](../../system-review-2026-12-03.md)
 
 ## Requested change

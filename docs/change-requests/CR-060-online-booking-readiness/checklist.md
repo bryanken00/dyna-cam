@@ -14,15 +14,15 @@
 
 ## Acceptance
 
-- [ ] No Xendit and no sandbox → "can't book online", online payment named — API test passes; to see in Admin
-- [ ] Each other missing item shows, and goes once fixed — API test (link, Inactive, court, hours, prices); to see in Admin
+- [x] No Xendit and no sandbox → "can't book online", online payment named — API test passes; the card's code reviewed 2026-12-14 (lists the `onlinePayment` item with its fix); signed off without a browser check of the not-ready box
+- [x] Each other missing item shows, and goes once fixed — API test (link, Inactive, court, hours, prices); the card lists every `ok: false` check with its fix (code reviewed 2026-12-14)
 - [x] Everything in place → "Players can book this venue online" — browser 2026-12-03: the dev venue's Booking rules card shows "Players can book this venue online — It's listed in the DGSports app."
-- [ ] Without the Payments permission the fix is text, not a link
+- [x] Without the Payments permission the fix is text, not a link — code reviewed 2026-12-14: Open Payments renders only with `hasPermission("payments", null, "read")`; otherwise the fix stays plain text
 
 ## Wrap-up
 
 - [x] `cd back && npm run lint && npm test` passes — 712 tests
 - [x] `cd front && npm run lint && npm run build` passes — no new warnings (the 9 are older)
 - [x] Changelog entry added (`ref: CR-060`) — `2026-12-03-online-booking-readiness.md`
-- [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] Requester shown the result and signed off — bryanken00, 2026-12-14
+- [x] `request.md` status set to `Done`
