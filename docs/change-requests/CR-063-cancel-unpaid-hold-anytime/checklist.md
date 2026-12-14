@@ -22,16 +22,16 @@
 
 ## Acceptance
 
-- [ ] An unpaid booking inside the cut-off shows Cancel, and cancelling frees the court
-- [ ] A paid booking inside the cut-off shows no Cancel ("call the venue")
-- [ ] A payment after the cancel is refunded automatically
-- [ ] Move still disappears after the cut-off
+- [x] An unpaid booking inside the cut-off shows Cancel, and cancelling frees the court — API test 2026-12-14: an online booking waiting for payment inside the cut-off gets `actions.cancel`, the player's cancel succeeds, its checkout is closed, and the same court and hour then book at the desk; both booking pages show Cancel from `actions.cancel`
+- [x] A paid booking inside the cut-off shows no Cancel ("call the venue") — API test: no `actions.cancel`, the cancel answers 409 "call the venue", booking stays Confirmed
+- [x] A payment after the cancel is refunded automatically — API test 2026-12-14: the invoice paid after the player's cancel → webhook `REFUNDED`, payment `Refunded` for the full price through Xendit, booking stays Cancelled and Unpaid
+- [x] Move still disappears after the cut-off — API test: no `actions.move` and move options answer 409 for an unpaid hold inside the cut-off
 
 ## Wrap-up
 
-- [x] `cd back && npm run lint && npm test` passes (787/790; the 3 link-preview failures (CR-058) fail on `main` too)
+- [x] `cd back && npm run lint && npm test` passes (787/790; the 3 link-preview failures (CR-058) fail on `main` too) — again 2026-12-14 after the acceptance tests: 793/796, the same 3
 - [x] `cd web-app && npm run lint && npm run build` passes
 - [x] `cd front && npm run lint && npm run build` passes
 - [x] Changelog entry added (`ref: CR-063`)
-- [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] Requester shown the result and signed off — bryanken00, 2026-12-14
+- [x] `request.md` status set to `Done`
