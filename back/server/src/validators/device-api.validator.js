@@ -90,6 +90,9 @@ export const heartbeatSchema = z.object({
       // CR-040: the game videos the box keeps for Google Drive, and their size
       localVideos: healthNumber(1e6),
       localVideoMb: healthNumber(1e9),
+      // CR-065: "on", "off", "no-logo" or "no-encoder" — whether game videos get the
+      // watermark. A string, like clockStatus
+      watermark: optionalString(20),
     })
     .optional(),
 });

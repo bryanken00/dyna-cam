@@ -152,9 +152,20 @@ function gameVideoCalls(request) {
      * resumable session; the same one again unless `newSession`), or
      * { drive: false, reason, keepUntilMs } (no usable Drive: keep it here).
      */
-    openDriveSession: (id, { sizeBytes, durationSeconds, gaps, newSession = false }, signal) =>
+    openDriveSession: (
+      id,
+      { sizeBytes, durationSeconds, gaps, newSession = false, watermarked = null },
+      signal
+    ) =>
       request("POST", gamePath(id, "drive-session"), {
-        json: { sizeBytes, durationSeconds, gaps, newSession },
+        // CR-065: `watermarked` only when known (an API from before ignores it)
+        json: {
+          sizeBytes,
+          durationSeconds,
+          gaps,
+          newSession,
+          ...(typeof watermarked === "boolean" ? { watermarked } : {}),
+        },
         timeoutMs: 60_000,
         signal,
       }),

@@ -123,6 +123,8 @@ function createServices({ settings, api, recorders, encoder, jobsDir, live, stre
     diskCriticalMb: settings.diskCriticalMb,
   });
   sync.videos = videos;
+  // CR-065: decides whether game videos can get the watermark
+  sync.encoder = encoder;
   // CR-008: the box's own health in every heartbeat (disk, memory, clock, backlog)
   sync.health = (clockOffsetMs) =>
     sampleHealth({
@@ -150,9 +152,11 @@ function createServices({ settings, api, recorders, encoder, jobsDir, live, stre
         signal,
         log: clipLog,
       }),
-    // CR-006: one camera's whole game, copied (no logo, no re-encode)
+    // CR-006: one camera's whole game, copied — or, CR-065, encoded with DGSports' watermark
     game: (entry, { workDir, signal, onCopy }) =>
       makeGameFile(entry, {
+        watermark: sync.gameWatermark,
+        encoder,
         segmentsDirs: recorders.courtDirs(entry.courtId),
         // A camera-2 job on a court without camera 2 fails at once
         courtCameras: sync.courtCameras(entry.courtId),

@@ -14,6 +14,7 @@ import { after, before, describe, it } from "node:test";
 import argon2 from "argon2";
 
 import {
+  BACK as BACK_DIR,
   connectToServer,
   dropTestDatabase,
   loadTestEnv,
@@ -139,6 +140,21 @@ describe("standalone setup (CR-053)", () => {
       const [[venue]] = await server.query(`SELECT name, status FROM \`${name}\`.venues`);
       assert.deepEqual({ ...venue }, { name: "Court Kings", status: "Active" });
 
+      // CR-066: the video watermark starts with the DiGiSports Cam logo, on
+      const [marks] = await server.query(
+        `SELECT settingKey, value FROM \`${name}\`.platform_settings ORDER BY settingKey`
+      );
+      const mark = Object.fromEntries(marks.map((row) => [row.settingKey, row.value]));
+      assert.equal(mark.watermarkEnabled, "1");
+      assert.equal(mark.watermarkCorner, "BR");
+      assert.match(mark.watermarkLogoUrl, /^\/public\/uploads\/admin\/platform\/watermark\/[0-9a-f]{64}\.png$/);
+      const logo = path.join(BACK_DIR, mark.watermarkLogoUrl);
+      assert.ok(fs.existsSync(logo), "the logo file is in the uploads");
+      assert.deepEqual(
+        fs.readFileSync(logo),
+        fs.readFileSync(path.join(BACK_DIR, "scripts/assets/watermark-logo.png"))
+      );
+
       const [[owner]] = await server.query(
         `SELECT u.firstName, u.lastName, c.password, c.mustChangePassword, r.roleName
          FROM \`${name}\`.users u
@@ -179,6 +195,20 @@ describe("standalone setup (CR-053)", () => {
         [OWNER_SETUP.OWNER_EMAIL]
       );
       assert.ok(await argon2.verify(kept.password, OWNER_SETUP.OWNER_PASSWORD));
+
+      // CR-066: once set (here: the logo removed in Admin), setup leaves the watermark alone
+      assert.doesNotMatch(again.output, /Video watermark/);
+      await server.query(
+        `UPDATE \`${name}\`.platform_settings SET value = CASE settingKey
+           WHEN 'watermarkEnabled' THEN '0' ELSE NULL END
+         WHERE settingKey IN ('watermarkEnabled', 'watermarkLogoUrl')`
+      );
+      const third = runScript("seed-standalone.js", { DB_DATABASE: name, ...OWNER_SETUP, BOX_ENROLL_KEY_FILE: file });
+      assert.equal(third.ok, true, third.output);
+      const [[off]] = await server.query(
+        `SELECT value FROM \`${name}\`.platform_settings WHERE settingKey = 'watermarkEnabled'`
+      );
+      assert.equal(off.value, "0");
 
       // Another key file (or a deleted one, re-made) replaces the key — db:data's last step
       const other = keyFile(KEY_B);

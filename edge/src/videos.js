@@ -101,7 +101,7 @@ export class VideoStore {
    * Take a freshly made game file into the store (moved, not copied).
    * → the kept entry with its new `videoPath`
    */
-  async adopt(id, { videoPath, sizeBytes, durationSeconds, gaps = [] }) {
+  async adopt(id, { videoPath, sizeBytes, durationSeconds, gaps = [], watermarked = null }) {
     const target = this.videoPath(id);
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await fsp.rename(videoPath, target);
@@ -112,6 +112,8 @@ export class VideoStore {
       sizeBytes,
       durationSeconds,
       gaps,
+      // CR-065: whether the logo is burned in (null: not known)
+      watermarked: typeof watermarked === "boolean" ? watermarked : null,
       savedAt: at,
       touchedAt: at,
       keepUntilMs: null,

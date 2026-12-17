@@ -107,3 +107,13 @@ export const activityQuerySchema = (actions) =>
     page: queryInt(1),
     pageSize: queryInt(20, { max: 100 }),
   });
+
+// CR-065: PUT /settings/watermark — any of the fields; the logo has its own upload
+export const watermarkSettingsSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    corner: z.enum(["BR", "BL", "TR", "TL"]).optional(),
+    widthPercent: z.number().int().min(6, "At least 6%").max(20, "At most 20%").optional(),
+    opacity: z.number().int().min(30, "At least 30%").max(100, "At most 100%").optional(),
+  })
+  .strict();

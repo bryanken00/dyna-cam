@@ -21,6 +21,7 @@ import companyPaymentsController from "../../../controllers/v1/admin/company-pay
 import openPlayController from "../../../controllers/v1/admin/open-play.controller.js";
 import tournamentsController from "../../../controllers/v1/admin/tournaments.controller.js";
 import clubsController from "../../../controllers/v1/admin/clubs.controller.js";
+import watermarkController from "../../../controllers/v1/admin/watermark.controller.js";
 import { auditTrail } from "../../../middlewares/auditTrail.middleware.js";
 import { requirePasswordChanged } from "../../../middlewares/requirePasswordChanged.middleware.js";
 
@@ -73,6 +74,8 @@ router.use("/open-play", requireAuth, auditTrail("open_play"), openPlayControlle
 router.use("/tournaments", requireAuth, auditTrail("tournaments"), tournamentsController);
 // PLAN-009 phase F: clubs and their members
 router.use("/clubs", requireAuth, auditTrail("clubs"), clubsController);
+// CR-066 (standalone): the video watermark (main's back office Settings, CR-065)
+router.use("/watermark", requireAuth, auditTrail("watermark"), watermarkController);
 
 
 export default router;

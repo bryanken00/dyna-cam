@@ -38,6 +38,10 @@ export const PLATFORM_ACTIONS = [
   "ADMIN_DEACTIVATE",
   "ADMIN_REACTIVATE",
   "ADMIN_PASSWORD_RESET",
+  // CR-065: the video watermark
+  "WATERMARK_UPDATE",
+  "WATERMARK_LOGO_UPLOAD",
+  "WATERMARK_LOGO_REMOVE",
 ];
 
 const cleanMetadata = (metadata) => {

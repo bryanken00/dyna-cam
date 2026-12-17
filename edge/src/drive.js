@@ -57,7 +57,7 @@ function receivedFrom(value, sizeBytes) {
  * @param {object} opts
  * @param {object} opts.api           createApi's client
  * @param {string} opts.id            sessionVideoId
- * @param {{ videoPath: string, sizeBytes: number, durationSeconds: number, gaps?: object[] }} opts.file
+ * @param {{ videoPath: string, sizeBytes: number, durationSeconds: number, gaps?: object[], watermarked?: boolean|null }} opts.file
  * @param {boolean} [opts.newSession] ask the API for a new Drive session
  * @param {string|null} [opts.driveFileId]
  * @param {AbortSignal} [opts.signal]
@@ -82,10 +82,10 @@ export async function sendToDrive({
   onProgress,
   now = () => Date.now(),
 }) {
-  const { videoPath, sizeBytes, durationSeconds, gaps = [] } = file;
+  const { videoPath, sizeBytes, durationSeconds, gaps = [], watermarked = null } = file;
   const opened = await api.openDriveSession(
     id,
-    { sizeBytes, durationSeconds, gaps, newSession },
+    { sizeBytes, durationSeconds, gaps, newSession, watermarked },
     signal
   );
   const keepUntilMs = Number.isFinite(opened?.keepUntilMs) ? opened.keepUntilMs : null;

@@ -34,6 +34,12 @@
  *    Google's resumable session (256 KiB chunks, one short write, one dropped
  *    connection, resumed via a status PUT in the same session, no token sent
  *    to Google); the bytes must equal the file.
+ * 5b. CR-065 watermark: the same window made again with DGSports' watermark
+ *    (the PNG logo, bottom-right) with the box's encoder: h264 1280x720,
+ *    faststart, ≈ the window, AAC kept, the logo's colour in the bottom-right
+ *    corner (and not in the top-left), `watermarked: true`. Then with an encoder
+ *    this machine doesn't have (h264_qsv on a Mac): the encode fails and the
+ *    game is copied instead (`watermarked: false`, codec parameters = the recording).
  * 6. Live view: 25 s in, the LAN live server serves the court's buffer as
  *    HLS; ffprobe plays the signed playlist URL and the video clock must run
  *    on across segments (each file restarts at 0 on disk), a bad signature
@@ -892,8 +898,8 @@ async function gameVideo({ dir, bufferDirs, startedAt, settings, camera, standIn
   return { info, made, attempts };
 }
 
-/** Phase 5: both game videos, uploaded through the stand-in (with a mismatch and a drop). */
-async function gamePhase({ dir, bufferDirs, startedAt, settings }) {
+/** Phase 5: both game videos, uploaded through the stand-in (with a mismatch and a drop); 5b the watermark. */
+async function gamePhase({ dir, bufferDirs, startedAt, settings, encoder, logo }) {
   const standIn = uploadStandIn();
   await new Promise((resolve) => standIn.server.listen(0, "127.0.0.1", resolve));
   try {
@@ -910,10 +916,128 @@ async function gamePhase({ dir, bufferDirs, startedAt, settings }) {
     // The resume after the drop must not have started over at 0
     if (!standIn.events.some((e) => /^start \S+ → has [1-9]/.test(e)))
       fail(`the upload restarted from 0 after the drop — ${standIn.events.join("; ")}`);
-    return { cam1, cam2 };
+    // CR-065: the same window again with the watermark, and the fallback to a copy
+    const marked = await watermarkPhase({
+      dir,
+      bufferDirs,
+      startedAt,
+      settings,
+      encoder,
+      logo,
+      copied: cam1.made.videoPath,
+    });
+    return { cam1, cam2, marked };
   } finally {
     standIn.server.close();
   }
+}
+
+/** The average RGB of a w×h box at (x, y) of one frame `atSeconds` into a video. */
+function regionColor(file, { x, y, w, h, atSeconds = 30 }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(FFMPEG, [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-ss",
+      String(atSeconds),
+      "-i",
+      file,
+      "-frames:v",
+      "1",
+      "-vf",
+      `crop=${w}:${h}:${x}:${y},scale=1:1:flags=area`,
+      "-f",
+      "rawvideo",
+      "-pix_fmt",
+      "rgb24",
+      "-",
+    ]);
+    const chunks = [];
+    child.stdout.on("data", (c) => chunks.push(c));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      const out = Buffer.concat(chunks);
+      if (code !== 0 || out.length < 3) reject(new Error(`could not read a frame of ${file}`));
+      else resolve([out[0], out[1], out[2]]);
+    });
+  });
+}
+
+const colorDistance = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+
+/** Phase 5b (CR-065): the game window encoded with the watermark, and the fallback to a copy. */
+async function watermarkPhase({ dir, bufferDirs, startedAt, settings, encoder, logo, copied }) {
+  const watermark = { path: logo, corner: "BR", widthPercent: 12, opacity: 85 };
+  const entry = (id) => ({
+    type: "game",
+    sessionVideoId: id,
+    courtId: "court-smoke",
+    camera: 0,
+    windowStartMs: startedAt + 20_000,
+    windowEndMs: startedAt + 80_000,
+  });
+  // The box's own encoder; libx264 only because WATERMARK_SOFTWARE is allowed here
+  const t0 = Date.now();
+  const made = await makeGameFile(entry("smoke-watermark"), {
+    segmentsDirs: bufferDirs,
+    courtCameras: [1, 2],
+    workDir: path.join(dir, "jobs", "smoke-watermark"),
+    settings: { ...settings, watermarkSoftware: true },
+    watermark,
+    encoder,
+    log: createLogger("game"),
+  });
+  const seconds = (Date.now() - t0) / 1000;
+  if (made.status !== "done") fail(`watermarked game not made: ${JSON.stringify(made)}`);
+  if (made.watermarked !== true) fail(`the game was not watermarked with ${encoder}`);
+  const info = await probeFile(FFPROBE, made.videoPath);
+  const video = info.streams.find((st) => st.type === "video");
+  const boxes = await topLevelBoxes(made.videoPath);
+  if (video?.codec !== "h264" || video.width !== 1280 || video.height !== 720)
+    fail("the watermarked game is not h264 1280x720");
+  if (info.duration < 59 || info.duration > 67.5) fail("the watermarked game is not ≈ the window");
+  if (!info.streams.some((st) => st.type === "audio")) fail("the watermarked game lost its sound");
+  if (boxes.indexOf("moov") === -1 || boxes.indexOf("moov") > boxes.indexOf("mdat"))
+    fail("the watermarked game has no faststart");
+  // The logo: 12% of 1280 = 154 px wide (400×160 → 154×62), 26 px from the bottom-right
+  const logoBox = { x: 1280 - 26 - 154 + 20, y: 720 - 26 - 62 + 15, w: 110, h: 30 };
+  const cornerBox = { x: 26 + 20, y: 26 + 15, w: 110, h: 30 };
+  const [markedLogo, plainLogo, markedCorner, plainCorner] = await Promise.all([
+    regionColor(made.videoPath, logoBox),
+    regionColor(copied, logoBox),
+    regionColor(made.videoPath, cornerBox),
+    regionColor(copied, cornerBox),
+  ]);
+  const logoChange = colorDistance(markedLogo, plainLogo);
+  const cornerChange = colorDistance(markedCorner, plainCorner);
+  console.log(
+    `watermarked game: ${info.duration.toFixed(2)}s, ${made.sizeBytes} bytes (copy ${(await fs.stat(copied)).size}), ` +
+      `encoded with ${encoder} in ${seconds.toFixed(1)}s; logo corner rgb ${markedLogo} vs ${plainLogo} ` +
+      `(Δ ${logoChange}), top-left Δ ${cornerChange}`
+  );
+  if (logoChange < 40) fail("no logo in the bottom-right corner");
+  if (markedLogo[0] < markedLogo[2] + 40) fail("the bottom-right corner isn't the logo's orange");
+  if (cornerChange > 25) fail("the top-left corner changed — the logo is in the wrong place");
+
+  // An encoder this machine can't use: the encode fails and the game is copied instead
+  const broken = process.platform === "darwin" ? "h264_qsv" : "h264_videotoolbox";
+  const fallback = await makeGameFile(entry("smoke-watermark-fallback"), {
+    segmentsDirs: bufferDirs,
+    courtCameras: [1, 2],
+    workDir: path.join(dir, "jobs", "smoke-watermark-fallback"),
+    settings,
+    watermark,
+    encoder: broken,
+    log: createLogger("game"),
+  });
+  if (fallback.status !== "done" || fallback.watermarked !== false)
+    fail(`a failed encode was not copied instead: ${JSON.stringify(fallback)}`);
+  const source = (await loadTimeline(bufferDirs[0]))[0].path;
+  const [got, want] = await Promise.all([streamParams(fallback.videoPath), streamParams(source)]);
+  if (got.join("|") !== want.join("|")) fail("the fallback was re-encoded instead of copied");
+  console.log(`fallback with ${broken}: copied (${fallback.sizeBytes} bytes), watermarked false\n`);
+  return { made, seconds };
 }
 
 /** One camera of the smoke court, fed in real time from its fake camera file. */
@@ -1043,11 +1167,12 @@ async function main() {
     );
 
     await cameraSetupPhase({ dir, bufferDir, settings });
-    const { cam1, cam2 } = await gamePhase({ dir, bufferDirs, startedAt, settings });
+    const games = { dir, bufferDirs, startedAt, settings, encoder, logo };
+    const { cam1, cam2, marked } = await gamePhase(games);
     log.info(
       `SMOKE OK — clip ${info.duration.toFixed(2)}s; game videos copied: camera 1 ${cam1.info.duration.toFixed(2)}s ` +
         `(${cam1.made.sizeBytes} bytes), camera 2 ${cam2.info.duration.toFixed(2)}s (${cam2.made.sizeBytes} bytes), ` +
-        `both uploaded through the resumable stand-in`
+        `both uploaded through the resumable stand-in; watermarked with ${encoder} in ${marked.seconds.toFixed(1)}s`
     );
   } finally {
     await recorder?.stop();

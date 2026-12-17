@@ -468,6 +468,8 @@ export class JobRunner {
         sizeBytes: kept.sizeBytes,
         durationSeconds: kept.durationSeconds,
         gaps: kept.gaps || [],
+        // CR-065: whether that copy has the watermark
+        watermarked: typeof kept.watermarked === "boolean" ? kept.watermarked : null,
       });
       this.log.info(`game video ${id}: sending the copy kept on this box to Google Drive`);
     }
@@ -547,7 +549,8 @@ export class JobRunner {
     const mb = (result.sizeBytes / 1024 ** 2).toFixed(1);
     this.log.info(
       `game video ${entry.sessionVideoId}: ${mb} MB, ${result.durationSeconds}s recorded` +
-        (result.gaps.length ? `, ${result.gaps.length} gap(s)` : "")
+        (result.gaps.length ? `, ${result.gaps.length} gap(s)` : "") +
+        (result.watermarked ? ", watermarked" : "")
     );
     let { videoPath, thumbnailPath } = result;
     if (entry.delivery === "drive") {
@@ -562,6 +565,8 @@ export class JobRunner {
       sizeBytes: result.sizeBytes,
       durationSeconds: result.durationSeconds,
       gaps: result.gaps,
+      // CR-065: told to the API in drive-session
+      watermarked: typeof result.watermarked === "boolean" ? result.watermarked : null,
       attempts: 0,
       nextAttemptAt: 0,
     });

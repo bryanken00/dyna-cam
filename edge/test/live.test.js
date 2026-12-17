@@ -737,14 +737,14 @@ describe("heartbeat", () => {
     assert.deepEqual(sent, [
       {
         agentVersion: "1.2.3",
-        capabilities: ["game-file", "drive-direct"],
+        capabilities: ["game-file", "drive-direct", "watermark"],
         cameras: [],
         live: { url: "http://192.168.1.50:8090", key: KEY },
         sessionStreams: [],
       },
       {
         agentVersion: "1.2.3",
-        capabilities: ["game-file", "drive-direct"],
+        capabilities: ["game-file", "drive-direct", "watermark"],
         cameras: [],
         live: null,
         sessionStreams: [],

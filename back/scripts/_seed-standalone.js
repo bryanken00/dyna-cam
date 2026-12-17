@@ -17,6 +17,10 @@
  *     reads the file itself (edge/ has no ENROLL_KEY / VENUE_ID on standalone). Delete
  *     the file and re-run setup for a new key; enrolled boxes keep their own token.
  *   - An existing company, Owner and venue are never changed (name, email, password).
+ *   - CR-066: the video watermark starts with the DiGiSports Cam logo (scripts/assets/
+ *     watermark-logo.png, copied into public/uploads/admin/platform/watermark/) and turned
+ *     on — only the first time: once the watermark has been set (or the logo removed in
+ *     Admin → Watermark), setup leaves it alone.
  *
  * Env:
  *   COMPANY_NAME     the company's name (default "DGSports")
@@ -33,6 +37,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { passwordProblem } from "../server/src/utils/passwordPolicy.js";
 import { createCompany } from "../server/src/utils/companies.js";
+import { saveWatermark, WATERMARK_UPLOAD_FOLDER } from "../server/src/utils/watermark.js";
 
 export const STANDALONE_SLUG = "default";
 const MIN_PASSWORD_LENGTH = 8; // same minimum the API enforces
@@ -76,6 +81,36 @@ function ensureEnrollKey(file) {
   return { key, made: true };
 }
 
+/** CR-066: the DiGiSports Cam logo the watermark starts with (trimmed watermark.png). */
+export const WATERMARK_LOGO_ASSET = path.join(BACK_DIR, "scripts", "assets", "watermark-logo.png");
+
+/**
+ * CR-066: the first time only (no watermark logo setting stored, even an empty one),
+ * copy the DiGiSports Cam logo into the uploads and turn the watermark on.
+ * `connection` is a mysql2 connection; saveWatermark only needs `query`.
+ * @returns {Promise<boolean>} whether it was set
+ */
+export async function seedWatermark(connection) {
+  const [rows] = await connection.query(
+    `SELECT 1 FROM platform_settings WHERE settingKey = 'watermarkLogoUrl' LIMIT 1`
+  );
+  if (rows.length > 0) return false;
+  const bytes = fs.readFileSync(WATERMARK_LOGO_ASSET);
+  // Named after its content, like an upload's random name: running it again reuses the file
+  const name = crypto.createHash("sha256").update(bytes).digest("hex");
+  const relative = `public/${WATERMARK_UPLOAD_FOLDER}/${name}.png`;
+  const target = path.join(BACK_DIR, relative);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  if (!fs.existsSync(target)) fs.writeFileSync(target, bytes);
+  const db = { query: async (sql, params) => (await connection.query(sql, params))[0] };
+  await saveWatermark(
+    db,
+    { logoUrl: `/${relative}`, enabled: true, corner: "BR", widthPercent: 12, opacity: 85 },
+    null
+  );
+  return true;
+}
+
 /** Throws if OWNER_PASSWORD or the key file is unusable (call before destructive steps). */
 export function checkStandaloneSeedEnv() {
   readEnrollKey(enrollKeyFile());
@@ -97,7 +132,7 @@ export function checkStandaloneSeedEnv() {
 export async function seedStandalone(connection, { timestamp }) {
   checkStandaloneSeedEnv();
   const { companyName, email, password, firstName, lastName, venueName } = settings();
-  const result = { companyCreated: false, venueCreated: false, enrollKeySet: false };
+  const result = { companyCreated: false, venueCreated: false, enrollKeySet: false, watermarkSet: false };
 
   let [[company]] = await connection.query(
     `SELECT companyId, name, enrollKeyHash FROM companies
@@ -152,6 +187,12 @@ export async function seedStandalone(connection, { timestamp }) {
       `   ⏭️  Company "${company.name}" already exists — kept as it is` +
         (owner ? ` (Owner: ${owner.email})` : "")
     );
+  }
+
+  // CR-066: the video watermark (Admin → Watermark) starts with the DiGiSports Cam logo
+  result.watermarkSet = await seedWatermark(connection);
+  if (result.watermarkSet) {
+    console.log("   ✅ Video watermark: the DiGiSports Cam logo, on (change it in Admin → Watermark)");
   }
 
   // The one venue (Admin has no Add venue in this edition)

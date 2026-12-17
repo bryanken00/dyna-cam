@@ -19,6 +19,11 @@
 > templates: `<part>/.env.example.standalone`. `./run-mac.sh` does the same (back + front + edge by default) and also updates the LAN IP in those files; `run.sh` (Windows) still uses `.env`.
 > Everything below describes `main`; where it talks about booking, the player app or the
 > court QR being gone, this edition differs.
+> **Watermark (CR-066):** main's CR-065 video watermark (`platform_settings`, `utils/watermark.js`, the
+> box encodes game videos with the logo when it has a hardware encoder) is set in **Admin → Watermark**
+> (`/api/v1/admin/watermark`, Venues permission), not the back office; `db:setup` starts it once with the
+> DiGiSports Cam logo (`back/scripts/assets/watermark-logo.png`), on. A box with only `libx264` needs
+> `WATERMARK_SOFTWARE=true` in `edge/.env.standalone`.
 > **Name (CR-063):** this edition is **DiGiSports Cam** (navy + red logo, `front/scripts/brand-icons.mjs`);
 > code names, the install folder, service IDs and the database keep DGSports.
 > **Windows installer (PLAN-011):** `installer/windows/build.sh` (macOS, `brew install makensis`) builds
@@ -44,7 +49,7 @@ staff app. The roadmap is [PLAN-001](docs/plans/PLAN-001-court-replay-cameras/pl
 
 The platform is **multi-company SaaS** (PLAN-008). DGSports onboards client **companies** in the
 **back office** (`/backoffice/*` in the client, `/api/v1/backoffice/*` in the API; super admins in
-`platform_admins`, their own token audience; Super admins and Activity pages — every back-office
+`platform_admins`, their own token audience; Super admins, Activity and Settings pages — CR-065: Settings holds DGSports' video watermark in `platform_settings` (`utils/watermark.js`), which recorder boxes burn into game videos and saves with a hardware encoder (else they copy without it); every back-office
 action goes to `platform_audit_trail` via `utils/platformAudit.js`, and company actions also into
 that company's `audit_trail` as actor `dgsports`, shown "DGSports"). Each company's staff use the **Admin** portal
 (`/admin/*`, `/api/v1/admin/*`) to manage users, roles, permissions, settings and resources —

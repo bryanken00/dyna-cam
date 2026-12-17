@@ -1,4 +1,4 @@
-import { Building2, Home, Video } from "lucide-react";
+import { Building2, Home, Stamp, Video } from "lucide-react";
 import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import BasicLayout from "../../components/layout/BasicLayout";
@@ -23,6 +23,10 @@ const CourtSetup = lazy(() => import("../../pages/Admin/Setup/CourtSetup"));
 const CourtSign = lazy(() => import("../../pages/Admin/Setup/CourtSign"));
 // DGSports (PLAN-001; CR-036 renamed from Dyna Cam): day-to-day work
 const Sessions = lazy(() => import("../../pages/Admin/DynaCam/Sessions"));
+// CR-066 (standalone): the video watermark (main's back office Settings)
+const Watermark = lazy(() => import("../../pages/Admin/Watermark"));
+
+const WATERMARK_ACCESS = { module: "venues", submodule: "list", accessLevel: "read" };
 
 const VENUE_PAGE_ACCESS = [
   { module: "venues", submodule: "list", accessLevel: "read" },
@@ -92,6 +96,23 @@ const AdminRoute = () => {
           isShow: true,
         },
       ],
+    },
+    {
+      // CR-066 (standalone): the logo the recorder box burns into game videos
+      route: "/watermark",
+      name: "Watermark",
+      label: "Watermark",
+      icon: <Stamp className="h-5 w-5" />,
+      component: (
+        <Suspense fallback={<ComponentLoader />}>
+          <ProtectedRoute module="venues" submodule="list" accessLevel="read">
+            <Watermark />
+          </ProtectedRoute>
+        </Suspense>
+      ),
+      permission: WATERMARK_ACCESS,
+      isFilter: true,
+      isShow: true,
     },
   ].map((page) => {
     if (page.children) {
