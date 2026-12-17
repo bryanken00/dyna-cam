@@ -41,7 +41,7 @@ import { getClientKey } from "../../../utils/rateLimiterService.js";
  * Drive. The API opens the Drive upload (the court's sign-in never leaves the
  * cloud) and believes it only after reading the file back from Drive:
  *
- *   POST /:sessionVideoId/drive-session  { sizeBytes, durationSeconds, gaps, newSession? }
+ *   POST /:sessionVideoId/drive-session  { sizeBytes, durationSeconds, gaps, newSession?, watermarked? }
  *        → { drive: true, uploadUrl, chunkBytes, keepUntilMs }  send the bytes there
  *        → { drive: false, reason: NO_DRIVE | DRIVE_RECONNECT, keepUntilMs }  keep it only
  *        503 DRIVE_UNAVAILABLE  Google didn't answer — try again later
@@ -215,7 +215,11 @@ const driveUnavailable = (err, sessionVideoId) => {
   );
 };
 
-const driveSessionSchema = startSchema.extend({ newSession: z.boolean().optional().default(false) });
+const driveSessionSchema = startSchema.extend({
+  newSession: z.boolean().optional().default(false),
+  // CR-065: whether the box burned the watermark in (an older box doesn't say)
+  watermarked: z.boolean().optional(),
+});
 
 /**
  * POST /:sessionVideoId/drive-session — the box made the file and keeps it;
@@ -227,7 +231,7 @@ router.post(
   validateBody(driveSessionSchema),
   loadVideo,
   catchAsync(async (req, res) => {
-    const { sizeBytes, durationSeconds, gaps, newSession } = req.body;
+    const { sizeBytes, durationSeconds, gaps, newSession, watermarked } = req.body;
     const { video } = req;
     if (sizeBytes > MAX_GAME_BYTES) {
       throw new APIError(
@@ -249,7 +253,7 @@ router.post(
     await req.db.query(
       `UPDATE session_videos
        SET status = 'Uploading', delivery = 'Drive', deviceId = ?, uploadBytes = ?, receivedBytes = ?,
-           durationSeconds = ?, gaps = ?, partsMissing = ?, lastChunkAt = ?, videoPath = NULL,
+           durationSeconds = ?, watermarked = ?, gaps = ?, partsMissing = ?, lastChunkAt = ?, videoPath = NULL,
            boxKeepUntil = ?, boxDeletedAt = NULL, expiresAt = ?, dateUpdated = ?
        WHERE sessionVideoId = ?`,
       [
@@ -257,6 +261,7 @@ router.post(
         sizeBytes,
         sameFile ? Number(row.receivedBytes) || 0 : 0,
         durationSeconds,
+        watermarked === undefined ? null : watermarked ? 1 : 0,
         JSON.stringify(cleanGaps),
         cleanGaps.length,
         now,

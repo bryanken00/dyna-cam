@@ -20,6 +20,8 @@ const CompanyDetail = lazy(() => import("../../pages/Backoffice/CompanyDetail"))
 // Phase E: super admins and the back office's own audit trail
 const Admins = lazy(() => import("../../pages/Backoffice/Admins"));
 const Activity = lazy(() => import("../../pages/Backoffice/Activity"));
+// CR-065: DGSports-wide settings (the video watermark)
+const Settings = lazy(() => import("../../pages/Backoffice/Settings"));
 
 const page = (Component) => (
   <Suspense fallback={<ComponentLoader />}>
@@ -39,6 +41,7 @@ const BackofficeRoute = () => (
         <Route path="companies/:companyId" element={page(CompanyDetail)} />
         <Route path="admins" element={page(Admins)} />
         <Route path="activity" element={page(Activity)} />
+        <Route path="settings" element={page(Settings)} />
         <Route path="account-settings" element={page(Account)} />
         <Route path="*" element={<NotFound />} />
       </Route>

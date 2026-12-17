@@ -108,6 +108,9 @@ export const heartbeatSchema = z.object({
       // CR-053: "ok", "corrected" (2–30 s off: windows moved) or "refused" (> 30 s:
       // no games or saves cut). A string, so a later box's new value never fails a heartbeat
       clockStatus: optionalString(20),
+      // CR-065: "on", "off", "no-logo" or "no-encoder" — whether game videos get the
+      // watermark. A string, like clockStatus
+      watermark: optionalString(20),
     })
     .optional(),
 });

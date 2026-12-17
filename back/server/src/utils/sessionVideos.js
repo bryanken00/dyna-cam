@@ -91,11 +91,13 @@ export const toAdminVideo = (row) => ({
   // CR-040: how long the venue box keeps its copy, and when it removed it
   boxKeepUntil: row.delivery === "Drive" ? row.boxKeepUntil || null : null,
   boxDeletedAt: row.delivery === "Drive" ? row.boxDeletedAt || null : null,
+  // CR-065: true / false as the box reported it; null = made before the watermark
+  watermarked: row.watermarked === null || row.watermarked === undefined ? null : Boolean(row.watermarked),
 });
 
 export const SESSION_VIDEO_COLUMNS = `camera, status, delivery, gaps,
   sizeBytes, uploadBytes, receivedBytes, durationSeconds, failureReason, expiresAt, driveStatus,
-  driveUrl, driveError, boxKeepUntil, boxDeletedAt`;
+  driveUrl, driveError, boxKeepUntil, boxDeletedAt, watermarked`;
 
 /** A session's whole videos, camera order (CR-013 saves are loadCaptures'). */
 export const loadSessionVideos = (db, sessionId) =>

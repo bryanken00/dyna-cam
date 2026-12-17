@@ -216,7 +216,8 @@ describe("heartbeat system field", () => {
       async (offset) => ({ diskFreeMb: 1, ...(offset === null ? {} : { clockOffsetMs: offset }) })
     );
     await sync.heartbeat();
-    assert.deepEqual(sent[0].system, { diskFreeMb: 1 });
+    // CR-065: plus whether game videos get the watermark
+    assert.deepEqual(sent[0].system, { diskFreeMb: 1, watermark: "off" });
     assert.ok(sync.clockOffsetMs > 55_000 && sync.clockOffsetMs < 65_000);
     await sync.heartbeat();
     assert.ok(sent[1].system.clockOffsetMs > 55_000);

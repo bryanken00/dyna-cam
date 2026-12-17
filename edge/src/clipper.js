@@ -95,7 +95,8 @@ export const logoLayout = (videoWidth) => ({
 
 /**
  * Bitrate caps per kind of output. A 65 s clip stays ≲ 20 MB (the C200 gave
- * 13–24 MB per 65 s uncapped). Whole-game videos are never encoded (game.js).
+ * 13–24 MB per 65 s uncapped). Whole-game videos are copied, unless CR-065's
+ * watermark is on (game.js buildGameEncodeArgs, `game`).
  */
 export const QUALITY = {
   clip: { crf: "23", bitrate: "2000k", maxrate: "2300k", bufsize: "4600k", audio: "96k" },
@@ -103,6 +104,10 @@ export const QUALITY = {
   clipStacked: { crf: "23", bitrate: "3800k", maxrate: "4200k", bufsize: "8400k", audio: "96k" },
   // A stacked live stream: constant ~3 Mbit/s (no crf — streaming services want a steady rate)
   stream: { crf: null, bitrate: "3000k", maxrate: "3000k", bufsize: "6000k", audio: "96k" },
+  // CR-065: a whole game with the watermark, at the camera's own size — about a 1080p
+  // camera's own rate, so the file stays near the copy's size (PLAN-014: to confirm
+  // with the benchmark on a real box). Audio is copied, not encoded.
+  game: { crf: "23", bitrate: "3000k", maxrate: "4000k", bufsize: "8000k", audio: null },
 };
 
 /** Size of each camera in a stacked picture, and the whole picture. */

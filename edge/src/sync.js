@@ -3,15 +3,25 @@ import path from "node:path";
 import { DEVICE_CAPABILITIES } from "./config.js";
 import { probeVideo } from "./ffmpeg.js";
 import { CLOCK_REFUSE_MS, clockCorrection, clockText } from "./clock.js";
+import { watermarkStatus } from "./game.js";
 import { clockOffset } from "./health.js";
 import { courtCameras } from "./recorder.js";
 import { backoffMs, readJson, sleep, writeJsonAtomic } from "./util.js";
 
 const CLOCK_SKEW_WARN_MS = 2000;
 
+const WATERMARK_TEXT = {
+  on: "on",
+  off: "off",
+  "no-logo": "on in DGSports, but the logo isn't usable here — videos go out without it",
+  "no-encoder":
+    "on in DGSports, but this box has no hardware video encoder — videos go out without it (WATERMARK_SOFTWARE=1 to use the CPU)",
+};
+
 /**
  * Keeps the box in step with the API: GET /config (courts → recorders, venue
- * logo → watermark) and POST /heartbeat (per-camera status).
+ * logo → clip watermark, CR-065 `watermark` → DGSports' logo on game videos) and
+ * POST /heartbeat (per-camera status).
  *
  * The last good config is cached in DATA_DIR/config.json (mode 600 — it holds
  * the camera passwords) so a box that reboots while the internet is down
@@ -50,6 +60,13 @@ export class DeviceSync {
     this.logoDir = path.join(settings.dataDir, "logo");
     this.config = null;
     this.logo = { key: null, path: null };
+    // CR-065: DGSports' watermark for game videos — null = off; else the options and
+    // the downloaded logo (`path` null until it is usable). Kept in DATA_DIR/watermark/
+    // so a box that restarts offline still adds it.
+    this.watermarkDir = path.join(settings.dataDir, "watermark");
+    this.watermark = null;
+    // The box's game encoder (index.js sets it after detectEncoder)
+    this.encoder = null;
     this.timers = new Map(); // loop label → its one pending timer
     this.abort = new AbortController();
   }
@@ -57,6 +74,22 @@ export class DeviceSync {
   /** Path of the current watermark image, or null (no logo / not downloaded). */
   get logoPath() {
     return this.logo.path;
+  }
+
+  /** CR-065: what makeGameFile gets: null (off) or { path, corner, widthPercent, opacity }. */
+  get gameWatermark() {
+    if (!this.watermark) return null;
+    const { path: logoPath, corner, widthPercent, opacity } = this.watermark;
+    return { path: logoPath, corner, widthPercent, opacity };
+  }
+
+  /** CR-065: the heartbeat's `system.watermark` ("on", "off", "no-logo", "no-encoder"). */
+  get watermarkState() {
+    return watermarkStatus({
+      watermark: this.gameWatermark,
+      encoder: this.encoder,
+      allowSoftware: Boolean(this.settings.watermarkSoftware),
+    });
   }
 
   courtKnown(courtId) {
@@ -118,6 +151,15 @@ export class DeviceSync {
       savedAt: new Date().toISOString(),
       device: config.device,
       venue: { ...config.venue, logoUrl: null },
+      // CR-065: the options and which logo file, never the (signed, expiring) link
+      watermark: this.watermark
+        ? {
+            key: this.watermark.key,
+            corner: this.watermark.corner,
+            widthPercent: this.watermark.widthPercent,
+            opacity: this.watermark.opacity,
+          }
+        : null,
       courts: config.courts,
       // Without the players' stream addresses: they hold stream keys and are only
       // used while the API is reachable
@@ -159,6 +201,7 @@ export class DeviceSync {
     this.streams?.setSessions(fromCache ? [] : config.sessions || []);
     this.preview?.setWanted(fromCache ? [] : config.courts);
     if (!fromCache) await this.updateLogo(config.venue?.logoUrl ?? null);
+    await this.updateWatermark(config.watermark ?? null, { fromCache });
   }
 
   /**
@@ -210,6 +253,62 @@ export class DeviceSync {
     }
   }
 
+  /**
+   * CR-065: DGSports' watermark from /config (`{ logoUrl, corner, widthPercent,
+   * opacity }` or null). The logo is re-downloaded only when its path changes; a
+   * file ffmpeg can't read leaves the watermark out ("no-logo") rather than
+   * breaking every game. From the cache (no link): the logo already on disk.
+   */
+  async updateWatermark(watermark, { fromCache = false } = {}) {
+    const before = this.watermarkState;
+    try {
+      if (!watermark) {
+        if (this.watermark) await fsp.rm(this.watermarkDir, { recursive: true, force: true });
+        this.watermark = null;
+        return;
+      }
+      const options = {
+        corner: watermark.corner,
+        widthPercent: watermark.widthPercent,
+        opacity: watermark.opacity,
+      };
+      const dest = path.join(this.watermarkDir, "logo.png");
+      if (fromCache) {
+        const usable = await fsp
+          .access(dest)
+          .then(() => true)
+          .catch(() => false);
+        this.watermark = { ...options, key: watermark.key ?? null, path: usable ? dest : null };
+        return;
+      }
+      const key = new URL(watermark.logoUrl, "http://x").pathname;
+      if (this.watermark?.key === key && this.watermark.path) {
+        this.watermark = { ...this.watermark, ...options };
+        return;
+      }
+      const temp = path.join(this.watermarkDir, "logo.download");
+      try {
+        await fsp.mkdir(this.watermarkDir, { recursive: true });
+        await this.api.downloadFile(watermark.logoUrl, temp);
+        await probeVideo(this.settings.ffprobePath, temp);
+        await fsp.rename(temp, dest);
+        this.watermark = { ...options, key, path: dest };
+        this.log.info("DGSports watermark logo downloaded for game videos");
+      } catch (err) {
+        await fsp.rm(temp, { force: true });
+        this.watermark = { ...options, key: null, path: null };
+        this.log.warn(
+          "could not use the watermark logo — game videos go out without it for now",
+          err
+        );
+      }
+    } finally {
+      const after = this.watermarkState;
+      if (after !== before)
+        this.log.info(`game video watermark: ${WATERMARK_TEXT[after] || after}`);
+    }
+  }
+
   async heartbeat() {
     // CR-008: disk, memory, load, clock and upload backlog; a failed sample only
     // leaves the field out
@@ -239,7 +338,8 @@ export class DeviceSync {
       live: this.live?.info() ?? null,
       // [{ sessionId, status, message }] for each player stream due now; [] when none
       sessionStreams: this.streams?.statuses() ?? [],
-      ...(system ? { system } : {}),
+      // CR-065: whether game videos get the watermark
+      ...(system ? { system: { ...system, watermark: this.watermarkState } } : {}),
     });
     // The reply's serverTime keeps the clock offset fresh between /config calls
     const offset = clockOffset(reply?.serverTime, sentAt, Date.now());

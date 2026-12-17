@@ -1,10 +1,10 @@
-import { Building2, History, ShieldCheck } from "lucide-react";
+import { Building2, History, Settings, ShieldCheck } from "lucide-react";
 
 import { PortalLayout } from "./BasicLayout";
 import { useLogoutBackoffice } from "../../services/requests/backoffice/auth";
 import { useBackofficeAuthStore } from "../../store/backofficeStore";
 
-// PLAN-008: Companies (phase B), Super admins and Activity (phase E)
+// PLAN-008: Companies (phase B), Super admins and Activity (phase E); CR-065: Settings
 const NAVIGATIONS = [
   {
     key: "companies",
@@ -30,12 +30,21 @@ const NAVIGATIONS = [
     icon: <History className="h-5 w-5" />,
     isShow: true,
   },
+  // CR-065: DGSports-wide settings (the video watermark)
+  {
+    key: "settings",
+    route: "/backoffice/settings",
+    name: "Settings",
+    label: "Settings",
+    icon: <Settings className="h-5 w-5" />,
+    isShow: true,
+  },
 ];
 
 /**
  * PLAN-008: the back office's frame — the same sidebar and top bar as the Admin
  * portal (PortalLayout), with DGSports' own pages. No permissions: every signed-in
- * super admin sees all three. The account menu opens /backoffice/account-settings.
+ * super admin sees them all. The account menu opens /backoffice/account-settings.
  */
 const BackofficeLayout = () => {
   const admin = useBackofficeAuthStore((s) => s.userData);

@@ -132,6 +132,7 @@ export class VideoStore {
       sizeBytes: stat.size,
       durationSeconds: Number.isFinite(meta?.durationSeconds) ? meta.durationSeconds : null,
       gaps: Array.isArray(meta?.gaps) ? meta.gaps : [],
+      watermarked: typeof meta?.watermarked === "boolean" ? meta.watermarked : null,
       savedAt: Number.isFinite(meta?.savedAt) ? meta.savedAt : Math.round(stat.mtimeMs),
       // The next fresh /config decides: listed → its keep time; not listed → removed
       touchedAt: at,
@@ -164,7 +165,7 @@ export class VideoStore {
    * Take a freshly made game file into the store (moved, not copied).
    * → the kept entry with its new `videoPath`
    */
-  async adopt(id, { videoPath, sizeBytes, durationSeconds, gaps = [] }) {
+  async adopt(id, { videoPath, sizeBytes, durationSeconds, gaps = [], watermarked = null }) {
     const target = this.videoPath(id);
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await fsp.rename(videoPath, target);
@@ -175,6 +176,8 @@ export class VideoStore {
       sizeBytes,
       durationSeconds,
       gaps,
+      // CR-065: whether the logo is burned in (null: not known)
+      watermarked: typeof watermarked === "boolean" ? watermarked : null,
       savedAt: at,
       touchedAt: at,
       keepUntilMs: null,
@@ -187,6 +190,7 @@ export class VideoStore {
       sizeBytes,
       durationSeconds,
       gaps,
+      watermarked: typeof watermarked === "boolean" ? watermarked : null,
       savedAt: at,
     }).catch((err) => this.log.warn(`kept game video ${id}: could not write its meta.json`, err));
     await this.save();

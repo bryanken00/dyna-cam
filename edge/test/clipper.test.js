@@ -199,8 +199,8 @@ describe("buildClipArgs", () => {
     }
     // worst case size at the cap (video + audio)
     assert.ok(((2300 + 96) * 65) / 8 / 1000 <= 20);
-    // Game videos are copied, never encoded: no session quality any more
-    assert.deepEqual(Object.keys(QUALITY).sort(), ["clip", "clipStacked", "stream"]);
+    // No session quality any more; game videos are copied, or (CR-065) encoded with the watermark
+    assert.deepEqual(Object.keys(QUALITY).sort(), ["clip", "clipStacked", "game", "stream"]);
   });
 
   it("skips the overlay when the venue has no logo", () => {

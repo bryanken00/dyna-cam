@@ -20,7 +20,7 @@ Context: PLAN-001 ("Recorder box"); server half: `back/server/src/controllers/v1
 | `recorder.js` | One ffmpeg per court **camera** (`CourtRecorder`; camera 2 in `buffer/<safeId>~cam2`), restart/backoff, stall watchdog, pruning, heartbeat status with `camera` (`RecorderManager`) |
 | `segments.js` | Segment files → wall-clock time line (`segments.csv` + `index.json` + `run.json`) |
 | `clipper.js` | Pure window and selection math, `planClip` (stacked or one camera, wait/fail/cut), `jobCamera`, ffmpeg argument builders, encoder detection, `pinSegments`, `cutClip`, `makeClip` |
-| `game.js` | Whole-game videos (CR-006): `planGame` / `selectGameSegments` (gaps, duration), concat-copy args, `makeGameFile`, and `uploadGameFile` (start → chunks → finish state machine) |
+| `game.js` | Whole-game videos (CR-006): `planGame` / `selectGameSegments` (gaps, duration), concat-copy args, `makeGameFile`, and `uploadGameFile` (start → chunks → finish state machine); CR-065: `planGameOutput` (copy or encode with the watermark), `buildGameEncodeArgs`, `writeGameFile` (encode → one fallback to the copy) |
 | `jobs.js` | Long-poll → persist → claim → cut → upload / fail, with backoff (`JobRunner`); game jobs in their own lane (copy → resumable upload, or CR-040 keep + send to Drive) |
 | `drive.js` | CR-040: `sendToDrive` — drive-session → status PUT → chunks to Google's resumable session → drive-done (`driveChunkBytes`: 256 KiB multiples) |
 | `videos.js` | CR-040: `VideoStore` — game files kept in `DATA_DIR/videos/` (`videos.json`), keep times from `/config` `keepVideos`, expiry, disk-critical removal, `box-deleted` reports |
@@ -31,7 +31,7 @@ Context: PLAN-001 ("Recorder box"); server half: `back/server/src/controllers/v1
 | `live.js` | LAN live view (HTTP, or HTTPS with `CERT_PATH`) `GET\|HEAD /live/:courtId/[cam2/]{index.m3u8,<epoch>.ts}?exp&sig`: signed HLS of the newest closed segments, timestamp shift, `live-key`, LAN address, heartbeat `live` |
 | `stream.js` | Stream-key masking (`maskStreamKey`, `maskStreamUrl`) and `parseLogLine` |
 | `camera.js` | Setup: `video`/`audio` for the heartbeat (`MediaProbe`) + preview JPEGs (`PreviewSender`) from the latest CLOSED segment |
-| `sync.js` | `/config` refresh, logo download, config cache, heartbeat timer, clock-skew warning, heartbeat `system` |
+| `sync.js` | `/config` refresh, logo download (venue logo for clips; CR-065 watermark → `DATA_DIR/watermark/logo.png`), config cache, heartbeat timer, clock-skew warning, heartbeat `system` (+ `watermark`) |
 | `health.js` | The box's own health for the heartbeat (CR-008): disk, memory, load, uptime, clock offset, upload backlog, kept videos (CR-040); CR-053: `diskLevels` (critical / emergency), `dirSizeBytes`, `countRestarts`, agent uptime/RSS, ffmpeg count, last disk error, `clockStatus` |
 | `clock.js` | CR-053: `clockCorrection(offset)` — ≤ 2 s nothing, ≤ 30 s move game/clip windows onto the box's clock (`clipOnBoxClock`, `gameOnBoxClock`, gaps back with `gapsToServerClock`), > 30 s refuse (job `fail` with the reason) |
 | `ffmpeg.js` | `runFfmpeg` (arg array, timeout, abort), `probeVideo`/`probeFile`, version parse |
@@ -108,7 +108,7 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   it to a box whose heartbeat has `drive-direct`; anything else is `"server"`, the upload above). The
   made `game.mp4` is **moved into the video store** (`videos.js`, `DATA_DIR/videos/<safeId>/game.mp4`;
   no thumbnail — Drive makes its own), then `sendToDrive` (`drive.js`):
-  `POST /game-videos/:id/drive-session { sizeBytes, durationSeconds, gaps, newSession }` →
+  `POST /game-videos/:id/drive-session { sizeBytes, durationSeconds, gaps, newSession, watermarked? }` →
   `{ drive: false, reason, keepUntilMs }` (no usable Drive: the job ends, the box keeps the only copy)
   or `{ drive: true, uploadUrl, chunkBytes, keepUntilMs }`. The **upload address is the credential**:
   it is never stored on the box (after a restart the API hands back the same session), never logged
@@ -155,7 +155,7 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   kept game window, never the newest ~90 s (`LIVE_DVR_SECONDS` + 30), never a folder's newest file.
   Under emergency: `keepFor` → [] (game footage no longer kept), as before.
 - Heartbeat body always has `capabilities: DEVICE_CAPABILITIES` (`config.js`; today
-  `["game-file", "drive-direct"]`). `system` adds `localVideos` / `localVideoMb` (CR-040, the video store).
+  `["game-file", "drive-direct", "watermark"]`). `system` adds `localVideos` / `localVideoMb` (CR-040, the video store).
   `/config` `sessions` keep their segments (± 10 s) **for as long as they are listed** — the API keeps a
   finished game listed until its videos are uploaded, so there is no box-side cut-off
   (`retentionWindows`); dropped below the emergency disk level so recording never stops.
@@ -204,12 +204,23 @@ Pure functions + injected side effects (`api`, `clip`, `spawnImpl`, `now`): `tes
   - Bitrate caps (`QUALITY`): clips crf 23 / max 2300k (≤ 20 MB per 65 s). Hardware encoders use
     `-b:v` with the same maxrate. There is no session quality any more.
   - A failing hardware encoder → `libx264` once. `ENCODER=auto` test-encodes (listed ≠ working).
-- **Game videos are never encoded** (CR-006): concat demuxer over the pinned segments →
+- **Game videos are copied, not encoded** (CR-006) — except with CR-065's watermark on (below): concat demuxer over the pinned segments →
   `-map 0:v:0 -map 0:a? -c:v copy -c:a copy -bsf:a aac_adtstoasc [-t <game end in the file>]
   -movflags +faststart -f mp4` (the buffer's audio is already AAC). No filter, no logo, no scaling, no
   cap. The list keeps `duration` = wall-clock spacing across holes ≤ 7 s and has **no** `duration`
   after a gap or on the last file, so gaps are left out. The start is the first segment's keyframe
   (no input-side trim with copy); `-t` cuts at the game's end.
+- **Watermark on game videos** (CR-065, PLAN-014): `/config` `watermark: { logoUrl, corner,
+  widthPercent, opacity } | null` (signed, relative; re-downloaded only when its path changes; the
+  cache keeps the options and the file, never the link). `planGameOutput` → encode only with the
+  watermark on, the logo usable and a **hardware** encoder (libx264 only with
+  `WATERMARK_SOFTWARE=1`); else the copy above. Encode = the same concat list and `-t`, `-i logo`,
+  `[1:v]scale=<w>:-2,format=rgba,colorchannelmixer=aa=<opacity>` → `overlay` at the corner (2 %
+  margin, `watermarkLayout` 6–20 % of the width), the camera's size, `QUALITY.game`, `-c:a copy
+  -bsf:a aac_adtstoasc`, `+faststart`; timeout `encodeTimeoutMs` (2× the window + 10 min). A failed
+  encode → the copy, once (`watermarked: false`); an abort is never turned into a copy. The result's
+  `watermarked` rides in the queue, the video store (+ `meta.json`) and `drive-session`; heartbeat
+  `system.watermark` = `on` / `off` / `no-logo` / `no-encoder`; capability `"watermark"`.
 
 ## Live view (`live.js`, PLAN-002 §5.4)
 
@@ -310,7 +321,9 @@ npm run smoke    # ~2 min: two real recorders on ONE court (Tapo-like cam 1: pcm
                  # cam 2: 25 fps, no audio): stacked 65 s clip 1280x1440 (h264+aac, all frames,
                  # faststart, JPEG) + whole-game copies of one window (camera 0 and camera 2: h264,
                  # faststart, ≈ window, codec params = the recording, JPEG) uploaded to a local
-                 # stand-in (forced OFFSET_MISMATCH + a dropped connection, bytes equal) + the live view played by
+                 # stand-in (forced OFFSET_MISMATCH + a dropped connection, bytes equal) + CR-065 the window
+                 # watermarked (logo colour in its corner, faststart, AAC kept) and a broken encoder copied
+                 # instead (watermarked false) + the live view played by
                  # ffprobe (clock never goes back, bad sig 403, /cam2/) + restreams to local RTMP:
                  # venue STACKED → CAM2 and a player CAM1, recorders never restarted
 ```

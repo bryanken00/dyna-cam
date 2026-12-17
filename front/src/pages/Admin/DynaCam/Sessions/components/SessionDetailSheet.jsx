@@ -113,6 +113,15 @@ const WholeVideoRow = ({ video, sessionId, canWrite, driveConnected = true }) =>
               {video.sizeBytes ? ` · ${formatBytes(video.sizeBytes)}` : ""}
             </span>
           )}
+          {/* CR-065: the box sent it without DGSports' watermark (off, no encoder, or the encode failed) */}
+          {video.watermarked === false && (
+            <span
+              style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}
+              title="The recorder box sent this video without the DGSports watermark"
+            >
+              {" · "}No watermark
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <StatusDot
