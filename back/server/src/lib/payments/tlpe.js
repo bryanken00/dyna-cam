@@ -21,7 +21,8 @@ import { PaymentError, readBody } from "./errors.js";
  *                     or the amount — utils/paymentCheckouts.js keeps those.
  *   GET  /report/:id  the whole transaction, with `result.message` — why it failed
  *                     (BUG-054: read once, only for a failed one)
- *   POST /refund      { transaction_id, reason[, amount] } — full, or partial with amount
+ *   POST /refund      { transaction_id, reason[, amount] } — full, or partial with amount;
+ *                     the refund is a transaction of its own: data.transaction_id (BUG-056)
  *   notifications     { payload: JWT } signed with the Secret, iss TLPE, aud
  *                     "TLPE Notification", data: the transaction with its `result`. A
  *                     paid one is only a hint: the webhook reads it back with /sync.
@@ -298,6 +299,18 @@ export const getInvoice = async (transactionId, account) => {
 };
 
 /**
+ * BUG-056: the refund's own ID in TLPE's /refund reply. TLPE makes a refund a transaction of
+ * its own and returns it as `data.transaction_id` — a new ID, not the payment's (UAT
+ * 2026-12-16: refund of 261216013849JPE4115 → 261216014016CCV9877). The other names are
+ * kept as fallbacks; an ID that only repeats the payment's is no refund reference.
+ */
+export const refundIdOf = (json, transactionId) => {
+  const body = json?.data || json || {};
+  const id = body.transaction_id || body.refund_id || body.reference || body.refund_reference || null;
+  return id && String(id) !== String(transactionId) ? String(id) : null;
+};
+
+/**
  * Give a paid transaction's money back — all of it, or `amount` when `partial`.
  * @returns {Promise<{ id: string|null, status: "SUCCEEDED"|"PENDING"|"FAILED", failureCode: string|null }>}
  */
@@ -310,8 +323,7 @@ export const refund = async ({ transactionId, amount, partial = false, reason = 
   };
   const json = await request("POST", "/refund", data, account);
   const code = statusCodeOf(json);
-  const body = json.data || json;
-  const id = body.refund_id || body.reference || body.refund_reference || null;
+  const id = refundIdOf(json, transactionId);
   if (REFUND_DONE.includes(code)) return { id, status: "SUCCEEDED", failureCode: null };
   if (REFUND_PENDING.includes(code)) return { id, status: "PENDING", failureCode: null };
   return { id, status: "FAILED", failureCode: code || "UNKNOWN" };

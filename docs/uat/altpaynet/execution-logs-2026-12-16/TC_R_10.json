@@ -1,0 +1,36 @@
+{
+  "case": "TC_R_10",
+  "ranAt": "2026-12-16T01:40:16.719Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "id": null,
+      "status": "SUCCEEDED",
+      "failureCode": null
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:40:15.853Z",
+      "method": "POST",
+      "url": "https://test-api.tlpe.io/refund",
+      "request": {
+        "transaction_id": "261216013849JPE4115",
+        "notify_user": "true",
+        "reason": "Cancelled"
+      },
+      "status": 200,
+      "response": {
+        "path": "/refund",
+        "data": {
+          "transaction_id": "261216014016CCV9877",
+          "status_description": "Full refund successful",
+          "status_code": "OK.02.00"
+        },
+        "message": "Request processed successfully",
+        "timestamp": "2026-12-16T01:40:16.680+0000",
+        "status": 200
+      }
+    }
+  ]
+}

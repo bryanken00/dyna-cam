@@ -1,0 +1,38 @@
+{
+  "case": "TC_TDR_23",
+  "ranAt": "2026-12-16T01:40:18.020Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "httpStatus": 404,
+      "body": {
+        "timestamp": "2026-12-16T01:40:17.994+0000",
+        "status": 404,
+        "message": "Not found",
+        "path": "/report/UNKNOWN000000TX0000",
+        "data": {
+          "status_description": "Invalid client request due to 'invalid parameters'",
+          "status_code": "ER.02.30"
+        }
+      }
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:40:17.809Z",
+      "method": "GET",
+      "url": "https://test-api.tlpe.io/report/UNKNOWN000000TX0000",
+      "status": 404,
+      "response": {
+        "timestamp": "2026-12-16T01:40:17.994+0000",
+        "status": 404,
+        "message": "Not found",
+        "path": "/report/UNKNOWN000000TX0000",
+        "data": {
+          "status_description": "Invalid client request due to 'invalid parameters'",
+          "status_code": "ER.02.30"
+        }
+      }
+    }
+  ]
+}

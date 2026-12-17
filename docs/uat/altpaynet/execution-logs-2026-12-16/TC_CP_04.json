@@ -1,0 +1,112 @@
+{
+  "case": "TC_CP_04",
+  "ranAt": "2026-12-16T01:38:17.417Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "provider": "tlpe",
+      "id": "261216013817TDY5806",
+      "externalId": "uat-TC_CP_04",
+      "reference": "UATTCCP04TMXPGOGOD",
+      "status": "PENDING",
+      "paid": false,
+      "amount": 100,
+      "currency": "PHP",
+      "url": "https://test-opp.tlpe.io/web/checkout?id=261216013817TDY5806",
+      "expiresAt": null
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:38:16.814Z",
+      "method": "GET",
+      "url": "https://test-api.tlpe.io/options",
+      "status": 200,
+      "response": [
+        {
+          "value": "GCash",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4OTcsImlhdCI6MTc5NzM4NTA5NywianRpIjoiOTZkMzhhNGQtYWIwMC00NWM3LWE0ODgtZmQ5OTFiMjJlMDU4IiwiZGF0YSI6ImYyNzQ2ZWY2LWFkNTYtNDBiNS04OTYyLTc4YTQ2ZTY5NzlmNSJ9.SHIFuxI8UazO8LDAnWRwF7r-VJg0UI_H9jFQcBsozpI",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-gcash-trans.png"
+        },
+        {
+          "value": "Maya",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4OTcsImlhdCI6MTc5NzM4NTA5NywianRpIjoiNTg4MDc2NmEtNzgxMi00NzZmLWE5YmUtNGJhNGQ5NTI2OTQ1IiwiZGF0YSI6ImE5ZjVlMzIxLTE4NDctNDIxZC1hMjExLTNhZTNmNDZlMzNiOSJ9.Ogcj01Ag1FTSi2Czg_-9KqUltdSvMYhAPJSXrTCFE2M",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-maya-trans.png"
+        },
+        {
+          "value": "InstaPay QR",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4OTcsImlhdCI6MTc5NzM4NTA5NywianRpIjoiNDA0NzI1MjAtMWMzNi00YjhiLTg1OWItNTlmZGNiNzVlYzM5IiwiZGF0YSI6ImY5YmIzYmM5LTA0ODctNGEzOS1iNGNlLTdjNmI2YzZhYTMzMyJ9.AphQkEHCmNcRkhakHG7HlOE06Qz2Ki2ad_CSVQqg-50",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/1767750834746_f2290580-2f66-4201-a1df-dc775636145d"
+        },
+        {
+          "value": "Visa",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4OTcsImlhdCI6MTc5NzM4NTA5NywianRpIjoiYzgwNDkzMmYtODEyMS00NDA0LWI2ODMtNGUzZTdlNDI2MDk0IiwiZGF0YSI6ImZlZjk1NjUyLWZmZTktNDJmYi1iM2I5LTdjMjcyYjRlMDliYyJ9.kFLN1XzF7oAMnjGKre-PGpYTE9GVcc0DEbCq7rMU1nA",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-visa-trans.png"
+        },
+        {
+          "value": "MasterCard",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4OTcsImlhdCI6MTc5NzM4NTA5NywianRpIjoiMzI2YmQwNzQtZWI2NC00YjQxLTlkZmUtNDFhYTQ5NWVjNjBjIiwiZGF0YSI6Ijk1NWI3M2QwLThjODgtNDg5Mi1iZDBiLWJlMDA3Y2JlNTU0MiJ9.W0qAWGwF7EgSFnBvMAyR6AzmL9yOiPi1kD2-Lk_2pp4",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-master-trans.png"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-16T01:38:17.035Z",
+      "method": "POST",
+      "url": "https://test-api.tlpe.io/checkout",
+      "request": {
+        "payload": "eyJhbGciOiJIUzI1NiIsInR5…(JWT, HS256)",
+        "payload_claims": {
+          "path": "/checkout",
+          "method": "POST",
+          "data": {
+            "customer": {
+              "first_name": "Test",
+              "last_name": "Player",
+              "billing_address": {
+                "line1": "123 Test Street",
+                "line2": "",
+                "city_municipality": "Makati",
+                "zip": "1200",
+                "state_province_region": "Metro Manila",
+                "country_code": "PH"
+              },
+              "contact": {
+                "email": "uat-tester@example.com",
+                "mobile": "09123456789"
+              }
+            },
+            "payment": {
+              "description": "DGSports UAT TC_CP_04",
+              "amount": 100,
+              "currency": "PHP",
+              "option": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4OTcsImlhdCI6MTc5NzM4NTA5NywianRpIjoiYzgwNDkzMmYtODEyMS00NDA0LWI2ODMtNGUzZTdlNDI2MDk0IiwiZGF0YSI6ImZlZjk1NjUyLWZmZTktNDJmYi1iM2I5LTdjMjcyYjRlMDliYyJ9.kFLN1XzF7oAMnjGKre-PGpYTE9GVcc0DEbCq7rMU1nA",
+              "merchant_reference_id": "UATTCCP04TMXPGOGOD"
+            },
+            "route": {
+              "callback_url": "https://office.dynamicglobalsoft.com:1351/book?checkout=done",
+              "notify_user": "true"
+            },
+            "time_offset": "+08:00"
+          },
+          "iat": 1797385097,
+          "exp": 1797385277,
+          "jti": "a5931e47-c6cc-41a1-a699-cdba6077a541"
+        }
+      },
+      "status": 200,
+      "response": {
+        "path": "/checkout",
+        "data": {
+          "transaction_id": "261216013817TDY5806",
+          "status_description": "Transaction ready for payment",
+          "payment_url": "https://test-opp.tlpe.io/web/checkout?id=261216013817TDY5806",
+          "status_code": "OK.01.00"
+        },
+        "message": "Request processed successfully",
+        "timestamp": "2026-12-16T01:38:17.388+0000",
+        "status": 200
+      }
+    }
+  ]
+}

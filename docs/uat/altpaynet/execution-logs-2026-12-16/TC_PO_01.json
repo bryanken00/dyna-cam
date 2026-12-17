@@ -1,0 +1,69 @@
+{
+  "case": "TC_PO_01",
+  "ranAt": "2026-12-16T01:37:13.602Z",
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "code": "GCASH",
+        "label": "GCash",
+        "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-gcash-trans.png"
+      },
+      {
+        "code": "MAYA",
+        "label": "Maya",
+        "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-maya-trans.png"
+      },
+      {
+        "code": "INSTAPAY_QR",
+        "label": "InstaPay QR",
+        "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/1767750834746_f2290580-2f66-4201-a1df-dc775636145d"
+      },
+      {
+        "code": "VISA",
+        "label": "Visa",
+        "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-visa-trans.png"
+      },
+      {
+        "code": "MASTERCARD",
+        "label": "MasterCard",
+        "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-master-trans.png"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:37:13.328Z",
+      "method": "GET",
+      "url": "https://test-api.tlpe.io/options",
+      "status": 200,
+      "response": [
+        {
+          "value": "GCash",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4MzMsImlhdCI6MTc5NzM4NTAzMywianRpIjoiYTc2ZWM2ZTUtYzlkMy00ZmU1LWE4ZDYtZmQ3ZDRiN2Y1OTM5IiwiZGF0YSI6ImYyNzQ2ZWY2LWFkNTYtNDBiNS04OTYyLTc4YTQ2ZTY5NzlmNSJ9.gPQbxfhDx8yGLihkORolxN5KhvhRrfHWR2Fzy1cybQY",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-gcash-trans.png"
+        },
+        {
+          "value": "Maya",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4MzMsImlhdCI6MTc5NzM4NTAzMywianRpIjoiZjMyNjNkNzgtMzFjOC00OGVlLTgyM2UtNTBjZmQyY2QwOGY0IiwiZGF0YSI6ImE5ZjVlMzIxLTE4NDctNDIxZC1hMjExLTNhZTNmNDZlMzNiOSJ9.8e1dYFUJWLp27ALEXjtZ9ZfrEQZO6Qi1KRZwIx2Tlpw",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-maya-trans.png"
+        },
+        {
+          "value": "InstaPay QR",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4MzMsImlhdCI6MTc5NzM4NTAzMywianRpIjoiZTI1ZGM5NjktNzIzYi00ZjgxLThmZGUtNTU3NThmYTNiNmY5IiwiZGF0YSI6ImY5YmIzYmM5LTA0ODctNGEzOS1iNGNlLTdjNmI2YzZhYTMzMyJ9.NfCD5DgutjLyfyn1enlpPdW9j_MpgcBZKphiJCfksGM",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/1767750834746_f2290580-2f66-4201-a1df-dc775636145d"
+        },
+        {
+          "value": "Visa",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4MzMsImlhdCI6MTc5NzM4NTAzMywianRpIjoiMTNlNWIwNTktMGQ1Ny00N2E0LTk2OTktN2EzOTYyODAxOTEwIiwiZGF0YSI6ImZlZjk1NjUyLWZmZTktNDJmYi1iM2I5LTdjMjcyYjRlMDliYyJ9.I48l2a_SVXpS9mSMC7fG_M5AGwl64Y-QmMZ6adQFp7s",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-visa-trans.png"
+        },
+        {
+          "value": "MasterCard",
+          "code": "eyJ0eXBlIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJUTFBFIiwic3ViIjoiVExQRSBCYXNlIFJvdXRlciBBdXRoZW50aWNhdGlvbiIsImF1ZCI6IlRMUEUgQmFzZSBSb3V0ZXIiLCJleHAiOjE3OTc1NTc4MzMsImlhdCI6MTc5NzM4NTAzMywianRpIjoiNzZkMWY4NGEtNWNiNS00N2E0LTk0ZGItMjdmZjcxYzJkMGRjIiwiZGF0YSI6Ijk1NWI3M2QwLThjODgtNDg5Mi1iZDBiLWJlMDA3Y2JlNTU0MiJ9.WzzHsL7eJrtZJwp0snHP5jFI7QXhd__TZLQ-hn1PFtc",
+          "image": "https://dzv00tuelpzbp.cloudfront.net/static/img/logo-po/logo-po-master-trans.png"
+        }
+      ]
+    }
+  ]
+}

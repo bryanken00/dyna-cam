@@ -81,6 +81,19 @@ describe("TLPE client (PLAN-012)", () => {
     assert.deepEqual([bare.status, bare.statusCode, bare.message], ["UNKNOWN", null, null]);
   });
 
+  it("BUG-056: takes the refund's own ID from TLPE's reply, never the payment's", () => {
+    // TLPE's reply to a full refund on its test host (UAT 2026-12-16)
+    const reply = {
+      path: "/refund",
+      data: { transaction_id: "261216014016CCV9877", status_description: "Full refund successful", status_code: "OK.02.00" },
+      status: 200,
+    };
+    assert.equal(tlpe.refundIdOf(reply, "261216013849JPE4115"), "261216014016CCV9877");
+    assert.equal(tlpe.refundIdOf({ data: { transaction_id: "TX1" } }, "TX1"), null);
+    assert.equal(tlpe.refundIdOf({ data: { refund_id: "RF1" } }, "TX1"), "RF1");
+    assert.equal(tlpe.refundIdOf({ status_code: "ER.20.20" }, "TX1"), null);
+  });
+
   it("maps TLPE's status codes", () => {
     assert.equal(tlpe.statusOf("OK.00.00"), "PAID");
     assert.equal(tlpe.statusOf("OK.00.10"), "PROCESSING");

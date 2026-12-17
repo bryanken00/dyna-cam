@@ -1,0 +1,37 @@
+{
+  "case": "TC_R_11",
+  "ranAt": "2026-12-16T01:40:17.428Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "id": null,
+      "status": "SUCCEEDED",
+      "failureCode": null
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:40:16.797Z",
+      "method": "POST",
+      "url": "https://test-api.tlpe.io/refund",
+      "request": {
+        "transaction_id": "261216013919SIT2850",
+        "notify_user": "true",
+        "reason": "Cancelled",
+        "amount": 10
+      },
+      "status": 200,
+      "response": {
+        "path": "/refund",
+        "data": {
+          "transaction_id": "261216014017ATV7242",
+          "status_description": "Partial refund successful",
+          "status_code": "OK.04.00"
+        },
+        "message": "Request processed successfully",
+        "timestamp": "2026-12-16T01:40:17.388+0000",
+        "status": 200
+      }
+    }
+  ]
+}

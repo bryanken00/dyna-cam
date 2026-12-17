@@ -1,0 +1,42 @@
+{
+  "case": "TC_FS_24",
+  "ranAt": "2026-12-16T01:40:19.151Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "reference": "FB261216014019C8JN0OI"
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:40:18.126Z",
+      "method": "POST",
+      "url": "https://test-fs-api.billeroo.com/transaction/post",
+      "request": {
+        "payment": {
+          "merchantReference": "uat-TC_CP_02",
+          "gatewayReference": "261216013713TZH7935",
+          "sku": "123",
+          "billAmount": 100,
+          "serviceFee": 10,
+          "paymentDate": "2026-12-16 01:37:14",
+          "postingDate": "2026-12-16 01:40:18",
+          "option": "VISA"
+        },
+        "customParameters": {}
+      },
+      "status": 200,
+      "response": {
+        "timestamp": "2026-12-16 01:40:19.124 +0000",
+        "status": 200,
+        "message": "OK",
+        "path": "/transaction/post",
+        "data": {
+          "reference": "FB261216014019C8JN0OI",
+          "statusDescription": "Payment Posted",
+          "statusCode": "OK.00.05"
+        }
+      }
+    }
+  ]
+}

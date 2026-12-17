@@ -1,0 +1,42 @@
+{
+  "case": "SYNC_CP_04",
+  "ranAt": "2026-12-16T01:39:57.321Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "provider": "tlpe",
+      "id": "261216013817TDY5806",
+      "externalId": null,
+      "status": "PENDING",
+      "paid": false,
+      "failureReason": null,
+      "amount": null,
+      "currency": "PHP",
+      "url": null,
+      "expiresAt": null
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:39:57.046Z",
+      "method": "POST",
+      "url": "https://test-api.tlpe.io/sync",
+      "request": {
+        "transaction_id": "261216013817TDY5806",
+        "notify_user": "false"
+      },
+      "status": 200,
+      "response": {
+        "path": "/sync",
+        "data": {
+          "transaction_id": "261216013817TDY5806",
+          "status_description": "Transaction ready for payment",
+          "status_code": "OK.01.00"
+        },
+        "message": "Request processed successfully",
+        "timestamp": "2026-12-16T01:39:57.282+0000",
+        "status": 200
+      }
+    }
+  ]
+}

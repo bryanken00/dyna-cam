@@ -1,0 +1,94 @@
+{
+  "case": "SYNC_CP_05",
+  "ranAt": "2026-12-16T01:39:58.196Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "provider": "tlpe",
+      "id": "261216013817DWV2263",
+      "externalId": null,
+      "status": "FAILED",
+      "paid": false,
+      "failureReason": "transaction declined (limit exceeded)",
+      "amount": null,
+      "currency": "PHP",
+      "url": null,
+      "expiresAt": null
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:39:57.439Z",
+      "method": "POST",
+      "url": "https://test-api.tlpe.io/sync",
+      "request": {
+        "transaction_id": "261216013817DWV2263",
+        "notify_user": "false"
+      },
+      "status": 200,
+      "response": {
+        "path": "/sync",
+        "data": {
+          "transaction_id": "261216013817DWV2263",
+          "status_description": "Payment failed",
+          "status_code": "ER.00.00"
+        },
+        "message": "Request processed successfully",
+        "timestamp": "2026-12-16T01:39:58.038+0000",
+        "status": 200
+      }
+    },
+    {
+      "at": "2026-12-16T01:39:58.080Z",
+      "method": "GET",
+      "url": "https://test-api.tlpe.io/report/261216013817DWV2263",
+      "status": 200,
+      "response": {
+        "customer_ip_address": null,
+        "customer": {
+          "first_name": "Test",
+          "last_name": "Player",
+          "contact": {
+            "email": "uat-tester@example.com",
+            "mobile": "09123456789"
+          },
+          "billing_address": {
+            "line1": "123 Test Street",
+            "line2": "",
+            "city_municipality": "Makati",
+            "zip": "1200",
+            "state_province_region": "Metro Manila",
+            "country_code": "PH"
+          },
+          "shipping_address": {
+            "line1": "123 Test Street",
+            "line2": "",
+            "city_municipality": "Makati",
+            "zip": "1200",
+            "state_province_region": "Metro Manila",
+            "country_code": "PH"
+          }
+        },
+        "payment": {
+          "amount": "100.00",
+          "currency": "PHP",
+          "option": "Visa",
+          "description": "DGSports UAT TC_CP_05",
+          "merchant_reference_id": "UATTCCP05TMXPGOH7N",
+          "other_references": null
+        },
+        "result": {
+          "status_code": "ER.00.00",
+          "processor_reference_id": "8ac7a4a1a27bb7b301a27c801e675aa9",
+          "descriptor": null,
+          "message": "transaction declined (limit exceeded)",
+          "timestamp": "2026-12-16 01:38:18 +00:00"
+        },
+        "custom_parameters": {},
+        "processor_parameters": {},
+        "transaction_compliance": null,
+        "transaction_id": "261216013817DWV2263"
+      }
+    }
+  ]
+}
