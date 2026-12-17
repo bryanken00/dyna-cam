@@ -12,6 +12,7 @@ import { upload } from "../../../utils/file/uploads.js";
 import { removeSnapshotFile, snapshotUploadFolder } from "../../../utils/file/snapshotFiles.js";
 import { heartbeatSchema, jobsQuerySchema } from "../../../validators/device-api.validator.js";
 import { companySuspendedReply } from "../../../middlewares/deviceAuth.middleware.js";
+import { deviceWatermark, loadWatermark } from "../../../utils/watermark.js";
 
 /**
  * Recorder-box API (PLAN-001) — mounted at /api/v1/device behind
@@ -127,6 +128,8 @@ router.get(
         // A signed path; the box fetches it relative to its API_URL
         logoUrl: signUploadUrl(venue.logoUrl),
       },
+      // CR-065: DGSports' watermark for game videos and saves (null = copy as before)
+      watermark: deviceWatermark(await loadWatermark(req.db)),
       courts,
       sessions: sessionRows.map((row) => {
         const startMs = toEpochMs(row.startAt);

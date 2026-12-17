@@ -138,6 +138,7 @@ replacement box) is in [docs/recorder-box-security.md](../docs/recorder-box-secu
 | `ENCODER` | `auto` | `auto`, `libx264`, `h264_qsv`, `h264_vaapi` or `h264_videotoolbox` |
 | `VAAPI_DEVICE` | `/dev/dri/renderD128` | Only for `h264_vaapi` |
 | `RECORD_AUDIO` | `true` | Keep camera audio (transcoded to AAC while recording) |
+| `WATERMARK_SOFTWARE` | `false` | CR-065: add DGSports' watermark to game videos with the CPU (`libx264`) when the box has no hardware encoder. Slow — a game takes about as long as it lasted. Off: those videos go out without it. |
 | `CLIP_CONCURRENCY` / `UPLOAD_CONCURRENCY` | `1` / `1` | Clips cut / uploaded at the same time (game videos always run one at a time beside them) |
 | `HEARTBEAT_SECONDS` | `30` | Heartbeat interval (the portal shows a box offline after 90 s) |
 | `CONFIG_REFRESH_SECONDS` | `60` | How often courts, camera URLs and the logo are re-read |
@@ -304,6 +305,17 @@ What the box does:
    copy** into one mp4 (`data/jobs/<sessionVideoId>/game.mp4`, faststart), then moves it into
    its video store (`data/videos/<sessionVideoId>/game.mp4`). No re-encode: it takes seconds even
    for a 3 h game and keeps the camera's full quality.
+   - **DGSports' watermark (CR-065).** When a super admin turns it on in the back office, `/config`
+     carries `watermark: { logoUrl, corner, widthPercent, opacity }`; the box downloads the PNG
+     into `data/watermark/logo.png` (again only when it changes) and makes each game file by
+     **encoding** it instead, the logo laid over the picture (the camera's own size, ~3–4 Mbit/s,
+     the sound copied). It uses the hardware encoder (`h264_qsv` / `h264_vaapi` on an Intel box);
+     on a box with only `libx264` the video goes out **without** the watermark unless
+     `WATERMARK_SOFTWARE=true`. A failed encode is copied instead, once — a video is never held
+     back by the watermark. `drive-session` tells the API `watermarked: true | false` (Admin shows
+     "No watermark"), and the heartbeat's `system.watermark` is `on`, `off`, `no-logo` or
+     `no-encoder` (also logged when it changes). The encode takes longer than the copy (to be
+     measured on an N100, PLAN-014); games are still made one at a time.
    - **No venue logo** on game videos, no scaling, no size cap (60-second replays keep their logo).
    - It starts on the keyframe at (or just before) the game's start and ends at the game's end.
    - `camera: 0` is the court's only camera, `1` camera 1, `2` camera 2 — never stacked, never the

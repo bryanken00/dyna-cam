@@ -1,16 +1,25 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { ApiError } from "./api.js";
-import { buildThumbnailArgs, isWindowClosed, jobCamera, pinSegments } from "./clipper.js";
+import {
+  buildThumbnailArgs,
+  encoderSettings,
+  isWindowClosed,
+  jobCamera,
+  pinSegments,
+} from "./clipper.js";
 import { clockCorrection, clockText, gameOnBoxClock, gapsToServerClock } from "./clock.js";
-import { FfmpegError, H264_COPY_CLEANUP, probeFile, runFfmpeg } from "./ffmpeg.js";
+import { FfmpegError, H264_COPY_CLEANUP, probeFile, probeVideo, runFfmpeg } from "./ffmpeg.js";
 import { loadTimeline } from "./segments.js";
 
 /**
  * Whole-game videos (CR-006): after End game the API sends one game job per
  * camera; the box joins that camera's recorded segments into ONE mp4 by
  * stream copy (no re-encode, no logo, no scaling) and uploads it in chunks
- * that survive a dropped connection or a restart.
+ * that survive a dropped connection or a restart. CR-065: with DGSports'
+ * watermark on (/config `watermark`) and a hardware encoder, the video is
+ * encoded instead, with the logo laid over it; anything else — and a failed
+ * encode — is the copy, so a game video is never lost to the watermark.
  *
  * The pure functions (selection, gaps, ffmpeg arguments) are unit-tested;
  * makeGameFile() runs ffmpeg, uploadGameFile() is the upload state machine.
@@ -186,10 +195,189 @@ export function buildGameCopyArgs({ listPath, cutMs, outPath }) {
   ];
 }
 
+/** CR-065: the encoders that run on the CPU (a whole game takes about as long as it lasts). */
+export const SOFTWARE_ENCODERS = Object.freeze(["libx264"]);
+
+/**
+ * CR-065: copy the game (as before) or encode it with the watermark.
+ * `watermark` = what /config asked for: null when off, else
+ * `{ path, corner, widthPercent, opacity }` where `path` is null while the logo
+ * isn't downloaded (or ffmpeg couldn't read it).
+ *   → { mode: "encode" } | { mode: "copy", reason: "off" | "no-logo" | "no-encoder" }
+ * A software encoder only with WATERMARK_SOFTWARE=1 (`allowSoftware`).
+ */
+export function planGameOutput({ watermark, encoder, allowSoftware = false }) {
+  if (!watermark) return { mode: "copy", reason: "off" };
+  if (!watermark.path) return { mode: "copy", reason: "no-logo" };
+  if (!encoder || (SOFTWARE_ENCODERS.includes(encoder) && !allowSoftware)) {
+    return { mode: "copy", reason: "no-encoder" };
+  }
+  return { mode: "encode" };
+}
+
+/** The heartbeat's `system.watermark`: "on" | "off" | "no-logo" | "no-encoder". */
+export const watermarkStatus = (opts) => {
+  const plan = planGameOutput(opts);
+  return plan.mode === "encode" ? "on" : plan.reason;
+};
+
+const even = (value) => Math.max(2, Math.round(value / 2) * 2);
+
+/** Logo width (a share of the video width, even) and margin from the edges. */
+export function watermarkLayout(videoWidth, widthPercent = 12) {
+  const pct = Math.min(20, Math.max(6, Number(widthPercent) || 12));
+  return {
+    logoWidth: even((videoWidth * pct) / 100),
+    margin: Math.max(8, Math.round(videoWidth * 0.02)),
+  };
+}
+
+/** overlay filter position for a corner (BR, BL, TR, TL; anything else = BR). */
+export function overlayPosition(corner, margin) {
+  const right = `x=W-w-${margin}`;
+  const left = `x=${margin}`;
+  const bottom = `y=H-h-${margin}`;
+  const top = `y=${margin}`;
+  switch (corner) {
+    case "BL":
+      return `${left}:${bottom}`;
+    case "TR":
+      return `${right}:${top}`;
+    case "TL":
+      return `${left}:${top}`;
+    default:
+      return `${right}:${bottom}`;
+  }
+}
+
+/**
+ * CR-065: the same concat input and end as the copy, the video encoded with the
+ * logo laid over it (the camera's own size — no scaling), the audio copied (the
+ * recorder already made it AAC), faststart. Image overlay only: no drawtext.
+ */
+export function buildGameEncodeArgs({
+  listPath,
+  cutMs,
+  outPath,
+  logoPath,
+  videoWidth,
+  corner = "BR",
+  widthPercent = 12,
+  opacity = 85,
+  encoder,
+  vaapiDevice,
+}) {
+  const enc = encoderSettings(encoder, { vaapiDevice, quality: "game" });
+  const { logoWidth, margin } = watermarkLayout(videoWidth, widthPercent);
+  const alpha = (Math.min(100, Math.max(0, Number(opacity) || 0)) / 100).toFixed(2);
+  const filter =
+    `[1:v]scale=${logoWidth}:-2,format=rgba,colorchannelmixer=aa=${alpha}[logo];` +
+    `[0:v:0]setsar=1[base];` +
+    `[base][logo]overlay=${overlayPosition(corner, margin)}:format=auto,${enc.tail}[v]`;
+  return [
+    "-hide_banner",
+    "-nostdin",
+    "-y",
+    "-loglevel",
+    "error",
+    ...enc.input,
+    "-f",
+    "concat",
+    "-safe",
+    "0",
+    "-i",
+    listPath,
+    "-i",
+    logoPath,
+    "-filter_complex",
+    filter,
+    "-map",
+    "[v]",
+    "-map",
+    "0:a?",
+    ...enc.codec,
+    "-c:a",
+    "copy",
+    "-bsf:a",
+    "aac_adtstoasc",
+    ...(Number.isFinite(cutMs) ? ["-t", (cutMs / 1000).toFixed(3)] : []),
+    "-movflags",
+    "+faststart",
+    "-f",
+    "mp4",
+    outPath,
+  ];
+}
+
+/**
+ * CR-065: how long an encode may take — twice the game, plus 10 minutes, and
+ * never less than a copy's limit.
+ */
+export const encodeTimeoutMs = (windowMs) =>
+  Math.max(COPY_TIMEOUT_MS, Math.round((Number(windowMs) || 0) * 2) + 10 * 60_000);
+
+/**
+ * CR-065: write game.mp4 — encoded with the watermark when planGameOutput says
+ * so, else (or when the encode fails) copied as before. Returns whether the
+ * logo is in it. A stop (abort) is never turned into a copy.
+ */
+export async function writeGameFile({ ctx, entry, listPath, firstSegment, cutMs, videoPath }) {
+  const { settings, signal, log, watermark = null, encoder = null } = ctx;
+  // Injected in tests (no ffmpeg there)
+  const run = ctx.runFfmpeg ?? runFfmpeg;
+  const probe = ctx.probeVideo ?? probeVideo;
+  const copy = () =>
+    run(settings.ffmpegPath, buildGameCopyArgs({ listPath, cutMs, outPath: videoPath }), {
+      timeoutMs: COPY_TIMEOUT_MS,
+      signal,
+    });
+  const output = planGameOutput({
+    watermark,
+    encoder,
+    allowSoftware: Boolean(settings.watermarkSoftware),
+  });
+  if (output.mode !== "encode") {
+    await copy();
+    return false;
+  }
+  try {
+    const { width } = await probe(settings.ffprobePath, firstSegment);
+    const startedAt = Date.now();
+    await run(
+      settings.ffmpegPath,
+      buildGameEncodeArgs({
+        listPath,
+        cutMs,
+        outPath: videoPath,
+        logoPath: watermark.path,
+        videoWidth: width,
+        corner: watermark.corner,
+        widthPercent: watermark.widthPercent,
+        opacity: watermark.opacity,
+        encoder,
+        vaapiDevice: settings.vaapiDevice,
+      }),
+      { timeoutMs: encodeTimeoutMs(entry.windowEndMs - entry.windowStartMs), signal }
+    );
+    const tookSeconds = Math.round((Date.now() - startedAt) / 1000);
+    log?.info(`${entry.sessionVideoId}: watermark added with ${encoder} in ${tookSeconds}s`);
+    return true;
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    log?.warn(
+      `${entry.sessionVideoId}: adding the watermark failed — sending the video without it`,
+      err
+    );
+    await fsp.rm(videoPath, { force: true });
+    await copy();
+    return false;
+  }
+}
+
 /**
  * One attempt at a game job:
  *   { status: "wait" } | { status: "fail", reason }
- *   { status: "done", videoPath, thumbnailPath, sizeBytes, durationSeconds, gaps }
+ *   { status: "done", videoPath, thumbnailPath, sizeBytes, durationSeconds, gaps, watermarked }
  * `segmentsDirs` = the court's camera folders ([cam 1, cam 2]). The segments
  * are hard-linked into `workDir` while ffmpeg copies them, so pruning can't
  * pull them away. `onCopy()` runs just before ffmpeg starts (the job's phase).
@@ -219,20 +407,21 @@ export async function makeGameFile(job, ctx) {
   const videoPath = path.join(workDir, GAME_FILE);
   const listPath = path.join(workDir, "list.ffconcat");
   const partsDir = path.join(workDir, "parts");
+  let watermarked = false;
   try {
     const pinned = await pinSegments(plan.segments, partsDir);
     await fsp.writeFile(
       listPath,
       buildGameConcatList(plan.segments.map((segment, i) => ({ ...segment, path: pinned[i] })))
     );
-    await runFfmpeg(
-      settings.ffmpegPath,
-      buildGameCopyArgs({ listPath, cutMs: plan.cutMs, outPath: videoPath }),
-      {
-        timeoutMs: COPY_TIMEOUT_MS,
-        signal,
-      }
-    );
+    watermarked = await writeGameFile({
+      ctx,
+      entry,
+      listPath,
+      firstSegment: pinned[0],
+      cutMs: plan.cutMs,
+      videoPath,
+    });
   } finally {
     await fsp.rm(partsDir, { recursive: true, force: true });
     await fsp.rm(listPath, { force: true });
@@ -272,6 +461,8 @@ export async function makeGameFile(job, ctx) {
     // The API reads gaps on its own clock
     gaps: gapsToServerClock(plan.gaps, clock.shiftMs),
     fileSeconds: info.duration,
+    // CR-065: the logo is burned in (false: copied without it)
+    watermarked,
   };
 }
 

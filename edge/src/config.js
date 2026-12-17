@@ -27,7 +27,16 @@ export const CAPABILITY_GAME_FILE = "game-file";
  * /drive-done, /box-deleted); the API then gives game jobs `delivery: "drive"`.
  */
 export const CAPABILITY_DRIVE_DIRECT = "drive-direct";
-export const DEVICE_CAPABILITIES = Object.freeze([CAPABILITY_GAME_FILE, CAPABILITY_DRIVE_DIRECT]);
+/**
+ * "watermark" (CR-065): the box burns /config's `watermark` into game videos and
+ * saves when it can, and says in drive-session whether it did (`watermarked`).
+ */
+export const CAPABILITY_WATERMARK = "watermark";
+export const DEVICE_CAPABILITIES = Object.freeze([
+  CAPABILITY_GAME_FILE,
+  CAPABILITY_DRIVE_DIRECT,
+  CAPABILITY_WATERMARK,
+]);
 
 export const ENCODERS = ["auto", "libx264", "h264_qsv", "h264_vaapi", "h264_videotoolbox"];
 
@@ -219,6 +228,9 @@ export function loadConfig(env = process.env, { interfaces = os.networkInterface
     encoder,
     vaapiDevice: env.VAAPI_DEVICE || "/dev/dri/renderD128",
     recordAudio: bool(env, "RECORD_AUDIO", true),
+    // CR-065: add the watermark with a CPU encoder (libx264) when the box has no
+    // hardware one — slow: a whole game takes about as long as it lasted
+    watermarkSoftware: bool(env, "WATERMARK_SOFTWARE", false),
     clipConcurrency: int(env, "CLIP_CONCURRENCY", 1, 1, 4),
     uploadConcurrency: int(env, "UPLOAD_CONCURRENCY", 1, 1, 4),
     heartbeatSeconds: int(env, "HEARTBEAT_SECONDS", 30, 5, 600),

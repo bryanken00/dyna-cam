@@ -17,7 +17,7 @@ staff app. The roadmap is [PLAN-001](docs/plans/PLAN-001-court-replay-cameras/pl
 
 The platform is **multi-company SaaS** (PLAN-008). DGSports onboards client **companies** in the
 **back office** (`/backoffice/*` in the client, `/api/v1/backoffice/*` in the API; super admins in
-`platform_admins`, their own token audience; Super admins and Activity pages — every back-office
+`platform_admins`, their own token audience; Super admins, Activity and Settings pages — CR-065: Settings holds DGSports' video watermark in `platform_settings` (`utils/watermark.js`), which recorder boxes burn into game videos and saves with a hardware encoder (else they copy without it); every back-office
 action goes to `platform_audit_trail` via `utils/platformAudit.js`, and company actions also into
 that company's `audit_trail` as actor `dgsports`, shown "DGSports"). Each company's staff use the **Admin** portal
 (`/admin/*`, `/api/v1/admin/*`) to manage users, roles, permissions, settings and resources —

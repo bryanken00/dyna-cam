@@ -129,6 +129,9 @@ import backofficeAdminsRoute from "../controllers/v1/backoffice/admins.controlle
 import backofficeActivityRoute from "../controllers/v1/backoffice/activity.controller.js";
 router.use("/v1/backoffice/admins", requirePlatformAdmin, requirePlatformPasswordChanged, backofficeAdminsRoute);
 router.use("/v1/backoffice/activity", requirePlatformAdmin, requirePlatformPasswordChanged, backofficeActivityRoute);
+// CR-065: DGSports-wide settings (the video watermark)
+import backofficeSettingsRoute from "../controllers/v1/backoffice/settings.controller.js";
+router.use("/v1/backoffice/settings", requirePlatformAdmin, requirePlatformPasswordChanged, backofficeSettingsRoute);
 
 // Exporting the router to be used in the main app
 export default router;

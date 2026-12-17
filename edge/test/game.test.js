@@ -729,10 +729,10 @@ describe("api: game-video endpoints", () => {
 describe("heartbeat capabilities", () => {
   it('names the capabilities in one constant (no more "session-part-camera")', () => {
     assert.equal(CAPABILITY_GAME_FILE, "game-file");
-    assert.deepEqual([...DEVICE_CAPABILITIES], ["game-file", "drive-direct"]);
+    assert.deepEqual([...DEVICE_CAPABILITIES], ["game-file", "drive-direct", "watermark"]);
   });
 
-  it('sends capabilities: ["game-file", "drive-direct"] in every heartbeat', async () => {
+  it('sends capabilities: ["game-file", "drive-direct", "watermark"] in every heartbeat', async () => {
     const sent = [];
     const sync = new DeviceSync({
       api: { heartbeat: async (p) => sent.push(p) },
@@ -746,8 +746,8 @@ describe("heartbeat capabilities", () => {
     assert.deepEqual(
       sent.map((p) => p.capabilities),
       [
-        ["game-file", "drive-direct"],
-        ["game-file", "drive-direct"],
+        ["game-file", "drive-direct", "watermark"],
+        ["game-file", "drive-direct", "watermark"],
       ]
     );
   });
