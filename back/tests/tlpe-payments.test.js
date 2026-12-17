@@ -330,6 +330,8 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal((await bookingRow(first.bookingCode)).paymentStatus, "Refunded");
     const [payment] = await paymentsOf(first.bookingId);
     assert.equal(payment.status, "Refunded");
+    // BUG-056: TLPE's ID for the refund is kept
+    assert.equal(payment.providerRefundRef, refund.refundId);
   });
 
   it("a Billeroo outage never touches the booking: retried, failed, then retried from Admin", async () => {
@@ -521,7 +523,33 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal((await bookingRow(b.bookingCode)).status, "Confirmed");
     const cancelled = await ctx.api("POST", `/public/bookings/${b.manageToken}/cancel`);
     assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
-    assert.ok(tlpe.refunds.some((r) => r.transactionId === b.transactionId));
+    const refund = tlpe.refunds.find((r) => r.transactionId === b.transactionId);
+    assert.ok(refund);
+    // BUG-056: a full refund keeps TLPE's ID for it too
+    const [payment] = await paymentsOf((await bookingRow(b.bookingCode)).bookingId);
+    assert.equal(payment.status, "Refunded");
+    assert.equal(payment.providerRefundRef, refund.refundId);
+  });
+
+  it("BUG-056: a refund TLPE refuses keeps no refund ID and shows Refund failed", async () => {
+    const b = await bookOnline(co.a, { hours: 70 });
+    tlpe.pay(b.transactionId);
+    await runJob();
+    const booking = await bookingRow(b.bookingCode);
+    assert.equal(booking.status, "Confirmed");
+    tlpe.refuseRefunds = true;
+    let res;
+    try {
+      res = await as(co.a)("POST", `/admin/bookings/${booking.bookingId}/cancel`, { reason: "Court flooded", refund: true });
+    } finally {
+      tlpe.refuseRefunds = false;
+    }
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.ok(res.data.refundFailed > 0, JSON.stringify(res.body));
+    const [payment] = await paymentsOf(booking.bookingId);
+    assert.equal(payment.status, "Paid"); // the money is still owed back
+    assert.equal(payment.providerRefundRef, null);
+    assert.match(payment.refundError, /ER\.20\.05/);
   });
 
   it("BUG-054: back from a declined Open Play checkout, the player is told it didn't go through", async () => {

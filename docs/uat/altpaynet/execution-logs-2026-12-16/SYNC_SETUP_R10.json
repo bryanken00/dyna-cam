@@ -1,0 +1,42 @@
+{
+  "case": "SYNC_SETUP_R10",
+  "ranAt": "2026-12-16T01:39:58.989Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "provider": "tlpe",
+      "id": "261216013849JPE4115",
+      "externalId": null,
+      "status": "PAID",
+      "paid": true,
+      "failureReason": null,
+      "amount": null,
+      "currency": "PHP",
+      "url": null,
+      "expiresAt": null
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:39:58.292Z",
+      "method": "POST",
+      "url": "https://test-api.tlpe.io/sync",
+      "request": {
+        "transaction_id": "261216013849JPE4115",
+        "notify_user": "false"
+      },
+      "status": 200,
+      "response": {
+        "path": "/sync",
+        "data": {
+          "transaction_id": "261216013849JPE4115",
+          "status_description": "Payment successful",
+          "status_code": "OK.00.00"
+        },
+        "message": "Request processed successfully",
+        "timestamp": "2026-12-16T01:39:58.947+0000",
+        "status": 200
+      }
+    }
+  ]
+}

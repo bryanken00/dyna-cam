@@ -133,8 +133,20 @@ export const fakeTlpe = ({ accounts }) => {
       if (!t || t.status !== "OK.00.00") return json(res, 200, { status_code: "ER.20.01", status_message: "Not refundable" });
       if (state.refuseRefunds) return json(res, 200, { status_code: "ER.20.05", status_message: "Refused" });
       const partial = data.amount !== undefined;
-      state.refunds.push({ transactionId: t.id, amount: partial ? data.amount : t.amount, partial, reason: data.reason });
-      return json(res, 200, { status_code: partial ? "OK.04.00" : "OK.02.00", data: { refund_id: `RF${state.refunds.length}` } });
+      // BUG-056: as TLPE answers — the refund is a transaction of its own, with a new ID
+      const refundId = `RF${state.refunds.length + 1}${t.id}`;
+      state.refunds.push({ transactionId: t.id, refundId, amount: partial ? data.amount : t.amount, partial, reason: data.reason });
+      const statusCode = partial ? "OK.04.00" : "OK.02.00";
+      return json(res, 200, {
+        path: "/refund",
+        data: {
+          transaction_id: refundId,
+          status_code: statusCode,
+          status_description: partial ? "Partial refund successful" : "Full refund successful",
+        },
+        message: "Request processed successfully",
+        status: 200,
+      });
     }
     return json(res, 404, { status_code: "ER.99.99", status_message: "No such endpoint" });
   });

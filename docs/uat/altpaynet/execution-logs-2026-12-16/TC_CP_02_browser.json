@@ -1,0 +1,18 @@
+{
+  "case": "TC_CP_02",
+  "mode": "sim:Success",
+  "card": "411111******1111",
+  "finalUrl": "https://office.dynamicglobalsoft.com:1351/book?checkout=done&transaction_id=261216013713TZH7935",
+  "navigations": [
+    "https://test-opp.tlpe.io/web/checkout?id=261216013713TZH7935",
+    "https://test-opp.tlpe.io/web/checkout/authorization?id=261216013713TZH7935",
+    "https://eu-test.oppwa.com/connectors/simulation/certification.jsp",
+    "https://eu-test.oppwa.com/v1/redirect.html?redirectUrl=https://test-opp.tlpe.io/web/checkout/status?id%3D8ac7a4a2a27bc38b01a27c7f25a34729%26resourcePath%3D/v1/payments/8ac7a4a2a27bc38b01a27c7f25a34729&ndc=8ac7a4ca7a0d303d017a0fdc889a0bc7_e32cd9f163224b24b4ef83217f923f42&target=_self&method=GET&shopOrigin&signature=04c2e55280d3142e872f4f18ff5a4d8954c2ff8feb67460075cb3bb4d11cc84e",
+    "https://test-webapi.tlpe.io/transaction/261216013713TZH7935/callback",
+    "https://test-webapi.tlpe.io/transaction/261216013713TZH7935/status",
+    "https://office.dynamicglobalsoft.com:1351/book?checkout=done&transaction_id=261216013713TZH7935",
+    "https://office.dynamicglobalsoft.com:1351/book?checkout=done&transaction_id=261216013713TZH7935"
+  ],
+  "pageText": "DGSports Pickleball DISCOVER Courts Open Play Tournaments Coaching YOU Play Clubs Settings Play with your account Book courts, keep your game videos and join Open Play. Sign in with Google Discover / Courts Book a court Sign in with Google, then pick a venue, a day, a court and a time. 1 venue 1 open today Sign in to book a court Use your Google account. Your bookings and the videos of every game you play are saved to it — find them any time in My games. Sign in with Google Already booked? Your bookings are in My games — pay, start recording, move or cancel there. How booking works Sign in wit",
+  "note": "simulator options: Success | User canceled | Pending | Error, limit exceeded | Error, too many tries; chose: Success"
+}

@@ -1,0 +1,110 @@
+{
+  "case": "TC_TDR_22",
+  "ranAt": "2026-12-16T01:40:17.735Z",
+  "result": {
+    "ok": true,
+    "value": {
+      "httpStatus": 200,
+      "body": {
+        "customer_ip_address": null,
+        "customer": {
+          "first_name": "Test",
+          "last_name": "Player",
+          "contact": {
+            "email": "uat-tester@example.com",
+            "mobile": "09123456789"
+          },
+          "billing_address": {
+            "line1": "123 Test Street",
+            "line2": "",
+            "city_municipality": "Makati",
+            "zip": "1200",
+            "state_province_region": "Metro Manila",
+            "country_code": "PH"
+          },
+          "shipping_address": {
+            "line1": "123 Test Street",
+            "line2": "",
+            "city_municipality": "Makati",
+            "zip": "1200",
+            "state_province_region": "Metro Manila",
+            "country_code": "PH"
+          }
+        },
+        "payment": {
+          "amount": "100.00",
+          "currency": "PHP",
+          "option": "Visa",
+          "description": "DGSports UAT TC_CP_02",
+          "merchant_reference_id": "UATTCCP02TMXPGN3YH",
+          "other_references": null
+        },
+        "result": {
+          "status_code": "OK.00.00",
+          "processor_reference_id": "8ac7a4a2a27bc38b01a27c7f25a34729",
+          "descriptor": null,
+          "message": "Request successfully processed in 'Merchant in Integrator Test Mode'",
+          "timestamp": "2026-12-16 01:37:14 +00:00"
+        },
+        "custom_parameters": {},
+        "processor_parameters": {},
+        "transaction_compliance": null,
+        "transaction_id": "261216013713TZH7935"
+      }
+    }
+  },
+  "exchanges": [
+    {
+      "at": "2026-12-16T01:40:17.503Z",
+      "method": "GET",
+      "url": "https://test-api.tlpe.io/report/261216013713TZH7935",
+      "status": 200,
+      "response": {
+        "customer_ip_address": null,
+        "customer": {
+          "first_name": "Test",
+          "last_name": "Player",
+          "contact": {
+            "email": "uat-tester@example.com",
+            "mobile": "09123456789"
+          },
+          "billing_address": {
+            "line1": "123 Test Street",
+            "line2": "",
+            "city_municipality": "Makati",
+            "zip": "1200",
+            "state_province_region": "Metro Manila",
+            "country_code": "PH"
+          },
+          "shipping_address": {
+            "line1": "123 Test Street",
+            "line2": "",
+            "city_municipality": "Makati",
+            "zip": "1200",
+            "state_province_region": "Metro Manila",
+            "country_code": "PH"
+          }
+        },
+        "payment": {
+          "amount": "100.00",
+          "currency": "PHP",
+          "option": "Visa",
+          "description": "DGSports UAT TC_CP_02",
+          "merchant_reference_id": "UATTCCP02TMXPGN3YH",
+          "other_references": null
+        },
+        "result": {
+          "status_code": "OK.00.00",
+          "processor_reference_id": "8ac7a4a2a27bc38b01a27c7f25a34729",
+          "descriptor": null,
+          "message": "Request successfully processed in 'Merchant in Integrator Test Mode'",
+          "timestamp": "2026-12-16 01:37:14 +00:00"
+        },
+        "custom_parameters": {},
+        "processor_parameters": {},
+        "transaction_compliance": null,
+        "transaction_id": "261216013713TZH7935"
+      }
+    }
+  ]
+}

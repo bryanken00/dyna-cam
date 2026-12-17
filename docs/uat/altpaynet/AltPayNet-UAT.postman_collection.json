@@ -1,0 +1,3085 @@
+{
+  "info": {
+    "_postman_id": "c8223645-b4e7-42a3-b3ae-0fbfba969526",
+    "name": "AltPayNet UAT — DYNAMIC GLOBAL SOFT INC (TLPE + Billeroo)",
+    "description": "Requests for every case on the **Test Cases** sheet of *DYNAMIC GLOBAL SOFT INC_API_UAT_Document-v1.4.4*\n(AltPayNet's Public Sector UAT suite, v1.4): TLPE payment gateway (`test-api.tlpe.io`) and Billeroo\nFulfillment Service (`fs-api.billeroo.com`). Request names start with the sheet's Test Case ID.\n\n## Before you start\n1. Import the environment **AltPayNet UAT — Test** and select it.\n2. Fill in its secret values: `tlpeAuthorization`, `tlpeSecret`, `billerooToken`, `tlpeWebhookKey`,\n   plus `callbackUrl` (your registered redirect page, https), `merchantApiUrl`, and the Easy Payment\n   Link values `eplDynamicUrl`, `eplKey`, `eplStaticUrl` from AltPayNet.\n3. Requests must come from the **whitelisted IP** (UAT Assumption 4), or TLPE refuses every call.\n\n## Run order\nTC01 → TC02 (pay each `payment_url` printed in the console) → TC03 → Setup + TC04/TC05 → TC09 → TC10.\nTC06 needs transactions from bookings paid in the DGSports app; TC07 and TC08 need a browser step or\nAltPayNet. Transaction IDs are saved into collection variables as you go.\n\n## Logging results\nEvery request prints a summary line, the Manila timestamp, the request body and the response body to\nthe **Postman Console** — paste them into the sheet's *Actual Results* column. Checkout requests also\nprint the signed JWT's decoded `data`.\n\n## Not documented by AltPayNet\n- **Chargeback** (TC08): no API — AltPayNet raises it; this collection only reads the transaction.\n- **Static Easy Payment Link** (TC_EPL_18/19): no API — a browser link.\n- Reversal status codes differ between TLPE's samples and its code table; both are accepted.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs before every request: nothing to do except a reminder in the console.",
+          "if (!pm.environment.name) {",
+          "  console.warn('No environment selected — pick \"AltPayNet UAT — Test\" so the credentials resolve.');",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs after every request: one summary line + the request/response, ready to paste",
+          "// into the sheet's \"Actual Results\" column.",
+          "let line = pm.info.requestName + '  →  HTTP ' + pm.response.code;",
+          "try {",
+          "  const j = pm.response.json();",
+          "  const d = (j && !Array.isArray(j) && j.data) || j || {};",
+          "  const r = d.result || {};",
+          "  const code = d.status_code || d.statusCode || r.status_code || r.statusCode || (typeof j.status === 'string' ? j.status : '');",
+          "  const desc = d.status_description || d.statusDescription || r.message || j.message || '';",
+          "  if (code || desc) line += '  |  ' + code + ' ' + desc;",
+          "  if (d.transaction_id) line += '  |  transaction_id ' + d.transaction_id;",
+          "  if (d.reference) line += '  |  reference ' + d.reference;",
+          "} catch (e) { /* not JSON */ }",
+          "console.log(line);",
+          "console.log('Timestamp (Manila): ' + new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19));",
+          "const raw = pm.request.body && pm.request.body.raw ? pm.variables.replaceIn(pm.request.body.raw) : '';",
+          "if (raw) console.log('Request body: ' + raw);",
+          "console.log('Response body: ' + pm.response.text());"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "txnPaid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnPaidRef",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnPaidOption",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnPending",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnPendingRef",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnProcessing",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnProcessingRef",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnRejected",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnRejectedRef",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnRefundFull",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnRefundPartial",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnReversalFull",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnReversalPartial",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnEpl16",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnEpl17",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnEpl18",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnEpl19",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnChargebackPaid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "txnChargebackRejected",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pnPaidTransaction",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pnRejectedTransaction",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "billerooReference",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invalidTransactionId",
+      "value": "INVALIDTXN000000000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "TC01 Payment Options",
+      "description": "",
+      "item": [
+        {
+          "name": "TC_PO_01 — Payment options list",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/options",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "options"
+              ]
+            },
+            "description": "**Test:** Successfully generated list of available payment brands.\n\n**Expected:** HTTP 200 and a JSON array of `{ code, value, image }` (e.g. `value: \"GCash\"`). Each\n`code` is a one-time key for `payment.option` on a checkout."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const list = Array.isArray(j) ? j : (j && Array.isArray(j.data) ? j.data : []);",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('at least one payment brand', () => pm.expect(list.length).to.be.above(0));",
+                  "pm.test('each brand has code and value', () => list.forEach(o => { pm.expect(o.code).to.be.ok; pm.expect(o.value).to.be.ok; }));",
+                  "console.log('Brands: ' + list.map(o => o.value).join(', '));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC02 Checkout Payment",
+      "description": "Each request opens a TLPE checkout and saves its `transaction_id`. Open the `payment_url` printed in\nthe Postman console and finish the payment with the outcome the case needs, using the test\naccounts/cards AltPayNet gave for the test environment.",
+      "item": [
+        {
+          "name": "TC_CP_02 — Checkout URL, payment successful",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/checkout",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "checkout"
+              ]
+            },
+            "description": "**Test:** Successfully generated checkout payment URL and payment successful.\n\n**Expected:** HTTP 200, `status_code` `OK.01.00`, a `transaction_id` and `payment_url`; after paying, TC_ST_06 shows `OK.00.00`.\n\n**What this request does:** fetches a fresh option code from `GET /options` (the option named in\n`paymentOption`), signs the checkout as an HS256 JWT with `tlpeSecret` (claims `path`, `method`,\n`iat`, `exp` +180 s, `jti`, `data`) and sends `{{\"payload\": \"<JWT>\"}}`.\n\n**Saves:** `{{txnPaid}}` (transaction_id), `{{txnPaidRef}}` (merchant_reference_id).\n\n**Then:** open the `payment_url` from the console and complete the payment successfully.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{checkoutPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const caseId = 'TC_CP_02';",
+                  "const saveVar = 'txnPaid';",
+                  "const authorization = need('tlpeAuthorization');",
+                  "const secret = need('tlpeSecret');",
+                  "const base = need('tlpeBaseUrl');",
+                  "const wanted = String(pm.variables.get('paymentOption') || '').trim().toLowerCase();",
+                  "",
+                  "// TLPE's option \"code\" is a fresh JWT on every /options call, so fetch it right before the checkout.",
+                  "pm.sendRequest({",
+                  "  url: base + '/options',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err) throw err;",
+                  "  const json = res.json();",
+                  "  const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []);",
+                  "  const option = list.find(o => String(o.value || o.name || '').toLowerCase() === wanted) || list[0];",
+                  "  if (!option) throw new Error('TLPE returned no payment options (HTTP ' + res.code + '): ' + res.text());",
+                  "  if (wanted && String(option.value || '').toLowerCase() !== wanted) {",
+                  "    console.warn('Payment option \"' + wanted + '\" not offered; using \"' + option.value + '\".');",
+                  "  }",
+                  "  const now = Math.floor(Date.now() / 1000);",
+                  "  // TLPE: 1–45 letters and digits, unique per checkout",
+                  "  const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "  const data = {",
+                  "    customer: {",
+                  "      first_name: need('customerFirstName'),",
+                  "      last_name: need('customerLastName'),",
+                  "      billing_address: {",
+                  "        line1: pm.variables.get('billingLine1') || '',",
+                  "        line2: pm.variables.get('billingLine2') || '',",
+                  "        city_municipality: pm.variables.get('billingCity') || '',",
+                  "        zip: pm.variables.get('billingZip') || '',",
+                  "        state_province_region: pm.variables.get('billingProvince') || '',",
+                  "        country_code: pm.variables.get('billingCountry') || 'PH'",
+                  "      },",
+                  "      contact: {",
+                  "        email: pm.variables.get('customerEmail') || '',",
+                  "        mobile: String(pm.variables.get('customerMobile') || '').replace(/\\D/g, '')",
+                  "      }",
+                  "    },",
+                  "    payment: {",
+                  "      description: caseId + ' UAT checkout',",
+                  "      amount: Math.round(Number(need('amount')) * 100) / 100,",
+                  "      currency: 'PHP',",
+                  "      option: String(option.code),",
+                  "      merchant_reference_id: reference",
+                  "    },",
+                  "    route: { callback_url: need('callbackUrl'), notify_user: 'true' },",
+                  "    time_offset: '+08:00'",
+                  "  };",
+                  "  const claims = { path: '/checkout', method: 'POST', data, iat: now, exp: now + 180, jti: pm.variables.replaceIn('{{$guid}}') };",
+                  "  pm.variables.set('checkoutPayload', signJwt(claims, secret));",
+                  "  pm.collectionVariables.set(saveVar + 'Ref', reference);",
+                  "  pm.collectionVariables.set(saveVar + 'Option', methodKey(option.value || option.name));",
+                  "  console.log(caseId + ': option ' + option.value + ', merchant_reference_id ' + reference);",
+                  "  console.log(caseId + ': signed checkout data = ' + JSON.stringify(data));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'TC_CP_02';",
+                  "const saveVar = 'txnPaid';",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code OK.01.00 (transaction ready for payment)', () => pm.expect(d.status_code).to.eql('OK.01.00'));",
+                  "pm.test('returns transaction_id and payment_url', () => {",
+                  "  pm.expect(d.transaction_id, 'transaction_id').to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.payment_url, 'payment_url').to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (d.transaction_id) {",
+                  "  pm.collectionVariables.set(saveVar, d.transaction_id);",
+                  "  console.log(caseId + ': saved transaction_id ' + d.transaction_id + ' as {{' + saveVar + '}}');",
+                  "}",
+                  "if (d.payment_url) console.log(caseId + ': NEXT → open in a browser and complete the payment successfully:  ' + d.payment_url);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_CP_03 — Checkout URL, payment pending",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/checkout",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "checkout"
+              ]
+            },
+            "description": "**Test:** Successfully generated checkout payment URL and payment pending.\n\n**Expected:** HTTP 200, `status_code` `OK.01.00`; after paying, TC_ST_07 shows `OK.00.10` (Payment Pending).\n\n**What this request does:** fetches a fresh option code from `GET /options` (the option named in\n`paymentOption`), signs the checkout as an HS256 JWT with `tlpeSecret` (claims `path`, `method`,\n`iat`, `exp` +180 s, `jti`, `data`) and sends `{{\"payload\": \"<JWT>\"}}`.\n\n**Saves:** `{{txnPending}}` (transaction_id), `{{txnPendingRef}}` (merchant_reference_id).\n\n**Then:** open the `payment_url` from the console and pay with the test option that leaves the payment pending.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{checkoutPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const caseId = 'TC_CP_03';",
+                  "const saveVar = 'txnPending';",
+                  "const authorization = need('tlpeAuthorization');",
+                  "const secret = need('tlpeSecret');",
+                  "const base = need('tlpeBaseUrl');",
+                  "const wanted = String(pm.variables.get('paymentOption') || '').trim().toLowerCase();",
+                  "",
+                  "// TLPE's option \"code\" is a fresh JWT on every /options call, so fetch it right before the checkout.",
+                  "pm.sendRequest({",
+                  "  url: base + '/options',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err) throw err;",
+                  "  const json = res.json();",
+                  "  const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []);",
+                  "  const option = list.find(o => String(o.value || o.name || '').toLowerCase() === wanted) || list[0];",
+                  "  if (!option) throw new Error('TLPE returned no payment options (HTTP ' + res.code + '): ' + res.text());",
+                  "  if (wanted && String(option.value || '').toLowerCase() !== wanted) {",
+                  "    console.warn('Payment option \"' + wanted + '\" not offered; using \"' + option.value + '\".');",
+                  "  }",
+                  "  const now = Math.floor(Date.now() / 1000);",
+                  "  // TLPE: 1–45 letters and digits, unique per checkout",
+                  "  const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "  const data = {",
+                  "    customer: {",
+                  "      first_name: need('customerFirstName'),",
+                  "      last_name: need('customerLastName'),",
+                  "      billing_address: {",
+                  "        line1: pm.variables.get('billingLine1') || '',",
+                  "        line2: pm.variables.get('billingLine2') || '',",
+                  "        city_municipality: pm.variables.get('billingCity') || '',",
+                  "        zip: pm.variables.get('billingZip') || '',",
+                  "        state_province_region: pm.variables.get('billingProvince') || '',",
+                  "        country_code: pm.variables.get('billingCountry') || 'PH'",
+                  "      },",
+                  "      contact: {",
+                  "        email: pm.variables.get('customerEmail') || '',",
+                  "        mobile: String(pm.variables.get('customerMobile') || '').replace(/\\D/g, '')",
+                  "      }",
+                  "    },",
+                  "    payment: {",
+                  "      description: caseId + ' UAT checkout',",
+                  "      amount: Math.round(Number(need('amount')) * 100) / 100,",
+                  "      currency: 'PHP',",
+                  "      option: String(option.code),",
+                  "      merchant_reference_id: reference",
+                  "    },",
+                  "    route: { callback_url: need('callbackUrl'), notify_user: 'true' },",
+                  "    time_offset: '+08:00'",
+                  "  };",
+                  "  const claims = { path: '/checkout', method: 'POST', data, iat: now, exp: now + 180, jti: pm.variables.replaceIn('{{$guid}}') };",
+                  "  pm.variables.set('checkoutPayload', signJwt(claims, secret));",
+                  "  pm.collectionVariables.set(saveVar + 'Ref', reference);",
+                  "  pm.collectionVariables.set(saveVar + 'Option', methodKey(option.value || option.name));",
+                  "  console.log(caseId + ': option ' + option.value + ', merchant_reference_id ' + reference);",
+                  "  console.log(caseId + ': signed checkout data = ' + JSON.stringify(data));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'TC_CP_03';",
+                  "const saveVar = 'txnPending';",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code OK.01.00 (transaction ready for payment)', () => pm.expect(d.status_code).to.eql('OK.01.00'));",
+                  "pm.test('returns transaction_id and payment_url', () => {",
+                  "  pm.expect(d.transaction_id, 'transaction_id').to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.payment_url, 'payment_url').to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (d.transaction_id) {",
+                  "  pm.collectionVariables.set(saveVar, d.transaction_id);",
+                  "  console.log(caseId + ': saved transaction_id ' + d.transaction_id + ' as {{' + saveVar + '}}');",
+                  "}",
+                  "if (d.payment_url) console.log(caseId + ': NEXT → open in a browser and pay with the test option that leaves the payment pending:  ' + d.payment_url);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_CP_04 — Checkout URL, payment processing",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/checkout",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "checkout"
+              ]
+            },
+            "description": "**Test:** Successfully generated checkout payment URL and payment processing.\n\n**Expected:** HTTP 200, `status_code` `OK.01.00`; TC_ST_08 still shows `OK.01.00` (Transaction ready for payment).\n\n**What this request does:** fetches a fresh option code from `GET /options` (the option named in\n`paymentOption`), signs the checkout as an HS256 JWT with `tlpeSecret` (claims `path`, `method`,\n`iat`, `exp` +180 s, `jti`, `data`) and sends `{{\"payload\": \"<JWT>\"}}`.\n\n**Saves:** `{{txnProcessing}}` (transaction_id), `{{txnProcessingRef}}` (merchant_reference_id).\n\n**Then:** open the `payment_url` from the console and open the page but do NOT pay (leave it ready for payment).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{checkoutPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const caseId = 'TC_CP_04';",
+                  "const saveVar = 'txnProcessing';",
+                  "const authorization = need('tlpeAuthorization');",
+                  "const secret = need('tlpeSecret');",
+                  "const base = need('tlpeBaseUrl');",
+                  "const wanted = String(pm.variables.get('paymentOption') || '').trim().toLowerCase();",
+                  "",
+                  "// TLPE's option \"code\" is a fresh JWT on every /options call, so fetch it right before the checkout.",
+                  "pm.sendRequest({",
+                  "  url: base + '/options',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err) throw err;",
+                  "  const json = res.json();",
+                  "  const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []);",
+                  "  const option = list.find(o => String(o.value || o.name || '').toLowerCase() === wanted) || list[0];",
+                  "  if (!option) throw new Error('TLPE returned no payment options (HTTP ' + res.code + '): ' + res.text());",
+                  "  if (wanted && String(option.value || '').toLowerCase() !== wanted) {",
+                  "    console.warn('Payment option \"' + wanted + '\" not offered; using \"' + option.value + '\".');",
+                  "  }",
+                  "  const now = Math.floor(Date.now() / 1000);",
+                  "  // TLPE: 1–45 letters and digits, unique per checkout",
+                  "  const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "  const data = {",
+                  "    customer: {",
+                  "      first_name: need('customerFirstName'),",
+                  "      last_name: need('customerLastName'),",
+                  "      billing_address: {",
+                  "        line1: pm.variables.get('billingLine1') || '',",
+                  "        line2: pm.variables.get('billingLine2') || '',",
+                  "        city_municipality: pm.variables.get('billingCity') || '',",
+                  "        zip: pm.variables.get('billingZip') || '',",
+                  "        state_province_region: pm.variables.get('billingProvince') || '',",
+                  "        country_code: pm.variables.get('billingCountry') || 'PH'",
+                  "      },",
+                  "      contact: {",
+                  "        email: pm.variables.get('customerEmail') || '',",
+                  "        mobile: String(pm.variables.get('customerMobile') || '').replace(/\\D/g, '')",
+                  "      }",
+                  "    },",
+                  "    payment: {",
+                  "      description: caseId + ' UAT checkout',",
+                  "      amount: Math.round(Number(need('amount')) * 100) / 100,",
+                  "      currency: 'PHP',",
+                  "      option: String(option.code),",
+                  "      merchant_reference_id: reference",
+                  "    },",
+                  "    route: { callback_url: need('callbackUrl'), notify_user: 'true' },",
+                  "    time_offset: '+08:00'",
+                  "  };",
+                  "  const claims = { path: '/checkout', method: 'POST', data, iat: now, exp: now + 180, jti: pm.variables.replaceIn('{{$guid}}') };",
+                  "  pm.variables.set('checkoutPayload', signJwt(claims, secret));",
+                  "  pm.collectionVariables.set(saveVar + 'Ref', reference);",
+                  "  pm.collectionVariables.set(saveVar + 'Option', methodKey(option.value || option.name));",
+                  "  console.log(caseId + ': option ' + option.value + ', merchant_reference_id ' + reference);",
+                  "  console.log(caseId + ': signed checkout data = ' + JSON.stringify(data));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'TC_CP_04';",
+                  "const saveVar = 'txnProcessing';",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code OK.01.00 (transaction ready for payment)', () => pm.expect(d.status_code).to.eql('OK.01.00'));",
+                  "pm.test('returns transaction_id and payment_url', () => {",
+                  "  pm.expect(d.transaction_id, 'transaction_id').to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.payment_url, 'payment_url').to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (d.transaction_id) {",
+                  "  pm.collectionVariables.set(saveVar, d.transaction_id);",
+                  "  console.log(caseId + ': saved transaction_id ' + d.transaction_id + ' as {{' + saveVar + '}}');",
+                  "}",
+                  "if (d.payment_url) console.log(caseId + ': NEXT → open in a browser and open the page but do NOT pay (leave it ready for payment):  ' + d.payment_url);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_CP_05 — Checkout URL, payment rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/checkout",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "checkout"
+              ]
+            },
+            "description": "**Test:** Successfully generated checkout payment URL and payment rejected.\n\n**Expected:** HTTP 200, `status_code` `OK.01.00`; after the declined payment, TC_ST_09 shows `ER.00.00` (Payment Failed).\n\n**What this request does:** fetches a fresh option code from `GET /options` (the option named in\n`paymentOption`), signs the checkout as an HS256 JWT with `tlpeSecret` (claims `path`, `method`,\n`iat`, `exp` +180 s, `jti`, `data`) and sends `{{\"payload\": \"<JWT>\"}}`.\n\n**Saves:** `{{txnRejected}}` (transaction_id), `{{txnRejectedRef}}` (merchant_reference_id).\n\n**Then:** open the `payment_url` from the console and pay with the test card/account that is declined.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{checkoutPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const caseId = 'TC_CP_05';",
+                  "const saveVar = 'txnRejected';",
+                  "const authorization = need('tlpeAuthorization');",
+                  "const secret = need('tlpeSecret');",
+                  "const base = need('tlpeBaseUrl');",
+                  "const wanted = String(pm.variables.get('paymentOption') || '').trim().toLowerCase();",
+                  "",
+                  "// TLPE's option \"code\" is a fresh JWT on every /options call, so fetch it right before the checkout.",
+                  "pm.sendRequest({",
+                  "  url: base + '/options',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err) throw err;",
+                  "  const json = res.json();",
+                  "  const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []);",
+                  "  const option = list.find(o => String(o.value || o.name || '').toLowerCase() === wanted) || list[0];",
+                  "  if (!option) throw new Error('TLPE returned no payment options (HTTP ' + res.code + '): ' + res.text());",
+                  "  if (wanted && String(option.value || '').toLowerCase() !== wanted) {",
+                  "    console.warn('Payment option \"' + wanted + '\" not offered; using \"' + option.value + '\".');",
+                  "  }",
+                  "  const now = Math.floor(Date.now() / 1000);",
+                  "  // TLPE: 1–45 letters and digits, unique per checkout",
+                  "  const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "  const data = {",
+                  "    customer: {",
+                  "      first_name: need('customerFirstName'),",
+                  "      last_name: need('customerLastName'),",
+                  "      billing_address: {",
+                  "        line1: pm.variables.get('billingLine1') || '',",
+                  "        line2: pm.variables.get('billingLine2') || '',",
+                  "        city_municipality: pm.variables.get('billingCity') || '',",
+                  "        zip: pm.variables.get('billingZip') || '',",
+                  "        state_province_region: pm.variables.get('billingProvince') || '',",
+                  "        country_code: pm.variables.get('billingCountry') || 'PH'",
+                  "      },",
+                  "      contact: {",
+                  "        email: pm.variables.get('customerEmail') || '',",
+                  "        mobile: String(pm.variables.get('customerMobile') || '').replace(/\\D/g, '')",
+                  "      }",
+                  "    },",
+                  "    payment: {",
+                  "      description: caseId + ' UAT checkout',",
+                  "      amount: Math.round(Number(need('amount')) * 100) / 100,",
+                  "      currency: 'PHP',",
+                  "      option: String(option.code),",
+                  "      merchant_reference_id: reference",
+                  "    },",
+                  "    route: { callback_url: need('callbackUrl'), notify_user: 'true' },",
+                  "    time_offset: '+08:00'",
+                  "  };",
+                  "  const claims = { path: '/checkout', method: 'POST', data, iat: now, exp: now + 180, jti: pm.variables.replaceIn('{{$guid}}') };",
+                  "  pm.variables.set('checkoutPayload', signJwt(claims, secret));",
+                  "  pm.collectionVariables.set(saveVar + 'Ref', reference);",
+                  "  pm.collectionVariables.set(saveVar + 'Option', methodKey(option.value || option.name));",
+                  "  console.log(caseId + ': option ' + option.value + ', merchant_reference_id ' + reference);",
+                  "  console.log(caseId + ': signed checkout data = ' + JSON.stringify(data));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'TC_CP_05';",
+                  "const saveVar = 'txnRejected';",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code OK.01.00 (transaction ready for payment)', () => pm.expect(d.status_code).to.eql('OK.01.00'));",
+                  "pm.test('returns transaction_id and payment_url', () => {",
+                  "  pm.expect(d.transaction_id, 'transaction_id').to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.payment_url, 'payment_url').to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (d.transaction_id) {",
+                  "  pm.collectionVariables.set(saveVar, d.transaction_id);",
+                  "  console.log(caseId + ': saved transaction_id ' + d.transaction_id + ' as {{' + saveVar + '}}');",
+                  "}",
+                  "if (d.payment_url) console.log(caseId + ': NEXT → open in a browser and pay with the test card/account that is declined:  ' + d.payment_url);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC03 Sync Transaction",
+      "description": "Reads each TC02 transaction back with `POST /sync` (plain JSON, not signed).",
+      "item": [
+        {
+          "name": "TC_ST_06 — Sync successful transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/sync",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "sync"
+              ]
+            },
+            "description": "**Test:** Sync successful transaction.\n\n**Uses:** `{{txnPaid}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.00.00` (Payment successful).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnPaid}}\",\n  \"notify_user\": \"false\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnPaid');",
+                  "if (!v) throw new Error('\"txnPaid\" is empty — run TC_CP_02 and pay it first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.00.00` (Payment successful)', () => pm.expect([\"OK.00.00\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_ST_07 — Sync payment pending",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/sync",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "sync"
+              ]
+            },
+            "description": "**Test:** Sync Payment Pending.\n\n**Uses:** `{{txnPending}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.00.10` (Payment Pending).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnPending}}\",\n  \"notify_user\": \"false\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnPending');",
+                  "if (!v) throw new Error('\"txnPending\" is empty — run TC_CP_03 first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.00.10` (Payment Pending)', () => pm.expect([\"OK.00.10\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_ST_08 — Sync transaction ready for payment (processing)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/sync",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "sync"
+              ]
+            },
+            "description": "**Test:** Sync transaction ready for payment (processing).\n\n**Uses:** `{{txnProcessing}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.01.00` (Transaction ready for payment).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnProcessing}}\",\n  \"notify_user\": \"false\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnProcessing');",
+                  "if (!v) throw new Error('\"txnProcessing\" is empty — run TC_CP_04 first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.01.00` (Transaction ready for payment)', () => pm.expect([\"OK.01.00\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_ST_09 — Sync rejected transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/sync",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "sync"
+              ]
+            },
+            "description": "**Test:** Sync rejected transaction.\n\n**Uses:** `{{txnRejected}}`.\n\n**Expected:** HTTP 200, `data.status_code` `ER.00.00` (Payment Failed).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnRejected}}\",\n  \"notify_user\": \"false\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnRejected');",
+                  "if (!v) throw new Error('\"txnRejected\" is empty — run TC_CP_05 and decline it first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `ER.00.00` (Payment Failed)', () => pm.expect([\"ER.00.00\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC04 Transaction Refund",
+      "description": "Each refund needs its own **paid** transaction, so it doesn't touch `{{txnPaid}}` (used by the report,\npostback and fulfillment cases). Run the matching checkout in **Setup — extra paid transactions**\nand pay it first. Not every payment brand supports refunds — use one AltPayNet confirms does.",
+      "item": [
+        {
+          "name": "TC_R_10 — Full refund",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/refund",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "refund"
+              ]
+            },
+            "description": "**Test:** Initiate full refund for a successful payment.\n\n**Uses:** `{{txnRefundFull}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.02.00` (Full refund successful) or `OK.02.10` (pending).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnRefundFull}}\",\n  \"notify_user\": \"false\",\n  \"reason\": \"{{refundReason}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnRefundFull');",
+                  "if (!v) throw new Error('\"txnRefundFull\" is empty — run Setup → For TC_R_10 and pay it first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.02.00` (Full refund successful) or `OK.02.10` (pending)', () => pm.expect([\"OK.02.00\", \"OK.02.10\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_R_11 — Partial refund",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/refund",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "refund"
+              ]
+            },
+            "description": "**Test:** Initiate partial refund for a successful payment. `partialAmount` must be less than `amount`.\n\n**Uses:** `{{txnRefundPartial}}`, `{{partialAmount}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.04.00` (Partial refund successful) or `OK.04.10` (pending).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnRefundPartial}}\",\n  \"notify_user\": \"false\",\n  \"reason\": \"{{refundReason}}\",\n  \"amount\": {{partialAmount}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnRefundPartial');",
+                  "if (!v) throw new Error('\"txnRefundPartial\" is empty — run Setup → For TC_R_11 and pay it first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.04.00` (Partial refund successful) or `OK.04.10` (pending)', () => pm.expect([\"OK.04.00\", \"OK.04.10\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC05 Transaction Reversal",
+      "description": "A reversal (void) only works on a paid transaction from the **same day**, before settlement. Run\nthe matching checkout in **Setup — extra paid transactions**, pay it, and reverse it the same day.\nTLPE's docs show `OK.02.00` / `OK.04.00` in the samples and `OK.06.00` in the code table, so all\nare accepted.",
+      "item": [
+        {
+          "name": "TC_TR_12 — Full reversal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/reversal",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "reversal"
+              ]
+            },
+            "description": "**Test:** Initiate full reversal for a successful payment.\n\n**Uses:** `{{txnReversalFull}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.02.00` (Full reversal successful), `OK.06.00` or `OK.06.10` (pending).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnReversalFull}}\",\n  \"notify_user\": \"false\",\n  \"reason\": \"{{refundReason}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnReversalFull');",
+                  "if (!v) throw new Error('\"txnReversalFull\" is empty — run Setup → For TC_TR_12 and pay it first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.02.00` (Full reversal successful), `OK.06.00` or `OK.06.10` (pending)', () => pm.expect([\"OK.02.00\", \"OK.06.00\", \"OK.06.10\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_TR_13 — Partial reversal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/reversal",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "reversal"
+              ]
+            },
+            "description": "**Test:** Initiate partial reversal for a successful payment.\n\n**Uses:** `{{txnReversalPartial}}`, `{{partialAmount}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.04.00` (Partial reversal successful), `OK.06.00` or `OK.06.10` (pending).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnReversalPartial}}\",\n  \"notify_user\": \"false\",\n  \"reason\": \"{{refundReason}}\",\n  \"amount\": {{partialAmount}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnReversalPartial');",
+                  "if (!v) throw new Error('\"txnReversalPartial\" is empty — run Setup → For TC_TR_13 and pay it first');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.04.00` (Partial reversal successful), `OK.06.00` or `OK.06.10` (pending)', () => pm.expect([\"OK.04.00\", \"OK.06.00\", \"OK.06.10\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC06 Postback Notification",
+      "description": "",
+      "item": [
+        {
+          "name": "TC_PN_14 — Postback for a successful payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{merchantApiUrl}}/api/v1/webhooks/tlpe/{{tlpeWebhookKey}}",
+              "host": [
+                "{{merchantApiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "tlpe",
+                "{{tlpeWebhookKey}}"
+              ]
+            },
+            "description": "**Test:** Receive a postback notification from a successful payment transaction.\n\n**Expected:** HTTP 200, `success: true`, `data.outcome` the booking's settle result (e.g. PAID / ALREADY_PAID).\n\nTLPE sends this postback to the DGSports API by itself when the payment finishes (the URL AltPayNet\nregistered: `{{merchantApiUrl}}/api/v1/webhooks/tlpe/{{tlpeWebhookKey}}`). For the sheet, the best\nevidence is that real postback: the API log line and the booking's payment status in Admin.\n\nThis request **replays** one: it signs a notification JWT with `tlpeSecret` exactly as TLPE does\n(`iss` TLPE, `aud` \"TLPE Notification\", `data.transaction_id`, `data.result.statusCode`) and posts\n`{\"payload\": \"<JWT>\"}`. The API verifies it, then reads the transaction back from TLPE.\n\nUse a transaction from a **booking paid in the DGSports app** (set `{{pnPaidTransaction}}`). A transaction\nmade by this collection is unknown to the API, which answers `outcome: \"UNKNOWN\"`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{notificationPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const txn = need('pnPaidTransaction');",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const claims = {",
+                  "  iss: 'TLPE',",
+                  "  sub: 'TLPE Notification Authentication',",
+                  "  aud: 'TLPE Notification',",
+                  "  iat: now,",
+                  "  exp: now + 300,",
+                  "  jti: pm.variables.replaceIn('{{$guid}}'),",
+                  "  data: {",
+                  "    transaction_id: txn,",
+                  "    payment: { merchant_reference_id: pm.variables.get('pnPaidTransactionRef') || '' },",
+                  "    result: { statusCode: 'OK.00.00', message: 'Payment successful', timestamp: manilaNow() + '.0' }",
+                  "  }",
+                  "};",
+                  "pm.variables.set('notificationPayload', signJwt(claims, need('tlpeSecret')));",
+                  "console.log('Simulated TLPE notification data = ' + JSON.stringify(claims.data));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.test('HTTP 200 (notification verified and handled)', () => pm.response.to.have.status(200));",
+                  "pm.test('success = true', () => pm.expect(j.success).to.eql(true));",
+                  "const outcome = j.data && j.data.outcome;",
+                  "console.log('Outcome on the DGSports server: ' + outcome);",
+                  "if (outcome === 'UNKNOWN') {",
+                  "  console.warn('The server does not know this transaction — use one made by paying a booking in the DGSports app, not one from this collection.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_PN_15 — Postback for a rejected payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{merchantApiUrl}}/api/v1/webhooks/tlpe/{{tlpeWebhookKey}}",
+              "host": [
+                "{{merchantApiUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "tlpe",
+                "{{tlpeWebhookKey}}"
+              ]
+            },
+            "description": "**Test:** Receive a postback notification from a rejected payment transaction.\n\n**Expected:** HTTP 200, `success: true`; the booking stays unpaid and shows TLPE's reason.\n\nTLPE sends this postback to the DGSports API by itself when the payment finishes (the URL AltPayNet\nregistered: `{{merchantApiUrl}}/api/v1/webhooks/tlpe/{{tlpeWebhookKey}}`). For the sheet, the best\nevidence is that real postback: the API log line and the booking's payment status in Admin.\n\nThis request **replays** one: it signs a notification JWT with `tlpeSecret` exactly as TLPE does\n(`iss` TLPE, `aud` \"TLPE Notification\", `data.transaction_id`, `data.result.statusCode`) and posts\n`{\"payload\": \"<JWT>\"}`. The API verifies it, then reads the transaction back from TLPE.\n\nUse a transaction from a **booking paid in the DGSports app** (set `{{pnRejectedTransaction}}`). A transaction\nmade by this collection is unknown to the API, which answers `outcome: \"UNKNOWN\"`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{notificationPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const txn = need('pnRejectedTransaction');",
+                  "const now = Math.floor(Date.now() / 1000);",
+                  "const claims = {",
+                  "  iss: 'TLPE',",
+                  "  sub: 'TLPE Notification Authentication',",
+                  "  aud: 'TLPE Notification',",
+                  "  iat: now,",
+                  "  exp: now + 300,",
+                  "  jti: pm.variables.replaceIn('{{$guid}}'),",
+                  "  data: {",
+                  "    transaction_id: txn,",
+                  "    payment: { merchant_reference_id: pm.variables.get('pnRejectedTransactionRef') || '' },",
+                  "    result: { statusCode: 'ER.00.00', message: 'Payment failed', timestamp: manilaNow() + '.0' }",
+                  "  }",
+                  "};",
+                  "pm.variables.set('notificationPayload', signJwt(claims, need('tlpeSecret')));",
+                  "console.log('Simulated TLPE notification data = ' + JSON.stringify(claims.data));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.test('HTTP 200 (notification verified and handled)', () => pm.response.to.have.status(200));",
+                  "pm.test('success = true', () => pm.expect(j.success).to.eql(true));",
+                  "const outcome = j.data && j.data.outcome;",
+                  "console.log('Outcome on the DGSports server: ' + outcome);",
+                  "if (outcome === 'UNKNOWN') {",
+                  "  console.warn('The server does not know this transaction — use one made by paying a booking in the DGSports app, not one from this collection.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC07 Easy Payment Link",
+      "description": "**Dynamic** links: `POST {{eplDynamicUrl}}` (the link URL AltPayNet issued) with customer, payment,\nroute and your integrator `key`, which returns a hosted `link`. **Static** links: a fixed URL with\nno API — open it in a browser. In both cases copy the `transaction_id` from the return URL into the\nvariable named in the check request, then run that check.",
+      "item": [
+        {
+          "name": "TC_EPL_16 — Dynamic link — create (successful payment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{eplDynamicUrl}}",
+              "host": [
+                "{{eplDynamicUrl}}"
+              ]
+            },
+            "description": "**Test:** Successful payment by Dynamic Easy Payment Link connectivity.\n\n**Expected:** HTTP 200 and `{ \"link\": \"…\" }`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer\": {\n    \"first_name\": \"{{customerFirstName}}\",\n    \"last_name\": \"{{customerLastName}}\",\n    \"billing_address\": {\n      \"line1\": \"{{billingLine1}}\",\n      \"line2\": \"{{billingLine2}}\",\n      \"city_municipality\": \"{{billingCity}}\",\n      \"zip\": \"{{billingZip}}\",\n      \"state_province_region\": \"{{billingProvince}}\",\n      \"country_code\": \"{{billingCountry}}\"\n    },\n    \"contact\": {\n      \"email\": \"{{customerEmail}}\",\n      \"mobile\": \"{{customerMobile}}\"\n    }\n  },\n  \"payment\": {\n    \"description\": \"TC_EPL_16 UAT Easy Payment Link\",\n    \"amount\": {{amount}},\n    \"currency\": \"PHP\",\n    \"merchant_reference_id\": \"{{eplReference}}\"\n  },\n  \"route\": {\n    \"callback_url\": \"{{callbackUrl}}\",\n    \"notify_user\": \"true\"\n  },\n  \"key\": \"{{eplKey}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'TC_EPL_16';",
+                  "const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "pm.variables.set('eplReference', reference);",
+                  "pm.collectionVariables.set('txnEpl16Ref', reference);",
+                  "if (!pm.variables.get('eplDynamicUrl') || !pm.variables.get('eplKey')) {",
+                  "  throw new Error('Set \"eplDynamicUrl\" (the payment link AltPayNet issued) and \"eplKey\" (your integrator key) first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('returns a payment link', () => pm.expect(d.link).to.be.a('string').and.not.empty);",
+                  "if (d.link) console.log('TC_EPL_16: NEXT → open in a browser and complete the payment successfully, then copy transaction_id from the return URL into {{txnEpl16}}:  ' + d.link);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_EPL_16 — Dynamic link — check result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/sync",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "sync"
+              ]
+            },
+            "description": "Reads back the payment made on the TC_EPL_16 link.\n\n**Uses:** `{{txnEpl16}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.00.00` (Payment successful).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnEpl16}}\",\n  \"notify_user\": \"false\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnEpl16');",
+                  "if (!v) throw new Error('\"txnEpl16\" is empty — paste the transaction_id from the return URL');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.00.00` (Payment successful)', () => pm.expect([\"OK.00.00\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_EPL_17 — Dynamic link — create (rejected payment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{eplDynamicUrl}}",
+              "host": [
+                "{{eplDynamicUrl}}"
+              ]
+            },
+            "description": "**Test:** Rejected payment by Dynamic Easy Payment Link connectivity.\n\n**Expected:** HTTP 200 and `{ \"link\": \"…\" }`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer\": {\n    \"first_name\": \"{{customerFirstName}}\",\n    \"last_name\": \"{{customerLastName}}\",\n    \"billing_address\": {\n      \"line1\": \"{{billingLine1}}\",\n      \"line2\": \"{{billingLine2}}\",\n      \"city_municipality\": \"{{billingCity}}\",\n      \"zip\": \"{{billingZip}}\",\n      \"state_province_region\": \"{{billingProvince}}\",\n      \"country_code\": \"{{billingCountry}}\"\n    },\n    \"contact\": {\n      \"email\": \"{{customerEmail}}\",\n      \"mobile\": \"{{customerMobile}}\"\n    }\n  },\n  \"payment\": {\n    \"description\": \"TC_EPL_17 UAT Easy Payment Link\",\n    \"amount\": {{amount}},\n    \"currency\": \"PHP\",\n    \"merchant_reference_id\": \"{{eplReference}}\"\n  },\n  \"route\": {\n    \"callback_url\": \"{{callbackUrl}}\",\n    \"notify_user\": \"true\"\n  },\n  \"key\": \"{{eplKey}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'TC_EPL_17';",
+                  "const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "pm.variables.set('eplReference', reference);",
+                  "pm.collectionVariables.set('txnEpl17Ref', reference);",
+                  "if (!pm.variables.get('eplDynamicUrl') || !pm.variables.get('eplKey')) {",
+                  "  throw new Error('Set \"eplDynamicUrl\" (the payment link AltPayNet issued) and \"eplKey\" (your integrator key) first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('returns a payment link', () => pm.expect(d.link).to.be.a('string').and.not.empty);",
+                  "if (d.link) console.log('TC_EPL_17: NEXT → open in a browser and pay with the declined test card/account, then copy transaction_id from the return URL into {{txnEpl17}}:  ' + d.link);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_EPL_17 — Dynamic link — check result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/sync",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "sync"
+              ]
+            },
+            "description": "Reads back the declined payment made on the TC_EPL_17 link.\n\n**Uses:** `{{txnEpl17}}`.\n\n**Expected:** HTTP 200, `data.status_code` `ER.00.00` (Payment Failed).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnEpl17}}\",\n  \"notify_user\": \"false\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnEpl17');",
+                  "if (!v) throw new Error('\"txnEpl17\" is empty — paste the transaction_id from the return URL');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `ER.00.00` (Payment Failed)', () => pm.expect([\"ER.00.00\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_EPL_18 — Static link — open (successful payment)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{eplStaticUrl}}",
+              "host": [
+                "{{eplStaticUrl}}"
+              ]
+            },
+            "description": "The static Easy Payment Link is a fixed URL AltPayNet issues; TLPE documents no API for it.\n**Open `{{eplStaticUrl}}` in a browser** (Postman can't fill its form), complete the payment successfully, and copy the\n`transaction_id` from the return URL into the variable used by the next request.\n\nThis request only proves the link answers (HTTP 200)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (link is live)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_EPL_18 — Static link — check result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/sync",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "sync"
+              ]
+            },
+            "description": "**Test:** Successful payment by Static Easy Payment Link connectivity.\n\n**Uses:** `{{txnEpl18}}`.\n\n**Expected:** HTTP 200, `data.status_code` `OK.00.00` (Payment successful).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnEpl18}}\",\n  \"notify_user\": \"false\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnEpl18');",
+                  "if (!v) throw new Error('\"txnEpl18\" is empty — paste the transaction_id from the return URL');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `OK.00.00` (Payment successful)', () => pm.expect([\"OK.00.00\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_EPL_19 — Static link — open (rejected payment)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{eplStaticUrl}}",
+              "host": [
+                "{{eplStaticUrl}}"
+              ]
+            },
+            "description": "The static Easy Payment Link is a fixed URL AltPayNet issues; TLPE documents no API for it.\n**Open `{{eplStaticUrl}}` in a browser** (Postman can't fill its form), pay with the declined test card/account, and copy the\n`transaction_id` from the return URL into the variable used by the next request.\n\nThis request only proves the link answers (HTTP 200)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 (link is live)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_EPL_19 — Static link — check result",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/sync",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "sync"
+              ]
+            },
+            "description": "**Test:** Rejected payment by Static Easy Payment Link connectivity.\n\n**Uses:** `{{txnEpl19}}`.\n\n**Expected:** HTTP 200, `data.status_code` `ER.00.00` (Payment Failed).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{txnEpl19}}\",\n  \"notify_user\": \"false\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnEpl19');",
+                  "if (!v) throw new Error('\"txnEpl19\" is empty — paste the transaction_id from the return URL');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const code = d.status_code || d.statusCode || '';",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code is `ER.00.00` (Payment Failed)', () => pm.expect([\"ER.00.00\"]).to.include(code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC08 Chargeback",
+      "description": "",
+      "item": [
+        {
+          "name": "TC_CB_20 — Chargeback on a successful payment — status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/report/{{txnChargebackPaid}}",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "report",
+                "{{txnChargebackPaid}}"
+              ]
+            },
+            "description": "**Test:** Successful payment in chargeback.\n\nTLPE documents **no chargeback API or notification**: a chargeback is raised by AltPayNet / the\nacquirer on a transaction. Ask AltPayNet to run it on the transaction you name, put that\n`transaction_id` in `{{txnChargebackPaid}}`, and log its state from the transaction report. Confirm the\nexpected status code with AltPayNet; this request only asserts HTTP 200."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnChargebackPaid');",
+                  "if (!v) throw new Error('\"txnChargebackPaid\" is empty — put the transaction_id AltPayNet charged back here');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const r = d.result || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "console.log('TC_CB_20: result.status_code = ' + (r.status_code || r.statusCode) + ' — ' + (r.message || '') +",
+                  "  '. Confirm with AltPayNet that this is the chargeback status they expect.');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_CB_21 — Chargeback on a rejected payment — status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/report/{{txnChargebackRejected}}",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "report",
+                "{{txnChargebackRejected}}"
+              ]
+            },
+            "description": "**Test:** Rejected payment in chargeback.\n\nTLPE documents **no chargeback API or notification**: a chargeback is raised by AltPayNet / the\nacquirer on a transaction. Ask AltPayNet to run it on the transaction you name, put that\n`transaction_id` in `{{txnChargebackRejected}}`, and log its state from the transaction report. Confirm the\nexpected status code with AltPayNet; this request only asserts HTTP 200."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnChargebackRejected');",
+                  "if (!v) throw new Error('\"txnChargebackRejected\" is empty — put the transaction_id AltPayNet charged back here');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const r = d.result || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "console.log('TC_CB_21: result.status_code = ' + (r.status_code || r.statusCode) + ' — ' + (r.message || '') +",
+                  "  '. Confirm with AltPayNet that this is the chargeback status they expect.');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC09 Transactions Detail Report",
+      "description": "`GET /report/:transaction_id` — the whole transaction with its `result`.",
+      "item": [
+        {
+          "name": "TC_TDR_22 — Report for a paid transaction",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/report/{{txnPaid}}",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "report",
+                "{{txnPaid}}"
+              ]
+            },
+            "description": "**Test:** Successful report generation.\n\n**Uses:** `{{txnPaid}}` (TC_CP_02).\n\n**Expected:** HTTP 200 with `customer`, `payment`, `result.status_code` `OK.00.00`, `transaction_id`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('txnPaid');",
+                  "if (!v) throw new Error('\"txnPaid\" is empty — see the request description');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "const r = d.result || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('report has transaction_id and result.status_code', () => {",
+                  "  pm.expect(d.transaction_id).to.be.a('string').and.not.empty;",
+                  "  pm.expect(r.status_code || r.statusCode).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC_TDR_23 — Report for an unknown transaction",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/report/{{invalidTransactionId}}",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "report",
+                "{{invalidTransactionId}}"
+              ]
+            },
+            "description": "**Test:** Unsuccessful report generation.\n\n**Uses:** `{{invalidTransactionId}}` (a made-up ID).\n\n**Expected:** HTTP 404, `status_code` `ER.02.30` (Invalid client request due to invalid parameters)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.variables.get('invalidTransactionId');",
+                  "if (!v) throw new Error('\"invalidTransactionId\" is empty — see the request description');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404 (or an error status code)', () => pm.expect([400, 404, 422]).to.include(pm.response.code));",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('status_code ER.02.30 (invalid request)', () => pm.expect(d.status_code || d.statusCode).to.eql('ER.02.30'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TC10 Fulfillment Service (Required)",
+      "description": "**Mandatory** (Overview: without it payment processing is suspended). Billeroo's Post Transaction\nrecords a payment TLPE confirmed.\n\nThe DGSports API already posts **every** paid TLPE payment from the app to Billeroo by itself\n(Admin → Payments shows each post). This request posts `{{txnPaid}}` — a checkout made by this\ncollection, which the API doesn't know about, so it is never posted twice. Don't point it at a\ntransaction from the app (set `fsGatewayReference` only for a transaction the API hasn't posted).",
+      "item": [
+        {
+          "name": "TC_FS_24 — Post transaction to Billeroo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{billerooToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{billerooBaseUrl}}/transaction/post",
+              "host": [
+                "{{billerooBaseUrl}}"
+              ],
+              "path": [
+                "transaction",
+                "post"
+              ]
+            },
+            "description": "**Test:** Successfully saves the confirmation of posting data.\n\n**Uses:** `{{txnPaid}}` / `{{txnPaidRef}}` / `{{txnPaidOption}}` from TC_CP_02 (or the `fs…` overrides).\nDates go in **UTC**, `YYYY-MM-DD HH:mm:ss` — Billeroo refuses a Manila time as \"in the future\"\n(BUG-055). The posting date is now minus one minute; set `fsPaymentDateUtc` to the real payment time.\n\n**Expected:** HTTP 200, `data.statusCode` `OK.00.05`, `statusDescription` \"Payment Posted\", and a\n`data.reference`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment\": {\n    \"merchantReference\": \"{{fsMerchantReferenceResolved}}\",\n    \"gatewayReference\": \"{{fsGatewayReferenceResolved}}\",\n    \"sku\": \"{{billerooSku}}\",\n    \"billAmount\": {{amount}},\n    \"serviceFee\": {{serviceFee}},\n    \"paymentDate\": \"{{fsPaymentDate}}\",\n    \"postingDate\": \"{{fsPostingDate}}\",\n    \"option\": \"{{fsOptionResolved}}\"\n  },\n  \"customParameters\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const txn = pm.variables.get('fsGatewayReference') || pm.variables.get('txnPaid');",
+                  "if (!txn) throw new Error('No paid transaction — run TC_CP_02 and pay it, or set \"fsGatewayReference\".');",
+                  "if (!pm.variables.get('billerooToken')) throw new Error('Set \"billerooToken\" first.');",
+                  "// BUG-055: Billeroo reads its dates as UTC; a Manila time looks 8 hours ahead and is refused.",
+                  "const utc = new Date(Date.now() - 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "pm.variables.set('fsGatewayReferenceResolved', txn);",
+                  "pm.variables.set('fsMerchantReferenceResolved', pm.variables.get('fsMerchantReference') || pm.variables.get('txnPaidRef') || txn);",
+                  "pm.variables.set('fsOptionResolved', pm.variables.get('fsOption') || pm.variables.get('txnPaidOption') || '');",
+                  "pm.variables.set('fsPaymentDate', pm.variables.get('fsPaymentDateUtc') || utc);",
+                  "pm.variables.set('fsPostingDate', utc);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statusCode OK.00.05 (Payment Posted)', () => pm.expect(d.statusCode).to.eql('OK.00.05'));",
+                  "pm.test('returns a Billeroo reference', () => pm.expect(d.reference).to.be.a('string').and.not.empty);",
+                  "if (d.reference) pm.collectionVariables.set('billerooReference', d.reference);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Setup — extra paid transactions",
+      "description": "Refunds and reversals each need their own paid transaction. Run the one for the case, pay it on the\n`payment_url` from the console, then run the case.",
+      "item": [
+        {
+          "name": "SETUP_R10 — For TC_R_10 (full refund)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/checkout",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "checkout"
+              ]
+            },
+            "description": "Paid transaction for TC_R_10.\n\n**What this request does:** fetches a fresh option code from `GET /options` (the option named in\n`paymentOption`), signs the checkout as an HS256 JWT with `tlpeSecret` (claims `path`, `method`,\n`iat`, `exp` +180 s, `jti`, `data`) and sends `{{\"payload\": \"<JWT>\"}}`.\n\n**Saves:** `{{txnRefundFull}}` (transaction_id), `{{txnRefundFullRef}}` (merchant_reference_id).\n\n**Then:** open the `payment_url` from the console and complete the payment successfully.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{checkoutPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const caseId = 'SETUP_R10';",
+                  "const saveVar = 'txnRefundFull';",
+                  "const authorization = need('tlpeAuthorization');",
+                  "const secret = need('tlpeSecret');",
+                  "const base = need('tlpeBaseUrl');",
+                  "const wanted = String(pm.variables.get('paymentOption') || '').trim().toLowerCase();",
+                  "",
+                  "// TLPE's option \"code\" is a fresh JWT on every /options call, so fetch it right before the checkout.",
+                  "pm.sendRequest({",
+                  "  url: base + '/options',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err) throw err;",
+                  "  const json = res.json();",
+                  "  const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []);",
+                  "  const option = list.find(o => String(o.value || o.name || '').toLowerCase() === wanted) || list[0];",
+                  "  if (!option) throw new Error('TLPE returned no payment options (HTTP ' + res.code + '): ' + res.text());",
+                  "  if (wanted && String(option.value || '').toLowerCase() !== wanted) {",
+                  "    console.warn('Payment option \"' + wanted + '\" not offered; using \"' + option.value + '\".');",
+                  "  }",
+                  "  const now = Math.floor(Date.now() / 1000);",
+                  "  // TLPE: 1–45 letters and digits, unique per checkout",
+                  "  const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "  const data = {",
+                  "    customer: {",
+                  "      first_name: need('customerFirstName'),",
+                  "      last_name: need('customerLastName'),",
+                  "      billing_address: {",
+                  "        line1: pm.variables.get('billingLine1') || '',",
+                  "        line2: pm.variables.get('billingLine2') || '',",
+                  "        city_municipality: pm.variables.get('billingCity') || '',",
+                  "        zip: pm.variables.get('billingZip') || '',",
+                  "        state_province_region: pm.variables.get('billingProvince') || '',",
+                  "        country_code: pm.variables.get('billingCountry') || 'PH'",
+                  "      },",
+                  "      contact: {",
+                  "        email: pm.variables.get('customerEmail') || '',",
+                  "        mobile: String(pm.variables.get('customerMobile') || '').replace(/\\D/g, '')",
+                  "      }",
+                  "    },",
+                  "    payment: {",
+                  "      description: caseId + ' UAT checkout',",
+                  "      amount: Math.round(Number(need('amount')) * 100) / 100,",
+                  "      currency: 'PHP',",
+                  "      option: String(option.code),",
+                  "      merchant_reference_id: reference",
+                  "    },",
+                  "    route: { callback_url: need('callbackUrl'), notify_user: 'true' },",
+                  "    time_offset: '+08:00'",
+                  "  };",
+                  "  const claims = { path: '/checkout', method: 'POST', data, iat: now, exp: now + 180, jti: pm.variables.replaceIn('{{$guid}}') };",
+                  "  pm.variables.set('checkoutPayload', signJwt(claims, secret));",
+                  "  pm.collectionVariables.set(saveVar + 'Ref', reference);",
+                  "  pm.collectionVariables.set(saveVar + 'Option', methodKey(option.value || option.name));",
+                  "  console.log(caseId + ': option ' + option.value + ', merchant_reference_id ' + reference);",
+                  "  console.log(caseId + ': signed checkout data = ' + JSON.stringify(data));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'SETUP_R10';",
+                  "const saveVar = 'txnRefundFull';",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code OK.01.00 (transaction ready for payment)', () => pm.expect(d.status_code).to.eql('OK.01.00'));",
+                  "pm.test('returns transaction_id and payment_url', () => {",
+                  "  pm.expect(d.transaction_id, 'transaction_id').to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.payment_url, 'payment_url').to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (d.transaction_id) {",
+                  "  pm.collectionVariables.set(saveVar, d.transaction_id);",
+                  "  console.log(caseId + ': saved transaction_id ' + d.transaction_id + ' as {{' + saveVar + '}}');",
+                  "}",
+                  "if (d.payment_url) console.log(caseId + ': NEXT → open in a browser and complete the payment successfully:  ' + d.payment_url);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP_R11 — For TC_R_11 (partial refund)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/checkout",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "checkout"
+              ]
+            },
+            "description": "Paid transaction for TC_R_11.\n\n**What this request does:** fetches a fresh option code from `GET /options` (the option named in\n`paymentOption`), signs the checkout as an HS256 JWT with `tlpeSecret` (claims `path`, `method`,\n`iat`, `exp` +180 s, `jti`, `data`) and sends `{{\"payload\": \"<JWT>\"}}`.\n\n**Saves:** `{{txnRefundPartial}}` (transaction_id), `{{txnRefundPartialRef}}` (merchant_reference_id).\n\n**Then:** open the `payment_url` from the console and complete the payment successfully.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{checkoutPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const caseId = 'SETUP_R11';",
+                  "const saveVar = 'txnRefundPartial';",
+                  "const authorization = need('tlpeAuthorization');",
+                  "const secret = need('tlpeSecret');",
+                  "const base = need('tlpeBaseUrl');",
+                  "const wanted = String(pm.variables.get('paymentOption') || '').trim().toLowerCase();",
+                  "",
+                  "// TLPE's option \"code\" is a fresh JWT on every /options call, so fetch it right before the checkout.",
+                  "pm.sendRequest({",
+                  "  url: base + '/options',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err) throw err;",
+                  "  const json = res.json();",
+                  "  const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []);",
+                  "  const option = list.find(o => String(o.value || o.name || '').toLowerCase() === wanted) || list[0];",
+                  "  if (!option) throw new Error('TLPE returned no payment options (HTTP ' + res.code + '): ' + res.text());",
+                  "  if (wanted && String(option.value || '').toLowerCase() !== wanted) {",
+                  "    console.warn('Payment option \"' + wanted + '\" not offered; using \"' + option.value + '\".');",
+                  "  }",
+                  "  const now = Math.floor(Date.now() / 1000);",
+                  "  // TLPE: 1–45 letters and digits, unique per checkout",
+                  "  const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "  const data = {",
+                  "    customer: {",
+                  "      first_name: need('customerFirstName'),",
+                  "      last_name: need('customerLastName'),",
+                  "      billing_address: {",
+                  "        line1: pm.variables.get('billingLine1') || '',",
+                  "        line2: pm.variables.get('billingLine2') || '',",
+                  "        city_municipality: pm.variables.get('billingCity') || '',",
+                  "        zip: pm.variables.get('billingZip') || '',",
+                  "        state_province_region: pm.variables.get('billingProvince') || '',",
+                  "        country_code: pm.variables.get('billingCountry') || 'PH'",
+                  "      },",
+                  "      contact: {",
+                  "        email: pm.variables.get('customerEmail') || '',",
+                  "        mobile: String(pm.variables.get('customerMobile') || '').replace(/\\D/g, '')",
+                  "      }",
+                  "    },",
+                  "    payment: {",
+                  "      description: caseId + ' UAT checkout',",
+                  "      amount: Math.round(Number(need('amount')) * 100) / 100,",
+                  "      currency: 'PHP',",
+                  "      option: String(option.code),",
+                  "      merchant_reference_id: reference",
+                  "    },",
+                  "    route: { callback_url: need('callbackUrl'), notify_user: 'true' },",
+                  "    time_offset: '+08:00'",
+                  "  };",
+                  "  const claims = { path: '/checkout', method: 'POST', data, iat: now, exp: now + 180, jti: pm.variables.replaceIn('{{$guid}}') };",
+                  "  pm.variables.set('checkoutPayload', signJwt(claims, secret));",
+                  "  pm.collectionVariables.set(saveVar + 'Ref', reference);",
+                  "  pm.collectionVariables.set(saveVar + 'Option', methodKey(option.value || option.name));",
+                  "  console.log(caseId + ': option ' + option.value + ', merchant_reference_id ' + reference);",
+                  "  console.log(caseId + ': signed checkout data = ' + JSON.stringify(data));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'SETUP_R11';",
+                  "const saveVar = 'txnRefundPartial';",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code OK.01.00 (transaction ready for payment)', () => pm.expect(d.status_code).to.eql('OK.01.00'));",
+                  "pm.test('returns transaction_id and payment_url', () => {",
+                  "  pm.expect(d.transaction_id, 'transaction_id').to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.payment_url, 'payment_url').to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (d.transaction_id) {",
+                  "  pm.collectionVariables.set(saveVar, d.transaction_id);",
+                  "  console.log(caseId + ': saved transaction_id ' + d.transaction_id + ' as {{' + saveVar + '}}');",
+                  "}",
+                  "if (d.payment_url) console.log(caseId + ': NEXT → open in a browser and complete the payment successfully:  ' + d.payment_url);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP_TR12 — For TC_TR_12 (full reversal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/checkout",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "checkout"
+              ]
+            },
+            "description": "Paid transaction for TC_TR_12 (reverse it the same day).\n\n**What this request does:** fetches a fresh option code from `GET /options` (the option named in\n`paymentOption`), signs the checkout as an HS256 JWT with `tlpeSecret` (claims `path`, `method`,\n`iat`, `exp` +180 s, `jti`, `data`) and sends `{{\"payload\": \"<JWT>\"}}`.\n\n**Saves:** `{{txnReversalFull}}` (transaction_id), `{{txnReversalFullRef}}` (merchant_reference_id).\n\n**Then:** open the `payment_url` from the console and complete the payment successfully.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{checkoutPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const caseId = 'SETUP_TR12';",
+                  "const saveVar = 'txnReversalFull';",
+                  "const authorization = need('tlpeAuthorization');",
+                  "const secret = need('tlpeSecret');",
+                  "const base = need('tlpeBaseUrl');",
+                  "const wanted = String(pm.variables.get('paymentOption') || '').trim().toLowerCase();",
+                  "",
+                  "// TLPE's option \"code\" is a fresh JWT on every /options call, so fetch it right before the checkout.",
+                  "pm.sendRequest({",
+                  "  url: base + '/options',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err) throw err;",
+                  "  const json = res.json();",
+                  "  const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []);",
+                  "  const option = list.find(o => String(o.value || o.name || '').toLowerCase() === wanted) || list[0];",
+                  "  if (!option) throw new Error('TLPE returned no payment options (HTTP ' + res.code + '): ' + res.text());",
+                  "  if (wanted && String(option.value || '').toLowerCase() !== wanted) {",
+                  "    console.warn('Payment option \"' + wanted + '\" not offered; using \"' + option.value + '\".');",
+                  "  }",
+                  "  const now = Math.floor(Date.now() / 1000);",
+                  "  // TLPE: 1–45 letters and digits, unique per checkout",
+                  "  const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "  const data = {",
+                  "    customer: {",
+                  "      first_name: need('customerFirstName'),",
+                  "      last_name: need('customerLastName'),",
+                  "      billing_address: {",
+                  "        line1: pm.variables.get('billingLine1') || '',",
+                  "        line2: pm.variables.get('billingLine2') || '',",
+                  "        city_municipality: pm.variables.get('billingCity') || '',",
+                  "        zip: pm.variables.get('billingZip') || '',",
+                  "        state_province_region: pm.variables.get('billingProvince') || '',",
+                  "        country_code: pm.variables.get('billingCountry') || 'PH'",
+                  "      },",
+                  "      contact: {",
+                  "        email: pm.variables.get('customerEmail') || '',",
+                  "        mobile: String(pm.variables.get('customerMobile') || '').replace(/\\D/g, '')",
+                  "      }",
+                  "    },",
+                  "    payment: {",
+                  "      description: caseId + ' UAT checkout',",
+                  "      amount: Math.round(Number(need('amount')) * 100) / 100,",
+                  "      currency: 'PHP',",
+                  "      option: String(option.code),",
+                  "      merchant_reference_id: reference",
+                  "    },",
+                  "    route: { callback_url: need('callbackUrl'), notify_user: 'true' },",
+                  "    time_offset: '+08:00'",
+                  "  };",
+                  "  const claims = { path: '/checkout', method: 'POST', data, iat: now, exp: now + 180, jti: pm.variables.replaceIn('{{$guid}}') };",
+                  "  pm.variables.set('checkoutPayload', signJwt(claims, secret));",
+                  "  pm.collectionVariables.set(saveVar + 'Ref', reference);",
+                  "  pm.collectionVariables.set(saveVar + 'Option', methodKey(option.value || option.name));",
+                  "  console.log(caseId + ': option ' + option.value + ', merchant_reference_id ' + reference);",
+                  "  console.log(caseId + ': signed checkout data = ' + JSON.stringify(data));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'SETUP_TR12';",
+                  "const saveVar = 'txnReversalFull';",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code OK.01.00 (transaction ready for payment)', () => pm.expect(d.status_code).to.eql('OK.01.00'));",
+                  "pm.test('returns transaction_id and payment_url', () => {",
+                  "  pm.expect(d.transaction_id, 'transaction_id').to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.payment_url, 'payment_url').to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (d.transaction_id) {",
+                  "  pm.collectionVariables.set(saveVar, d.transaction_id);",
+                  "  console.log(caseId + ': saved transaction_id ' + d.transaction_id + ' as {{' + saveVar + '}}');",
+                  "}",
+                  "if (d.payment_url) console.log(caseId + ': NEXT → open in a browser and complete the payment successfully:  ' + d.payment_url);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SETUP_TR13 — For TC_TR_13 (partial reversal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{tlpeAuthorization}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{tlpeBaseUrl}}/checkout",
+              "host": [
+                "{{tlpeBaseUrl}}"
+              ],
+              "path": [
+                "checkout"
+              ]
+            },
+            "description": "Paid transaction for TC_TR_13 (reverse it the same day).\n\n**What this request does:** fetches a fresh option code from `GET /options` (the option named in\n`paymentOption`), signs the checkout as an HS256 JWT with `tlpeSecret` (claims `path`, `method`,\n`iat`, `exp` +180 s, `jti`, `data`) and sends `{{\"payload\": \"<JWT>\"}}`.\n\n**Saves:** `{{txnReversalPartial}}` (transaction_id), `{{txnReversalPartialRef}}` (merchant_reference_id).\n\n**Then:** open the `payment_url` from the console and complete the payment successfully.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": \"{{checkoutPayload}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// HS256 JWT signing with Postman's built-in CryptoJS (same as the API's jsonwebtoken)",
+                  "function b64url(input) {",
+                  "  const words = typeof input === 'string' ? CryptoJS.enc.Utf8.parse(input) : input;",
+                  "  return CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+                  "}",
+                  "function signJwt(claims, secret) {",
+                  "  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));",
+                  "  const body = b64url(JSON.stringify(claims));",
+                  "  return head + '.' + body + '.' + b64url(CryptoJS.HmacSHA256(head + '.' + body, secret));",
+                  "}",
+                  "function need(name) {",
+                  "  const v = pm.variables.get(name);",
+                  "  if (v === undefined || v === null || String(v).trim() === '') {",
+                  "    throw new Error('Set \"' + name + '\" first (environment or collection variables).');",
+                  "  }",
+                  "  return String(v).trim();",
+                  "}",
+                  "// \"GCash\" → \"GCASH\", \"Credit / Debit Card\" → \"CREDIT_DEBIT_CARD\" (the API's methodKey)",
+                  "function methodKey(name) {",
+                  "  return String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);",
+                  "}",
+                  "// Manila wall-clock time, \"YYYY-MM-DD HH:mm:ss\"",
+                  "function manilaNow() {",
+                  "  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);",
+                  "}",
+                  "",
+                  "const caseId = 'SETUP_TR13';",
+                  "const saveVar = 'txnReversalPartial';",
+                  "const authorization = need('tlpeAuthorization');",
+                  "const secret = need('tlpeSecret');",
+                  "const base = need('tlpeBaseUrl');",
+                  "const wanted = String(pm.variables.get('paymentOption') || '').trim().toLowerCase();",
+                  "",
+                  "// TLPE's option \"code\" is a fresh JWT on every /options call, so fetch it right before the checkout.",
+                  "pm.sendRequest({",
+                  "  url: base + '/options',",
+                  "  method: 'GET',",
+                  "  header: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' }",
+                  "}, (err, res) => {",
+                  "  if (err) throw err;",
+                  "  const json = res.json();",
+                  "  const list = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []);",
+                  "  const option = list.find(o => String(o.value || o.name || '').toLowerCase() === wanted) || list[0];",
+                  "  if (!option) throw new Error('TLPE returned no payment options (HTTP ' + res.code + '): ' + res.text());",
+                  "  if (wanted && String(option.value || '').toLowerCase() !== wanted) {",
+                  "    console.warn('Payment option \"' + wanted + '\" not offered; using \"' + option.value + '\".');",
+                  "  }",
+                  "  const now = Math.floor(Date.now() / 1000);",
+                  "  // TLPE: 1–45 letters and digits, unique per checkout",
+                  "  const reference = ('DGSUAT' + caseId.replace(/[^A-Za-z0-9]/g, '') + 'T' + Date.now().toString(36)).toUpperCase().slice(0, 45);",
+                  "  const data = {",
+                  "    customer: {",
+                  "      first_name: need('customerFirstName'),",
+                  "      last_name: need('customerLastName'),",
+                  "      billing_address: {",
+                  "        line1: pm.variables.get('billingLine1') || '',",
+                  "        line2: pm.variables.get('billingLine2') || '',",
+                  "        city_municipality: pm.variables.get('billingCity') || '',",
+                  "        zip: pm.variables.get('billingZip') || '',",
+                  "        state_province_region: pm.variables.get('billingProvince') || '',",
+                  "        country_code: pm.variables.get('billingCountry') || 'PH'",
+                  "      },",
+                  "      contact: {",
+                  "        email: pm.variables.get('customerEmail') || '',",
+                  "        mobile: String(pm.variables.get('customerMobile') || '').replace(/\\D/g, '')",
+                  "      }",
+                  "    },",
+                  "    payment: {",
+                  "      description: caseId + ' UAT checkout',",
+                  "      amount: Math.round(Number(need('amount')) * 100) / 100,",
+                  "      currency: 'PHP',",
+                  "      option: String(option.code),",
+                  "      merchant_reference_id: reference",
+                  "    },",
+                  "    route: { callback_url: need('callbackUrl'), notify_user: 'true' },",
+                  "    time_offset: '+08:00'",
+                  "  };",
+                  "  const claims = { path: '/checkout', method: 'POST', data, iat: now, exp: now + 180, jti: pm.variables.replaceIn('{{$guid}}') };",
+                  "  pm.variables.set('checkoutPayload', signJwt(claims, secret));",
+                  "  pm.collectionVariables.set(saveVar + 'Ref', reference);",
+                  "  pm.collectionVariables.set(saveVar + 'Option', methodKey(option.value || option.name));",
+                  "  console.log(caseId + ': option ' + option.value + ', merchant_reference_id ' + reference);",
+                  "  console.log(caseId + ': signed checkout data = ' + JSON.stringify(data));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const caseId = 'SETUP_TR13';",
+                  "const saveVar = 'txnReversalPartial';",
+                  "const j = pm.response.json();",
+                  "const d = (j && j.data) || j || {};",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status_code OK.01.00 (transaction ready for payment)', () => pm.expect(d.status_code).to.eql('OK.01.00'));",
+                  "pm.test('returns transaction_id and payment_url', () => {",
+                  "  pm.expect(d.transaction_id, 'transaction_id').to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.payment_url, 'payment_url').to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (d.transaction_id) {",
+                  "  pm.collectionVariables.set(saveVar, d.transaction_id);",
+                  "  console.log(caseId + ': saved transaction_id ' + d.transaction_id + ' as {{' + saveVar + '}}');",
+                  "}",
+                  "if (d.payment_url) console.log(caseId + ': NEXT → open in a browser and complete the payment successfully:  ' + d.payment_url);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
