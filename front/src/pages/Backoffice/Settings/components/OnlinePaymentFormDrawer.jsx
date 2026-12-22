@@ -18,12 +18,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
-import PasswordInput from "../../../../../components/PasswordInput";
-import SectionLabel from "../../../../../components/SectionLabel";
-import { useDiscardGuard } from "../../../../../hooks/useDiscardGuard";
-import { useSaveCompanyPayments } from "../../../../../services/requests/admin/companyPayments";
+import PasswordInput from "../../../../components/PasswordInput";
+import SectionLabel from "../../../../components/SectionLabel";
+import { useDiscardGuard } from "../../../../hooks/useDiscardGuard";
+import { useSavePlatformPayments } from "../../../../services/requests/backoffice/payments";
 
-// Mirrors company-payments.validator.js
+// Mirrors backoffice-payments.validator.js
 const xenditSchema = z.object({
   provider: z.literal("xendit"),
   secretKey: z
@@ -143,7 +143,8 @@ const secretField = (form, name, label, { required: isRequired = true, placehold
 );
 
 /**
- * PLAN-008 phase C: connect (or replace) the company's own online-payment account.
+ * CR-066: connect (or replace) DGSports' own online-payment account, which every
+ * company's players pay into (moved from Admin, where each company connected its own).
  * PLAN-012: Xendit or TLPE (AltPayNet) — TLPE with its billing address and, optionally,
  * Billeroo posting. Every key is a secret — never shown again after saving.
  */
@@ -153,7 +154,7 @@ const OnlinePaymentFormDrawer = ({ open, onClose, onSuccess, entity = null }) =>
     formState: { isDirty, isSubmitSuccessful },
   } = form;
   const provider = useWatch({ control: form.control, name: "provider" });
-  const saveMutation = useSaveCompanyPayments();
+  const saveMutation = useSavePlatformPayments();
   const { reset: resetSave } = saveMutation;
   const providerLabel = provider === "tlpe" ? "TLPE" : "Xendit";
   // The provider's refusal (a wrong key, an IP not whitelisted), shown in the drawer
@@ -196,8 +197,8 @@ const OnlinePaymentFormDrawer = ({ open, onClose, onSuccess, entity = null }) =>
     }
   };
 
-  const replacing = entity?.source === "company" && entity?.provider === provider;
-  const switching = entity?.source === "company" && entity?.provider !== provider;
+  const replacing = entity?.source === "platform" && entity?.provider === provider;
+  const switching = entity?.source === "platform" && entity?.provider !== provider;
   const openCheckouts = entity?.openCheckouts || 0;
   const billerooSaved = Boolean(entity?.billeroo?.connected);
 
@@ -228,7 +229,7 @@ const OnlinePaymentFormDrawer = ({ open, onClose, onSuccess, entity = null }) =>
                       {replacing ? `Replace ${providerLabel} keys` : `Connect ${providerLabel}`}
                     </h2>
                     <p className="m-0 mt-0.5" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-                      Players pay straight into your company&apos;s own account.
+                      Every company&apos;s players pay into DGSports&apos; account.
                     </p>
                   </div>
                 </div>
@@ -267,7 +268,7 @@ const OnlinePaymentFormDrawer = ({ open, onClose, onSuccess, entity = null }) =>
 
               {provider === "xendit" ? (
                 <>
-                  <SectionLabel>From your Xendit dashboard</SectionLabel>
+                  <SectionLabel>From DGSports&apos; Xendit dashboard</SectionLabel>
                   <p className="m-0 mb-4" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
                     Settings → API keys: create a <b>secret key</b> with write access to Invoices and Refunds. Settings →
                     Webhooks: copy the <b>verification token</b>. Test keys (xnd_development_…) take test payments only.
@@ -313,7 +314,7 @@ const OnlinePaymentFormDrawer = ({ open, onClose, onSuccess, entity = null }) =>
 
                   <SectionLabel>Billing address</SectionLabel>
                   <p className="m-0 mb-4" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-                    TLPE asks for one with every payment; your business address is sent so players don&apos;t have to type
+                    TLPE asks for one with every payment; DGSports&apos; business address is sent so players don&apos;t have to type
                     theirs.
                   </p>
                   {textField(form, "billing.line1", "Street address", { required: true })}

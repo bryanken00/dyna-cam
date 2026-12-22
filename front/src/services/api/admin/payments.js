@@ -8,6 +8,12 @@ export const getPaymentsApi = async (filters = {}) => {
   return response.data;
 };
 
+// CR-066: { onlinePayment: { on, provider, runBy } } — read-only; DGSports sets it up in the back office
+export const getOnlinePaymentStatusApi = async () => {
+  const response = await api.get("/api/v1/admin/online-payment");
+  return response.data;
+};
+
 // { venues: [{ venueId, name, status }] } — the venue filter, under the payments permission
 export const getPaymentOptionsApi = async () => {
   const response = await api.get("/api/v1/admin/payments/options");

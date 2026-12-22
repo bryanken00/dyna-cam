@@ -3,7 +3,7 @@ import { logger } from "../../../config/logger.js";
 
 /**
  * Encryption at rest for secrets the API must be able to read back — the courts'
- * camera RTSP URLs, stream keys and Google Drive sign-ins, each company's Xendit
+ * camera RTSP URLs, stream keys and Google Drive sign-ins, each company's (and, CR-066, DGSports') Xendit
  * keys, the boxes' live-view keys and open Drive upload addresses. (Passwords and
  * tokens the API only needs to *check* are hashed, not encrypted.)
  *

@@ -5,6 +5,7 @@ import { openProviderCheckout, readCheckout } from "./paymentCheckouts.js";
 import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
 import { openPlayUrl } from "./clips.js";
 import {
+  accountForCheckout,
   CHECKOUT_DOWN,
   expireCheckout,
   MIN_CHECKOUT_SECONDS,
@@ -124,7 +125,9 @@ export const resumePlayCheckout = async (db, playSignupId, { method = null } = {
   if (spot.paymentStatus === "Paid" || spot.paymentStatus === "Free") return { ok: true, paid: true };
   if (spot.status !== "Pending") return fail(409, "This spot isn't waiting for payment — join again");
   if (spot.checkoutId) {
-    const account = await paymentAccountForVenue(db, spot.venueId);
+    // CR-066: read with the account it was opened with (an older one: the company's own)
+    const account =
+      (await accountForCheckout(db, spot.checkoutId)) || (await paymentAccountForVenue(db, spot.venueId));
     try {
       const invoice = await readCheckout(db, spot.checkoutId, account);
       if (invoice.paid) {
@@ -221,15 +224,16 @@ export const settlePlayInvoice = async (db, invoice, signupCode, companyId = nul
     paymentId = uuid[0].id;
     await conn.execute(
       `INSERT INTO payments
-         (paymentId, playSignupId, venueId, amount, method, provider, providerRef, refundError, note,
+         (paymentId, playSignupId, venueId, amount, method, provider, paidTo, providerRef, refundError, note,
           status, paidAt, dateCreated, dateUpdated)
-       VALUES (?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, 'Paid', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, ?, 'Paid', ?, ?, ?)`,
       [
         paymentId,
         playSignupId,
         found.session.venueId,
         invoice.amount,
         invoice.provider || "xendit",
+        invoice.paidTo || "Company",
         invoice.id,
         decision.keep ? null : REFUND_QUEUED,
         decision.keep ? `Open Play spot ${signupCode}` : `Open Play spot ${signupCode} — paid but not kept (${decision.why}), refunded`,

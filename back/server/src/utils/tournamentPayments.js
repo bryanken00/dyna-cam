@@ -5,6 +5,7 @@ import { openProviderCheckout, readCheckout } from "./paymentCheckouts.js";
 import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
 import { tournamentUrl } from "./clips.js";
 import {
+  accountForCheckout,
   CHECKOUT_DOWN,
   expireCheckout,
   MIN_CHECKOUT_SECONDS,
@@ -109,7 +110,9 @@ export const resumeTeamCheckout = async (db, tournamentTeamId, { method = null }
   if (team.paymentStatus === "Paid" || team.paymentStatus === "Free") return { ok: true, paid: true };
   if (team.status !== "Pending") return fail(409, "This entry isn't waiting for payment — register again");
   if (team.checkoutId) {
-    const account = await paymentAccountForVenue(db, team.venueId);
+    // CR-066: read with the account it was opened with (an older one: the company's own)
+    const account =
+      (await accountForCheckout(db, team.checkoutId)) || (await paymentAccountForVenue(db, team.venueId));
     try {
       const invoice = await readCheckout(db, team.checkoutId, account);
       if (invoice.paid) {
@@ -202,15 +205,16 @@ export const settleTeamInvoice = async (db, invoice, teamCode, companyId = null)
     paymentId = uuid[0].id;
     await conn.execute(
       `INSERT INTO payments
-         (paymentId, tournamentTeamId, venueId, amount, method, provider, providerRef, refundError, note,
+         (paymentId, tournamentTeamId, venueId, amount, method, provider, paidTo, providerRef, refundError, note,
           status, paidAt, dateCreated, dateUpdated)
-       VALUES (?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, 'Paid', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, 'ONLINE', ?, ?, ?, ?, ?, 'Paid', ?, ?, ?)`,
       [
         paymentId,
         teamId,
         tournament.venueId,
         invoice.amount,
         invoice.provider || "xendit",
+        invoice.paidTo || "Company",
         invoice.id,
         decision.keep ? null : REFUND_QUEUED,
         decision.keep

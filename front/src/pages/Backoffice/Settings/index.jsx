@@ -23,7 +23,9 @@ import QueryErrorAlert from "../../../components/QueryErrorAlert";
 import SectionLabel from "../../../components/SectionLabel";
 import Spinner from "../../../components/Spinner";
 import { getImageUrl } from "../../../utils/upload";
-import { CORNERS, OPACITIES, SIZES, useBackofficeSettings } from "./hooks";
+import OnlinePaymentCard from "./components/OnlinePaymentCard";
+import OnlinePaymentFormDrawer from "./components/OnlinePaymentFormDrawer";
+import { CORNERS, OPACITIES, SIZES, useBackofficeSettings, useOnlinePaymentSettings } from "./hooks";
 
 const card = {
   background: "var(--color-surface)",
@@ -123,7 +125,57 @@ const opacityOptions = {
   parse: Number,
 };
 
-/** CR-065: the back office's Settings — DGSports' watermark on game videos and saves. */
+/**
+ * CR-066: DGSports' online payment account — every company's players pay into it, and
+ * DGSports pays each company its share outside the system.
+ */
+const OnlinePaymentSection = () => {
+  const {
+    payment,
+    isLoading,
+    error,
+    refetch,
+    drawerOpen,
+    handleConnect,
+    handleDrawerClose,
+    handleCopyUrl,
+    handleRetryBilleroo,
+    handleDisconnect,
+    isDisconnecting,
+    isRetryingBilleroo,
+  } = useOnlinePaymentSettings();
+
+  return (
+    <div className="p-6" style={card}>
+      <SectionLabel>Online payment</SectionLabel>
+      <p className="m-0 mb-4" style={muted}>
+        DGSports&apos; own Xendit or TLPE account. Players at every company&apos;s venues pay into it,
+        and refunds come out of it; DGSports pays each company its share outside the system.
+        Companies don&apos;t set up online payment themselves.
+      </p>
+      {isLoading && <Spinner className="py-6" tip="Loading online payment…" />}
+      {error && <QueryErrorAlert error={error} title="Couldn't load online payment" onRetry={refetch} />}
+      <OnlinePaymentCard
+        payment={payment}
+        canWrite
+        onConnect={handleConnect}
+        onDisconnect={handleDisconnect}
+        onCopy={handleCopyUrl}
+        onRetryBilleroo={handleRetryBilleroo}
+        isDisconnecting={isDisconnecting}
+        isRetryingBilleroo={isRetryingBilleroo}
+      />
+      <OnlinePaymentFormDrawer
+        open={drawerOpen}
+        onClose={handleDrawerClose}
+        onSuccess={handleDrawerClose}
+        entity={payment}
+      />
+    </div>
+  );
+};
+
+/** CR-065: the back office's Settings — DGSports' watermark on game videos and saves (CR-066: and online payment). */
 const BackofficeSettings = () => {
   const {
     watermark,
@@ -153,6 +205,8 @@ const BackofficeSettings = () => {
   return (
     <div className="p-4 sm:p-8 space-y-5 max-w-3xl">
       <PageHeader title="Settings" subtitle="DGSports-wide settings for every company and venue." />
+
+      <OnlinePaymentSection />
 
       <div className="p-6" style={card}>
         <SectionLabel>Video watermark</SectionLabel>

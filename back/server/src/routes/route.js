@@ -132,6 +132,9 @@ router.use("/v1/backoffice/activity", requirePlatformAdmin, requirePlatformPassw
 // CR-065: DGSports-wide settings (the video watermark)
 import backofficeSettingsRoute from "../controllers/v1/backoffice/settings.controller.js";
 router.use("/v1/backoffice/settings", requirePlatformAdmin, requirePlatformPasswordChanged, backofficeSettingsRoute);
+// CR-066: DGSports' own online payment account (every company's players pay into it)
+import backofficePaymentsRoute from "../controllers/v1/backoffice/payments.controller.js";
+router.use("/v1/backoffice/payments", requirePlatformAdmin, requirePlatformPasswordChanged, backofficePaymentsRoute);
 
 // Exporting the router to be used in the main app
 export default router;

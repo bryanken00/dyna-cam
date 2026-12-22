@@ -16,10 +16,10 @@ const CopyRow = ({ label, url, onCopy, ariaLabel }) => (
   </div>
 );
 
-/** PLAN-012: Billeroo posting for a TLPE company — connected or not, and posts waiting or failed. */
+/** PLAN-012: Billeroo posting for TLPE — connected or not, and posts waiting or failed. */
 const BillerooLine = ({ billeroo, canWrite, onRetry, isRetrying }) => {
   const { connected, posted, queued, failed, lastError } = billeroo;
-  const parts = [connected ? "connected" : "not connected — paid transactions wait until you add its token"];
+  const parts = [connected ? "connected" : "not connected — paid transactions wait until its token is added"];
   if (connected) parts.push(`${posted} posted`);
   if (queued) parts.push(`${queued} waiting`);
   if (failed) parts.push(`${failed} failed`);
@@ -43,15 +43,16 @@ const BillerooLine = ({ billeroo, canWrite, onRetry, isRetrying }) => {
 
 const statusOf = ({ provider, source, mode, sandbox }) => {
   if (sandbox && provider !== "tlpe") return "Test checkout on this server — no real money moves";
-  if (source === "company") return `Connected · ${mode === "live" ? "live" : "test mode"}`;
-  if (source === "env") return "Using the server's Xendit keys — connect your own to get paid into your account";
-  return "Not connected — players can't book online until you connect a payment provider";
+  if (source === "platform") return `Connected · ${mode === "live" ? "live" : "test mode"}`;
+  if (source === "env") return "Using the server's Xendit keys (back/.env) — connect DGSports' account here to manage it";
+  return "Not connected — no venue can take online bookings until a payment provider is connected";
 };
 
 /**
- * PLAN-008 phase C: the company's own online-payment account on the Payments page —
- * connected or not, test or live, and the URL to give the provider. PLAN-012: Xendit or
- * TLPE; for TLPE also its payment methods and Billeroo posting.
+ * CR-066: DGSports' own online-payment account in Back office → Settings (moved from
+ * Admin → Payments, where each company connected its own) — connected or not, test or
+ * live, and the URL to give the provider. Every company's players pay into it.
+ * PLAN-012: Xendit or TLPE; for TLPE also its payment methods and Billeroo posting.
  * Props: `{ payment, canWrite, onConnect, onDisconnect, onCopy, onRetryBilleroo,
  *   isDisconnecting, isRetryingBilleroo }`.
  */
@@ -82,7 +83,7 @@ const OnlinePaymentCard = ({
         <div className="mt-0.5" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
           {statusOf(payment)}
         </div>
-        {!isTlpe && source === "company" && webhookUrl && (
+        {!isTlpe && source !== "none" && webhookUrl && (
           <CopyRow
             label="Webhook URL for Xendit:"
             url={webhookUrl}
@@ -111,7 +112,7 @@ const OnlinePaymentCard = ({
       </div>
       {canWrite && (
         <div className="flex gap-2 shrink-0">
-          {source === "company" && (
+          {source === "platform" && (
             <Button type="button" variant="outline" size="sm" onClick={onDisconnect} disabled={isDisconnecting}>
               <Unplug />
               Disconnect
@@ -119,7 +120,7 @@ const OnlinePaymentCard = ({
           )}
           <Button type="button" size="sm" onClick={onConnect}>
             <PlugZap />
-            {source === "company" ? "Change keys" : "Connect"}
+            {source === "platform" ? "Change keys" : "Connect"}
           </Button>
         </div>
       )}

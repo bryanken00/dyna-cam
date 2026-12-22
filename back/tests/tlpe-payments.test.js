@@ -1,9 +1,11 @@
-// PLAN-012 — a company takes online payments through TLPE (AltPayNet) instead of
-// Xendit: credentials saved write-only in Admin → Online payment (checked with TLPE
-// first), the player picks a method on our page, the checkout is a JWT signed with
-// the company's Secret, a notification is believed only after /sync, refunds go back
-// through TLPE (partial for one booking of an order), and every paid transaction is
-// posted once to Billeroo — with retries that never touch the booking.
+// PLAN-012 — online payments through TLPE (AltPayNet) instead of Xendit. CR-066: into
+// DGSports' own TLPE account, which a super admin connects in the back office
+// (credentials write-only, checked with TLPE first). The player picks a method on our
+// page, the checkout is a JWT signed with DGSports' Secret, a notification is believed
+// only after /sync, refunds go back through TLPE (partial for one booking of an order),
+// and every paid transaction is posted once to Billeroo — with retries that never touch
+// the booking. Company B has its own TLPE account from before CR-066: its URL can't
+// settle or close DGSports' transactions.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -16,9 +18,11 @@ const FORMAT = "YYYY-MM-DD HH:mm:ss";
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const ALL_DAY = EVERY_DAY.map((dayOfWeek) => ({ dayOfWeek, opensAt: "00:00", closesAt: "24:00" }));
 const TLPE = {
-  a: { authorization: "tlpe-token-company-a-0001", secret: "tlpe-secret-company-a-0001" },
+  // a: DGSports' own account (CR-066) · b: company B's own, from before CR-066
+  a: { authorization: "tlpe-token-dgsports-0001", secret: "tlpe-secret-dgsports-0001" },
   b: { authorization: "tlpe-token-company-b-0002", secret: "tlpe-secret-company-b-0002" },
 };
+const LEGACY_KEY_B = "legacy-tlpe-key-company-b-000000";
 const BILLEROO_TOKEN = "billeroo-token-0001";
 const BILLING = { line1: "1 Court St", city: "Makati", province: "Metro Manila", zip: "1200" };
 
@@ -28,10 +32,15 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
   let tlpe;
   let billeroo;
   let runBookingMaintenance;
+  let su;
+  let encryptSecret;
   const co = {};
+  // DGSports' notification URL key (set when the super admin connects TLPE)
+  const dgs = {};
   let playerNo = 0;
 
   const as = (company) => (method, url, body) => ctx.api(method, url, { token: company.owner.token, body });
+  const bo = (method, url, body) => ctx.api(method, `/backoffice${url}`, { token: su.token, body });
   const at = (hoursFromNow) => moment().tz("Asia/Manila").startOf("hour").add(hoursFromNow, "hours").format(FORMAT);
   const bookingRow = async (bookingCode) =>
     (await ctx.sql.query(`SELECT * FROM bookings WHERE bookingCode = ?`, [bookingCode]))[0][0];
@@ -109,6 +118,8 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     });
     ({ moment } = await ctx.importFromBack("server/src/utils/dateUtils.js"));
     ({ runBookingMaintenance } = await ctx.importFromBack("server/src/jobs/bookingMaintenance.js"));
+    ({ encryptSecret } = await ctx.importFromBack("server/src/utils/crypto/secretBox.js"));
+    su = await ctx.superAdmin();
     co.a = await setUp("Alpha TLPE");
     co.b = await setUp("Bravo TLPE");
   });
@@ -118,8 +129,11 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     await new Promise((resolve) => billeroo?.server.close(resolve));
   });
 
-  it("connects TLPE (checked with TLPE first) and never returns or audits the secrets", async () => {
-    const wrong = await as(co.a)("PUT", "/admin/company-payments", {
+  it("lets a super admin connect DGSports' TLPE (checked first) and never returns or audits the secrets", async () => {
+    // Companies have nothing to set up
+    assert.equal((await as(co.a)("PUT", "/admin/company-payments", { provider: "tlpe", ...TLPE.a })).status, 404);
+
+    const wrong = await bo("PUT", "/payments", {
       provider: "tlpe",
       authorization: "not-the-right-token",
       secret: TLPE.a.secret,
@@ -134,51 +148,79 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal(wrong.body.error.reply.status, 401);
     assert.equal(wrong.body.error.reply.body.status_code, "ER.01.01");
 
-    const noBilling = await as(co.a)("PUT", "/admin/company-payments", { provider: "tlpe", ...TLPE.a, mode: "test" });
+    const noBilling = await bo("PUT", "/payments", { provider: "tlpe", ...TLPE.a, mode: "test" });
     assert.equal(noBilling.status, 400);
 
-    for (const key of ["a", "b"]) {
-      const saved = await as(co[key])("PUT", "/admin/company-payments", {
-        provider: "tlpe",
-        ...TLPE[key],
-        mode: "test",
-        billing: BILLING,
-        billerooToken: BILLEROO_TOKEN,
-        billerooSku: "DGS-COURT",
-        billerooServiceFee: 15,
-      });
-      assert.equal(saved.status, 200, JSON.stringify(saved.body));
-      const p = saved.data.payment;
-      assert.equal(p.provider, "tlpe");
-      assert.equal(p.connected, true);
-      assert.equal(p.mode, "test");
-      assert.equal(p.webhookUrl, null);
-      assert.deepEqual(
-        p.tlpe.methods.map((m) => m.code),
-        ["GCASH", "CREDIT_DEBIT_CARD"]
-      );
-      assert.match(p.tlpe.notificationUrl, /^https:\/\/api\.test\/api\/v1\/webhooks\/tlpe\/[\w-]{20,}$/);
-      assert.equal(p.tlpe.billing.city, "Makati");
-      assert.equal(p.billeroo.connected, true);
-      assert.equal(p.billeroo.sku, "DGS-COURT");
-      co[key].notificationKey = p.tlpe.notificationUrl.split("/webhooks/tlpe/")[1];
-      const body = JSON.stringify((await as(co[key])("GET", "/admin/company-payments")).body);
-      for (const secret of [TLPE[key].authorization, TLPE[key].secret, BILLEROO_TOKEN]) {
-        assert.ok(!body.includes(secret), "a secret came back");
-      }
-    }
-    const [[row]] = await ctx.sql.query(
-      `SELECT tlpeAuthorizationEnc, tlpeSecretEnc, billerooTokenEnc FROM companies WHERE companyId = ?`,
-      [co.a.companyId]
+    const saved = await bo("PUT", "/payments", {
+      provider: "tlpe",
+      ...TLPE.a,
+      mode: "test",
+      billing: BILLING,
+      billerooToken: BILLEROO_TOKEN,
+      billerooSku: "DGS-COURT",
+      billerooServiceFee: 15,
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const p = saved.data.payment;
+    assert.equal(p.provider, "tlpe");
+    assert.equal(p.connected, true);
+    assert.equal(p.source, "platform");
+    assert.equal(p.mode, "test");
+    assert.equal(p.webhookUrl, null);
+    assert.deepEqual(
+      p.tlpe.methods.map((m) => m.code),
+      ["GCASH", "CREDIT_DEBIT_CARD"]
     );
-    assert.ok(!row.tlpeAuthorizationEnc.includes(TLPE.a.authorization));
-    assert.ok(!row.tlpeSecretEnc.includes(TLPE.a.secret));
-    assert.ok(!row.billerooTokenEnc.includes(BILLEROO_TOKEN));
+    assert.match(p.tlpe.notificationUrl, /^https:\/\/api\.test\/api\/v1\/webhooks\/tlpe\/[\w-]{20,}$/);
+    assert.equal(p.tlpe.billing.city, "Makati");
+    assert.equal(p.billeroo.connected, true);
+    assert.equal(p.billeroo.sku, "DGS-COURT");
+    dgs.notificationKey = p.tlpe.notificationUrl.split("/webhooks/tlpe/")[1];
+    const body = JSON.stringify((await bo("GET", "/payments")).body);
+    for (const secret of [TLPE.a.authorization, TLPE.a.secret, BILLEROO_TOKEN]) {
+      assert.ok(!body.includes(secret), "a secret came back");
+    }
+    // Reconnecting keeps the notification URL AltPayNet registered
+    const again = await bo("PUT", "/payments", {
+      provider: "tlpe",
+      ...TLPE.a,
+      mode: "test",
+      billing: BILLING,
+      billerooSku: "DGS-COURT",
+      billerooServiceFee: 15,
+    });
+    assert.equal(again.data.payment.tlpe.notificationUrl, p.tlpe.notificationUrl);
+    assert.equal(again.data.payment.billeroo.connected, true, "a blank Billeroo token keeps the saved one");
+
+    const [stored] = await ctx.sql.query(
+      `SELECT settingKey, value FROM platform_settings WHERE settingKey LIKE 'payment%Enc' AND value IS NOT NULL`
+    );
+    assert.deepEqual(stored.map((r) => r.settingKey).sort(), [
+      "paymentBillerooTokenEnc",
+      "paymentTlpeAuthorizationEnc",
+      "paymentTlpeSecretEnc",
+    ]);
+    for (const { value } of stored) {
+      for (const secret of [TLPE.a.authorization, TLPE.a.secret, BILLEROO_TOKEN]) assert.ok(!value.includes(secret));
+    }
     const [[audit]] = await ctx.sql.query(
-      `SELECT COUNT(*) AS n FROM audit_trail WHERE metadata LIKE ? OR metadata LIKE ? OR metadata LIKE ?`,
-      [`%${TLPE.a.authorization}%`, `%${TLPE.a.secret}%`, `%${BILLEROO_TOKEN}%`]
+      `SELECT (SELECT COUNT(*) FROM audit_trail WHERE metadata LIKE ? OR metadata LIKE ? OR metadata LIKE ?)
+            + (SELECT COUNT(*) FROM platform_audit_trail WHERE metadata LIKE ? OR metadata LIKE ? OR metadata LIKE ?) AS n`,
+      [TLPE.a.authorization, TLPE.a.secret, BILLEROO_TOKEN, TLPE.a.authorization, TLPE.a.secret, BILLEROO_TOKEN].map(
+        (s) => `%${s}%`
+      )
     );
     assert.equal(Number(audit.n), 0);
+
+    // Company B kept its own TLPE account from before CR-066 (PLAN-012's per-company setup)
+    await ctx.sql.query(
+      `UPDATE companies
+       SET paymentProvider = 'tlpe', tlpeAuthorizationEnc = ?, tlpeSecretEnc = ?, tlpeMode = 'test',
+           tlpeBilling = ?, tlpeWebhookKey = ?
+       WHERE companyId = ?`,
+      [encryptSecret(TLPE.b.authorization), encryptSecret(TLPE.b.secret), JSON.stringify(BILLING), LEGACY_KEY_B, co.b.companyId]
+    );
+    co.b.notificationKey = LEGACY_KEY_B;
   });
 
   it("lists TLPE's methods on the booking page and refuses a booking without a usable one", async () => {
@@ -227,16 +269,16 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
   it("believes a notification only once it verifies and /sync says paid, then posts to Billeroo once", async () => {
     const b = await bookOnline(co.a, { hours: 52 });
     // Signed with another company's Secret → refused, nothing changes
-    const forged = await notify(co.a, tlpe.notification(b.transactionId, TLPE.b.secret));
+    const forged = await notify(dgs, tlpe.notification(b.transactionId, TLPE.b.secret));
     assert.equal(forged.status, 401);
     // Verified, but not paid yet
-    const early = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    const early = await notify(dgs, tlpe.notification(b.transactionId, TLPE.a.secret));
     assert.equal(early.status, 200);
     assert.equal(early.data.outcome, "NOT_PAID");
     assert.equal((await bookingRow(b.bookingCode)).status, "Pending");
 
     tlpe.pay(b.transactionId);
-    const paid = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    const paid = await notify(dgs, tlpe.notification(b.transactionId, TLPE.a.secret));
     assert.equal(paid.status, 200, JSON.stringify(paid.body));
     assert.equal(paid.data.outcome, "CONFIRMED");
     const row = await bookingRow(b.bookingCode);
@@ -264,16 +306,16 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.ok(Date.parse(`${sent.payment.postingDate.replace(" ", "T")}Z`) <= Date.now(), sent.payment.postingDate);
 
     // Again: recorded once, posted once
-    const again = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    const again = await notify(dgs, tlpe.notification(b.transactionId, TLPE.a.secret));
     assert.equal(again.data.outcome, "ALREADY_RECORDED");
     assert.equal((await paymentsOf(row.bookingId)).length, 1);
     assert.equal(billeroo.posts.filter((p) => p.payment.gatewayReference === b.transactionId).length, 1);
   });
 
-  it("another company's notification URL can't settle this company's transaction", async () => {
+  it("a company's own (pre-CR-066) notification URL can't settle DGSports' transaction", async () => {
     const b = await bookOnline(co.a, { hours: 54 });
     tlpe.pay(b.transactionId);
-    // B's own URL and Secret, naming A's transaction: B's TLPE account can't see it
+    // B's own URL and Secret, naming DGSports' transaction: B's TLPE account can't see it
     const res = await notify(co.b, tlpe.notification(b.transactionId, TLPE.b.secret));
     assert.equal(res.status, 200);
     assert.equal(res.data.outcome, "UNKNOWN");
@@ -312,7 +354,7 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal(b.res.status, 201, JSON.stringify(b.res.body));
     assert.equal(tlpe.transactions.get(b.transactionId).amount, 800);
     tlpe.pay(b.transactionId);
-    const paid = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    const paid = await notify(dgs, tlpe.notification(b.transactionId, TLPE.a.secret));
     assert.equal(paid.data.outcome, "CONFIRMED");
     // One Billeroo post for the whole transaction
     assert.equal(Number((await postOf(b.transactionId)).billAmount), 800);
@@ -334,11 +376,11 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal(payment.providerRefundRef, refund.refundId);
   });
 
-  it("a Billeroo outage never touches the booking: retried, failed, then retried from Admin", async () => {
+  it("a Billeroo outage never touches the booking: retried, failed, then retried from the back office", async () => {
     billeroo.mode = "500";
     const b = await bookOnline(co.a, { hours: 62 });
     tlpe.pay(b.transactionId);
-    const paid = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    const paid = await notify(dgs, tlpe.notification(b.transactionId, TLPE.a.secret));
     assert.equal(paid.data.outcome, "CONFIRMED");
     assert.equal((await bookingRow(b.bookingCode)).status, "Confirmed");
     let post = await postOf(b.transactionId);
@@ -352,11 +394,11 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     post = await postOf(b.transactionId);
     assert.equal(post.status, "Failed");
     assert.match(post.lastError, /sku is invalid/);
-    const view = await as(co.a)("GET", "/admin/company-payments");
+    const view = await bo("GET", "/payments");
     assert.equal(view.data.payment.billeroo.failed, 1);
 
     billeroo.mode = "ok";
-    const retry = await as(co.a)("POST", "/admin/company-payments/billeroo/retry");
+    const retry = await bo("POST", "/payments/billeroo/retry");
     assert.equal(retry.status, 200);
     assert.equal(retry.data.queued, 1);
     await runJob({ now: at(2) });
@@ -396,7 +438,7 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal(tlpe.transactions.get(transactionId).option, "Credit / debit card");
     assert.equal(tlpe.transactions.get(transactionId).amount, 150);
     tlpe.pay(transactionId);
-    const paid = await notify(co.a, tlpe.notification(transactionId, TLPE.a.secret));
+    const paid = await notify(dgs, tlpe.notification(transactionId, TLPE.a.secret));
     assert.equal(paid.data.outcome, "CONFIRMED");
     const [[spot]] = await ctx.sql.query(`SELECT status, paymentStatus FROM play_signups WHERE signupCode = ?`, [
       joined.data.signupCode,
@@ -446,7 +488,7 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.equal(reg.status, 201, JSON.stringify(reg.body));
     const transactionId = reg.data.checkoutUrl.split("/").pop();
     tlpe.pay(transactionId);
-    assert.equal((await notify(co.a, tlpe.notification(transactionId, TLPE.a.secret))).data.outcome, "CONFIRMED");
+    assert.equal((await notify(dgs, tlpe.notification(transactionId, TLPE.a.secret))).data.outcome, "CONFIRMED");
 
     const out = await ctx.api("POST", `/player/tournaments/teams/${reg.data.teamCode}/withdraw`, { player: captain.token });
     assert.equal(out.status, 200, JSON.stringify(out.body));
@@ -493,22 +535,22 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     // …and paying that one confirms the booking as usual
     const second = again.data.checkoutUrl.split("/").pop();
     tlpe.pay(second);
-    assert.equal((await notify(co.a, tlpe.notification(second, TLPE.a.secret))).data.outcome, "CONFIRMED");
+    assert.equal((await notify(dgs, tlpe.notification(second, TLPE.a.secret))).data.outcome, "CONFIRMED");
     assert.equal((await bookingRow(b.bookingCode)).status, "Confirmed");
   });
 
-  it("BUG-054: a signed 'failed' notification closes the checkout without asking /sync — only for its own company", async () => {
+  it("BUG-054: a signed 'failed' notification closes the checkout without asking /sync — only for its own account", async () => {
     const b = await bookOnline(co.a, { hours: 66 });
     tlpe.fail(b.transactionId, "insufficient funds");
     const asked = syncsOf(b.transactionId);
 
-    // B's URL and Secret naming A's checkout: not B's to close
+    // B's own URL and Secret naming DGSports' checkout: not B's to close
     const other = await notify(co.b, tlpe.notification(b.transactionId, TLPE.b.secret));
     assert.equal(other.status, 200);
     assert.equal(other.data.outcome, "UNKNOWN_BOOKING");
     assert.equal((await bookingRow(b.bookingCode)).checkoutId, b.transactionId);
 
-    const res = await notify(co.a, tlpe.notification(b.transactionId, TLPE.a.secret));
+    const res = await notify(dgs, tlpe.notification(b.transactionId, TLPE.a.secret));
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.data.outcome, "FAILED");
     assert.equal(syncsOf(b.transactionId), asked);
@@ -593,14 +635,20 @@ describe("TLPE online payments and Billeroo posting (PLAN-012)", () => {
     assert.notEqual(again.data.checkoutUrl, joined.data.checkoutUrl);
   });
 
-  it("disconnecting TLPE stops online booking for the company", async () => {
-    const res = await as(co.b)("DELETE", "/admin/company-payments");
+  it("disconnecting DGSports' TLPE stops online booking at every company", async () => {
+    const res = await bo("DELETE", "/payments");
     assert.equal(res.status, 200);
     assert.equal(res.data.payment.connected, false);
     assert.equal(res.data.payment.provider, "xendit");
-    const page = await ctx.api("GET", `/public/book/${co.b.token}`);
-    assert.equal(page.status, 200);
-    assert.equal(page.data.payOnline, false);
-    assert.deepEqual(page.data.paymentMethods, []);
+    for (const company of [co.a, co.b]) {
+      const page = await ctx.api("GET", `/public/book/${company.token}`);
+      assert.equal(page.status, 200);
+      assert.equal(page.data.payOnline, false);
+      assert.deepEqual(page.data.paymentMethods, []);
+    }
+    const [[audit]] = await ctx.sql.query(
+      `SELECT COUNT(*) AS n FROM platform_audit_trail WHERE action = 'PAYMENT_ACCOUNT_DISCONNECT'`
+    );
+    assert.equal(Number(audit.n), 1);
   });
 });

@@ -1,4 +1,3 @@
-import { Link } from "react-router";
 import { CircleCheck, Pencil, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SetupSection from "../../CourtSetup/components/SetupSection";
@@ -76,9 +75,9 @@ const BOOKING_CHECKS = {
     fix: "Add a price per hour with Edit on this card.",
   },
   onlinePayment: {
-    what: "Online payment isn't set up for your company",
-    fix: "Players pay online to book, so add your Xendit keys in Payments → Online payment.",
-    link: { to: "/admin/dyna-cam/payments", label: "Open Payments" },
+    // CR-066: DGSports runs online payment for every company
+    what: "Online payment isn't on yet",
+    fix: "Players pay online to book, and DGSports runs online payment. Ask DGSports to turn it on.",
   },
   playerSignIn: {
     what: "Player sign-in with Google isn't set up on the server",
@@ -87,7 +86,7 @@ const BOOKING_CHECKS = {
 };
 
 /** CR-060: can players book this venue online — and if not, what's missing. */
-const OnlineBookingStatus = ({ status, canOpenPayments }) => {
+const OnlineBookingStatus = ({ status }) => {
   if (!status) return null;
   if (status.ready) {
     return (
@@ -142,25 +141,13 @@ const OnlineBookingStatus = ({ status, canOpenPayments }) => {
         </div>
         <ul className="m-0 mt-2 pl-4 space-y-1.5" style={{ listStyle: "disc" }}>
           {missing.map(({ key }) => {
-            const { what, fix, link } = BOOKING_CHECKS[key];
+            const { what, fix } = BOOKING_CHECKS[key];
             return (
               <li key={key}>
                 <span className="font-medium">{what}.</span>{" "}
                 <span style={{ color: "var(--color-text-secondary)" }}>
                   {fix}
                 </span>
-                {link && canOpenPayments ? (
-                  <>
-                    {" "}
-                    <Link
-                      to={link.to}
-                      className="font-medium hover:underline"
-                      style={{ color: "var(--color-link)" }}
-                    >
-                      {link.label}
-                    </Link>
-                  </>
-                ) : null}
               </li>
             );
           })}
@@ -196,7 +183,6 @@ const Heading = ({ children }) => (
 const BookingRulesSection = ({
   settings,
   canWrite,
-  canOpenPayments,
   onEdit,
 }) => {
   const byDay = new Map(settings.hours.map((h) => [h.dayOfWeek, h]));
@@ -221,7 +207,6 @@ const BookingRulesSection = ({
     >
       <OnlineBookingStatus
         status={settings.onlineBooking}
-        canOpenPayments={canOpenPayments}
       />
       {gaps.length > 0 && (
         <div

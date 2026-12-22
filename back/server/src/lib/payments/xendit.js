@@ -4,8 +4,9 @@ import { PaymentError } from "./errors.js";
 import * as sandbox from "./sandbox.js";
 
 /**
- * PLAN-003 Phase F — Xendit. PLAN-008 phase C: each company has its own Xendit
- * account (players pay straight into it); every call takes the account to use. Each booking is paid through a Xendit **Invoice**: a hosted checkout
+ * PLAN-003 Phase F — Xendit. CR-066: DGSports' own account takes every payment
+ * (before it, PLAN-008 phase C, each company had its own); every call takes the
+ * account to use. Each booking is paid through a Xendit **Invoice**: a hosted checkout
  * page offering the account's enabled methods (GCash, Maya, cards…).
  *
  * Online payment is ON only when both XENDIT_SECRET_KEY and
@@ -54,9 +55,9 @@ export const isPaymentSandbox = () =>
   process.env.NODE_ENV !== "production";
 
 /**
- * PLAN-008 phase C: a Xendit account — `{ secretKey, callbackToken }`. Each company
- * has its own (utils/companyPayments.js); `envAccount()` is the one in back/.env
- * (the default company's, until it saves its own). Every call below takes the
+ * A Xendit account — `{ secretKey, callbackToken }` (utils/companyPayments.js).
+ * `envAccount()` is the one in back/.env: CR-066, it stands in for DGSports' account
+ * until a super admin saves one in the back office. Every call below takes the
  * account to use; leaving it out means the .env one.
  */
 export const envAccount = () => ({

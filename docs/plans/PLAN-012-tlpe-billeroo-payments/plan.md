@@ -464,3 +464,4 @@ These are for AltPayNet unless noted.
   Postbacks (TC_PN_14/15) are blocked until AltPayNet confirms the notification URL is registered;
   reversal, EPL and chargeback are out of scope. The run found BUG-056 (refund ID not saved),
   fixed. Checklist updated 2026-12-22.
+- 2026-12-22: [CR-066](../../change-requests/CR-066-dgsports-collects-payments/request.md) (built on branch `cr/066-dgsports-collects-payments`): TLPE is now **DGSports' own** account, connected by a super admin in Back office → Settings → Online payment (`/api/v1/backoffice/payments`), not per company in Admin. AltPayNet registers **one** notification URL, DGSports' (`/webhooks/tlpe/<its key>`, shown there), not a company's (the UAT URL above was a company's: send AltPayNet the new one). Billeroo uses one token, SKU and service fee for the platform. A company's own TLPE keys from before stay only for refunds and late notifications of the money it took.
