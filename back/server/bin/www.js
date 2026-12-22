@@ -11,6 +11,7 @@ import { scheduleClipMaintenance } from "../src/jobs/clipMaintenance.js";
 import { scheduleDriveJobs } from "../src/jobs/driveJobs.js";
 import { scheduleVenueAlerts } from "../src/jobs/venueAlerts.js";
 import { scheduleBookingMaintenance } from "../src/jobs/bookingMaintenance.js";
+import { schedulePayoutStatements } from "../src/jobs/payoutStatements.js";
 import {
   close as closeRateLimiter,
   initMySQLPool as initRateLimiterStore,
@@ -124,6 +125,7 @@ let stopClipMaintenance = () => {};
 let stopDriveJobs = () => {};
 let stopVenueAlerts = () => {};
 let stopBookingMaintenance = () => {};
+let stopPayoutStatements = () => {};
 
 /**
  * Create HTTPS server.
@@ -164,6 +166,7 @@ async function gracefulShutdown(signal) {
   stopDriveJobs();
   stopVenueAlerts();
   stopBookingMaintenance();
+  stopPayoutStatements();
 
   // Stop accepting new connections
   server.close(() => {
@@ -338,6 +341,9 @@ function onListening() {
 
     // PLAN-003: expire unpaid holds, mark no-shows, mark played bookings — every minute
     stopBookingMaintenance = scheduleBookingMaintenance(db);
+
+    // PLAN-015: last month's payout statements, from the 2nd at 02:00 — checked every 15 min
+    stopPayoutStatements = schedulePayoutStatements(db);
 
     // CR-055: RATE_LIMIT_STORE=mysql counts in the shared `rate_limits` table (before any request)
     initRateLimiterStore(db);

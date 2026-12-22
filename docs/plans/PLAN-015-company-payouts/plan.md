@@ -57,6 +57,8 @@ toward a payout.
     DECIMAL(12,2)
   - `status ENUM('Unpaid','PartlyPaid','Paid','NothingDue','Deleted')`, `madeAt`
   - `dateCreated` / `dateUpdated`
+- `payments.payoutStatementId` / `payments.payoutRefundStatementId` (built, see Revisions): the
+  statement that counted the payment as collected, and the one that counted its refund.
 - `payout_payments`: each transfer recorded with Paid.
   - `payoutPaymentId` (UUID), `payoutStatementId` FK, `amount` DECIMAL(12,2) > 0, `paidOn` DATE
   - `method` VARCHAR(40) (bank transfer, GCash…), `reference` VARCHAR(100), `note` VARCHAR(255)
@@ -65,11 +67,13 @@ toward a payout.
 
 **The amounts** (`utils/payouts.js`, a pure function plus a writer; worked in centavos):
 
-- `gross` = the sum of `payments.amount` with `method = 'ONLINE'`, `paidTo = 'Platform'`,
-  `paidAt` in the month, at the company's venues. This counts refunded payments too: they were
-  collected in that month.
-- `refunds` = the same payments, `status = 'Refunded'`, with `refundedAt` in the month. A refund
-  in January of a December payment counts in January, so a paid statement never changes.
+- `gross` = the sum of `payments.amount` with `method = 'ONLINE'`, `paidTo = 'Platform'`, at the
+  company's venues, that the statement claims: every one not yet on a statement with `paidAt`
+  before the month ends. This counts refunded payments too: they were collected. A payment that
+  settles after its own month's statement was made is claimed by the next one.
+- `refunds` = the same payments, `status = 'Refunded'`, not yet on a statement, with `refundedAt`
+  before the month ends. A refund in January of a December payment counts in January, so a paid
+  statement never changes.
 - `commission` = round((gross − refunds) × commissionPercent / 100, 2). A refund gives the
   commission back.
 - `netDue` = gross − refunds − commission + carried. If it's below 0, the statement is
@@ -151,10 +155,9 @@ run **Make statements now** for last month.
 ## Risks
 
 - **A late webhook settles a payment dated last month after its statement was made:** making
-  statements waits until the 2nd, and Recalculate covers anything still unpaid. A payment that
-  arrives after a payout has been recorded is listed by a check on the statement page ("1 payment
-  dated December arrived after this statement was made: ₱x"). It is added to the next month by
-  hand as a note; Open question 4 covers whether to automate this.
+  statements waits until the 2nd; the next statement claims it automatically, and the statement
+  page says how many came in late ("1 payment dated December came in after this statement was
+  made: ₱x"). Recalculate adds it to this one instead while nothing is paid.
 - **Rounding:** work in centavos and round the commission once per statement, never per line.
 - **Two super admins press Paid at once:** the statement row is locked `FOR UPDATE`, and the
   balance check runs inside the lock.
@@ -163,14 +166,18 @@ run **Make statements now** for last month.
 
 ## Open questions
 
-- [ ] 1. Is the commission taken on collected **minus refunds** (default), or on everything
-  collected?
-- [ ] 2. Should a company's Owner see their own statements and payouts, read-only, in Admin →
-  Payments (default: no, a later CR)?
-- [ ] 3. Is the 2nd of the month at 02:00 Manila right for making statements (default: yes)?
-- [ ] 4. A payment dated in an already-paid month that arrives late: add it to the next
+- [x] 1. Is the commission taken on collected **minus refunds** (default), or on everything
+  collected? — Default taken: minus refunds (a refund gives the commission back).
+- [x] 2. Should a company's Owner see their own statements and payouts, read-only, in Admin →
+  Payments (default: no, a later CR)? — Default taken: no; a later CR. Each payout is already in
+  the company's Admin → Audit trail as DGSports.
+- [x] 3. Is the 2nd of the month at 02:00 Manila right for making statements (default: yes)? —
+  Default taken.
+- [x] 4. A payment dated in an already-paid month that arrives late: add it to the next
   statement automatically as a "late from <month>" line (default: yes, if cheap during the
-  build), or only flag it?
+  build), or only flag it? — Yes, automatically: statements claim their lines (Revisions,
+  2026-12-22), so it lands on the next statement; the statement page also says how many came in
+  late.
 
 ## Revisions
 
@@ -179,3 +186,10 @@ run **Make statements now** for last month.
 - 2026-12-22: Phase A (CR-066) built on branch `cr/066-dgsports-collects-payments`: API, back-office
   Settings → Online payment, Admin's read-only line, tests, docs. Left: migration 064 on each server,
   trying it in the app, sign-off. Phase B not started.
+- 2026-12-22: Phase B built on branch `plan/015-company-payouts` (from the CR-066 branch). Changed
+  from the approach above: statements **claim** their lines (`payments.payoutStatementId` /
+  `payoutRefundStatementId`, migration 065) instead of picking payments by date, so a late payment
+  lands on the next statement on its own (Open question 4) and a payment is never counted twice;
+  Recalculate is also refused once a later statement exists (it would take that one's lines). The
+  commission can be set when onboarding a company, not only when editing it. Open questions 1–3 took
+  their defaults. Not done yet: trying it in the browser, migrations 064–065 on each server.

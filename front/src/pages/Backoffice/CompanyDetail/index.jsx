@@ -141,6 +141,22 @@ const CompanyDetailPage = () => {
               { label: "Status", value: <CompanyStatus status={company.status} /> },
               { label: "Contact email", value: company.contactEmail || "—" },
               { label: "Contact phone", value: company.contactPhone ? formatPhoneDisplay(company.contactPhone) : "—" },
+              // PLAN-015: DGSports' share of its online payments, and its payout statements
+              {
+                label: "Commission",
+                value: (
+                  <span>
+                    {company.commissionPercent ?? 0}%{" "}
+                    <Link
+                      to={`/backoffice/payouts?companyId=${company.companyId}`}
+                      className="hover:underline"
+                      style={{ fontSize: 13, color: "var(--color-link)" }}
+                    >
+                      Payouts
+                    </Link>
+                  </span>
+                ),
+              },
             ]}
           />
         </div>

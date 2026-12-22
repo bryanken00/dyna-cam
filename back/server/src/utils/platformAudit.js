@@ -53,6 +53,11 @@ export const PLATFORM_ACTIONS = [
   "PAYMENT_ACCOUNT_DISCONNECT",
   "BILLEROO_RETRY",
   "BILLEROO_DISCONNECT",
+  // PLAN-015: payouts to companies
+  "PAYOUT_MAKE",
+  "PAYOUT_PAYMENT_RECORD",
+  "PAYOUT_PAYMENT_REMOVE",
+  "PAYOUT_RECALCULATE",
 ];
 
 const cleanMetadata = (metadata) => {

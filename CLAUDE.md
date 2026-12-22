@@ -17,7 +17,7 @@ staff app. The roadmap is [PLAN-001](docs/plans/PLAN-001-court-replay-cameras/pl
 
 The platform is **multi-company SaaS** (PLAN-008). DGSports onboards client **companies** in the
 **back office** (`/backoffice/*` in the client, `/api/v1/backoffice/*` in the API; super admins in
-`platform_admins`, their own token audience; Super admins, Activity and Settings pages — CR-065: Settings holds DGSports' video watermark in `platform_settings` (`utils/watermark.js`), which recorder boxes burn into game videos and saves with a hardware encoder (else they copy without it); CR-066: and DGSports' online payment account, which every company's players pay into (see Court booking); every back-office
+`platform_admins`, their own token audience; Super admins, Activity and Settings pages — CR-065: Settings holds DGSports' video watermark in `platform_settings` (`utils/watermark.js`), which recorder boxes burn into game videos and saves with a hardware encoder (else they copy without it); CR-066: and DGSports' online payment account, which every company's players pay into (see Court booking); PLAN-015: Payouts — what DGSports owes each company for it, month by month; every back-office
 action goes to `platform_audit_trail` via `utils/platformAudit.js`, and company actions also into
 that company's `audit_trail` as actor `dgsports`, shown "DGSports"). Each company's staff use the **Admin** portal
 (`/admin/*`, `/api/v1/admin/*`) to manage users, roles, permissions, settings and resources —
@@ -226,6 +226,16 @@ reports `drive-direct`. The app keeps its tokens
   `utils/platformPayments.js`; `XENDIT_SECRET_KEY` / `XENDIT_CALLBACK_TOKEN` and `BILLEROO_TOKEN`
   stand in until then). Every company's players pay into it and DGSports pays each company its
   share outside the system; companies set nothing up (Admin only reads `/admin/online-payment`).
+  PLAN-015 tracks those payouts in Back office → Payouts (`/api/v1/backoffice/payouts`,
+  `utils/payouts.js`): one statement per company per calendar month, made from the 2nd at 02:00 by
+  `jobs/payoutStatements.js` (or Make statements now). A statement **claims** its lines —
+  unclaimed `'Platform'` ONLINE payments of the company's venues dated before the month ends
+  (`payments.payoutStatementId`) and refunds done by then (`payoutRefundStatementId`) — so a refund
+  counts in the month it happens and a late payment lands on the next statement; net due = collected
+  − refunds − `companies.commissionPercent` (copied onto the statement) + a negative balance carried
+  from the last one. **Paid** records each transfer (`payout_payments`, less than the balance is
+  allowed, never more — the statement row is locked); a mistake is removed with a reason, never
+  deleted. Recalculate only while nothing is paid and no later statement exists.
   Every provider call takes the account per call (`utils/companyPayments.js`): new checkouts use
   DGSports' (`paymentAccountForVenue`), and `payments.paidTo` / `payment_checkouts.paidTo`
   (`'Platform'` / `'Company'`) make refunds, read-backs and late webhooks use the account the money

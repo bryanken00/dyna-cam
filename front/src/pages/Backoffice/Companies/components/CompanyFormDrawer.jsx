@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { Building2, Link2, Loader2, Mail, Phone, Plus, Save, User, X } from "lucide-react";
+import { Building2, Link2, Loader2, Mail, Percent, Phone, Plus, Save, User, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +41,11 @@ const companyFields = {
     .max(100)
     .refine((v) => v === "" || z.email().safeParse(v).success, "Enter a valid email"),
   contactPhone: zPhone,
+  // PLAN-015: DGSports' share, 0–100 with at most 2 decimals (mirrors the validator); empty = 0
+  commissionPercent: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || (/^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) <= 100), "0 to 100, at most 2 decimals"),
 };
 
 const createSchema = z.object({
@@ -56,6 +61,7 @@ const EMPTY = {
   slug: "",
   contactEmail: "",
   contactPhone: "",
+  commissionPercent: "",
   ownerFirstName: "",
   ownerLastName: "",
   ownerEmail: "",
@@ -100,6 +106,7 @@ const CompanyFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
             slug: entity.slug ?? "",
             contactEmail: entity.contactEmail ?? "",
             contactPhone: entity.contactPhone ? formatPhoneDisplay(entity.contactPhone) : "",
+            commissionPercent: entity.commissionPercent ? String(entity.commissionPercent) : "",
           }
         : EMPTY,
     );
@@ -129,6 +136,7 @@ const CompanyFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
       slug: values.slug || undefined,
       contactEmail: values.contactEmail || null,
       contactPhone: values.contactPhone || null,
+      commissionPercent: values.commissionPercent === "" ? 0 : Number(values.commissionPercent),
     };
     try {
       const response = isEditMode
@@ -204,7 +212,7 @@ const CompanyFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                     </h2>
                     <p className="m-0 mt-0.5" style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
                       {isEditMode
-                        ? "Its name, link and contact"
+                        ? "Its name, link, contact and commission"
                         : "The company and its Owner — they get a temporary password"}
                     </p>
                   </div>
@@ -261,6 +269,19 @@ const CompanyFormDrawer = ({ open, onClose, onSuccess, entity = null }) => {
                     </FormItem>
                   )}
                 />
+              </div>
+
+              <div className="mt-8">
+                <SectionLabel>Payouts</SectionLabel>
+                <div className="grid items-start gap-5 sm:grid-cols-2">
+                  {textField("commissionPercent", "DGSports' commission (%)", {
+                    icon: Percent,
+                    placeholder: "0",
+                    description: isEditMode
+                      ? "Taken off what its players paid online, after refunds. A change applies to statements made after it."
+                      : "Taken off what its players paid online, after refunds, on each monthly statement.",
+                  })}
+                </div>
               </div>
 
               {!isEditMode && (

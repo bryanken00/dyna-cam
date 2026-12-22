@@ -119,6 +119,8 @@ const companyView = (c) => ({
   contactEmail: c.contactEmail,
   contactPhone: c.contactPhone,
   status: c.status,
+  // PLAN-015: DGSports' share of the online payments it collects for the company
+  commissionPercent: Number(c.commissionPercent || 0),
   isDefault: c.slug === "default",
   dateCreated: c.dateCreated,
   dateUpdated: c.dateUpdated,
@@ -127,7 +129,7 @@ const companyView = (c) => ({
 /** The company (not Deleted) or null. */
 const findCompany = async (db, companyId) => {
   const rows = await db.query(
-    `SELECT companyId, name, slug, contactEmail, contactPhone, status, dateCreated, dateUpdated
+    `SELECT companyId, name, slug, contactEmail, contactPhone, commissionPercent, status, dateCreated, dateUpdated
      FROM companies WHERE companyId = ? AND status != 'Deleted' LIMIT 1`,
     [companyId]
   );
@@ -206,8 +208,8 @@ router.get(
     const [[{ total }], rows, [{ active, suspended }]] = await Promise.all([
       req.db.query(`SELECT COUNT(*) AS total FROM companies c WHERE ${whereSql}`, params).then((r) => [r]),
       req.db.query(
-        `SELECT c.companyId, c.name, c.slug, c.contactEmail, c.contactPhone, c.status, c.dateCreated,
-                c.dateUpdated
+        `SELECT c.companyId, c.name, c.slug, c.contactEmail, c.contactPhone, c.commissionPercent, c.status,
+                c.dateCreated, c.dateUpdated
          FROM companies c
          WHERE ${whereSql}
          ORDER BY c.id DESC
@@ -273,7 +275,7 @@ router.post(
   "/",
   validateBody(createCompanySchema),
   catchAsync(async (req, res) => {
-    const { name, slug, contactEmail, contactPhone, owner } = req.body;
+    const { name, slug, contactEmail, contactPhone, commissionPercent = 0, owner } = req.body;
     let conn;
     let made;
     try {
@@ -289,6 +291,11 @@ router.post(
         await req.db.rollback(conn);
         return res.sendError(made.message, made.status);
       }
+      // PLAN-015: its commission % (0 unless given)
+      await conn.execute(`UPDATE companies SET commissionPercent = ? WHERE companyId = ?`, [
+        Number(commissionPercent).toFixed(2),
+        made.companyId,
+      ]);
       await req.db.commit(conn);
     } catch (err) {
       if (conn) await req.db.rollback(conn);
@@ -320,7 +327,7 @@ router.post(
       action: "COMPANY_CREATE",
       companyId: made.companyId,
       description: `Onboarded ${name} with Owner ${owner.email}`,
-      metadata: { name, slug: made.slug, ownerEmail: owner.email, welcomeSent },
+      metadata: { name, slug: made.slug, ownerEmail: owner.email, commissionPercent, welcomeSent },
     });
 
     // The reply carries a password: never replay it from the idempotency store
@@ -338,7 +345,10 @@ router.post(
   })
 );
 
-/** PATCH /:companyId — name, link (slug), contact email / phone. */
+/**
+ * PATCH /:companyId — name, link (slug), contact email / phone, and (PLAN-015) the
+ * commission %: omitted keeps it; a change applies to statements made after it.
+ */
 router.patch(
   "/:companyId",
   validateParams(companyIdParamsSchema),
@@ -346,8 +356,10 @@ router.patch(
   catchAsync(async (req, res) => {
     const company = await findCompany(req.db, req.params.companyId);
     if (!company) return res.sendError("Company not found", 404);
-    const { name, slug, contactEmail, contactPhone } = req.body;
+    const { name, slug, contactEmail, contactPhone, commissionPercent } = req.body;
     const nextSlug = slug || company.slug;
+    const nextCommission =
+      commissionPercent === undefined ? Number(company.commissionPercent || 0) : Number(commissionPercent);
     if (company.slug === "default" && nextSlug !== "default") {
       return res.sendError("The default company's link can't change", 400);
     }
@@ -360,23 +372,41 @@ router.patch(
     }
     try {
       await req.db.query(
-        `UPDATE companies SET name = ?, slug = ?, contactEmail = ?, contactPhone = ?, dateUpdated = ?
+        `UPDATE companies
+         SET name = ?, slug = ?, contactEmail = ?, contactPhone = ?, commissionPercent = ?, dateUpdated = ?
          WHERE companyId = ? AND status != 'Deleted'`,
-        [name, nextSlug, contactEmail || null, contactPhone || null, getCurrentTimestampLocal(), company.companyId]
+        [
+          name,
+          nextSlug,
+          contactEmail || null,
+          contactPhone || null,
+          nextCommission.toFixed(2),
+          getCurrentTimestampLocal(),
+          company.companyId,
+        ]
       );
     } catch (err) {
       if (err.code === "ER_DUP_ENTRY") return res.sendError(`The company link "${nextSlug}" is already used`, 409);
       throw err;
     }
-    const after = { name, slug: nextSlug, contactEmail: contactEmail || null, contactPhone: contactPhone || null };
-    const changed = Object.keys(after).filter((key) => (company[key] ?? null) !== after[key]);
+    const before = { ...company, commissionPercent: Number(company.commissionPercent || 0) };
+    const after = {
+      name,
+      slug: nextSlug,
+      contactEmail: contactEmail || null,
+      contactPhone: contactPhone || null,
+      commissionPercent: nextCommission,
+    };
+    const changed = Object.keys(after).filter((key) => (before[key] ?? null) !== after[key]);
     if (changed.length > 0) {
       await companyAudit(req, {
         action: "COMPANY_UPDATE",
         companyId: company.companyId,
-        description: `Updated the company's ${changed.join(", ")}`,
+        description: `Updated the company's ${changed
+          .map((key) => (key === "commissionPercent" ? `commission % (now ${after.commissionPercent}%)` : key))
+          .join(", ")}`,
         metadata: {
-          before: Object.fromEntries(changed.map((key) => [key, company[key] ?? null])),
+          before: Object.fromEntries(changed.map((key) => [key, before[key] ?? null])),
           after: Object.fromEntries(changed.map((key) => [key, after[key]])),
         },
       });

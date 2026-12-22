@@ -37,6 +37,7 @@ import { randomPayCode, randomToken } from "../server/src/utils/crypto/tokens.js
 import { createPlaySession, insertSignup } from "../server/src/utils/openPlay.js";
 import { seriesWindows } from "../server/src/utils/playSeries.js";
 import { addTeamPlayer, holdCourts, insertTeam, lockTournament } from "../server/src/utils/tournaments.js";
+import { claimStatement, settlePaid } from "../server/src/utils/payouts.js";
 
 const TZ = process.env.TIMEZONE || "Asia/Manila";
 const FORMAT = "YYYY-MM-DD HH:mm:ss";
@@ -441,6 +442,7 @@ const tally = {
   tournaments: 0,
   clubs: 0,
   audit: 0,
+  payoutStatements: 0,
 };
 
 /** Codes handed out this run (bookingCode / payCode are UNIQUE). */
@@ -1429,6 +1431,107 @@ async function seedClubs(conn, staff) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-015: payouts — what DGSports owes each company for the payments it collected
+// ---------------------------------------------------------------------------
+
+/** DGSports' commission per demo company (the rest stay at 0%). */
+const PAYOUT_COMMISSION = { first: 10, second: 8, rally: 12.5 };
+
+/**
+ * Last month's statements in each status: Smash Point paid in full, Dink House partly
+ * paid, Rally Point unpaid, and Third Shot with nothing due (a refund of the month
+ * before's payment, carried into this month's statement). Runs before the bookings are
+ * seeded, so a demo booking paid online last month shows as arriving late.
+ */
+async function seedPayouts(conn, companies) {  for (const [key, percent] of Object.entries(PAYOUT_COMMISSION)) {
+    await conn.execute(`UPDATE companies SET commissionPercent = ? WHERE companyId = ?`, [
+      percent.toFixed(2),
+      companies.byKey[key].companyId,
+    ]);
+  }
+  const [[admin]] = await conn.execute(`SELECT platformAdminId FROM platform_admins ORDER BY id LIMIT 1`);
+  const monthStart = NOW.clone().startOf("month");
+  const lastMonth = monthStart.clone().subtract(1, "month");
+  const twoMonthsAgo = monthStart.clone().subtract(2, "months");
+  const venueOf = (key) => VENUES.find((v) => v.company === key)?.venueId;
+
+  /** A paid online payment into DGSports' account `day` days into `month`. */
+  const onlinePayment = async (key, month, day, amount, refundedAt = null) => {
+    const paidAt = fmt(month.clone().add(day, "days").hour(18));
+    const paymentId = await uuid(conn);
+    await insertPayment(conn, {
+      paymentId,
+      venueId: venueOf(key),
+      amount,
+      method: "ONLINE",
+      provider: "xendit",
+      paidTo: "Platform",
+      providerRef: `inv_demo_${randomToken(9)}`,
+      status: refundedAt ? "Refunded" : "Paid",
+      paidAt,
+      refundedAt,
+    });
+    return paymentId;
+  };
+  const statement = async (key, month) => {
+    const [[company]] = await conn.execute(`SELECT companyId, commissionPercent FROM companies WHERE companyId = ?`, [
+      companies.byKey[key].companyId,
+    ]);
+    const made = await claimStatement(conn, {
+      company,
+      month: month.format("YYYY-MM"),
+      now: fmt(month.clone().add(1, "month").date(2).hour(2)),
+    });
+    tally.payoutStatements += 1;
+    return made;
+  };
+  const payout = async (made, amount, paidOn, reference) => {
+    const now = fmt(moment.tz(paidOn, "YYYY-MM-DD", TZ).hour(10));
+    await insert(conn, "payout_payments", {
+      payoutPaymentId: await uuid(conn),
+      payoutStatementId: made.payoutStatementId,
+      amount: amount.toFixed(2),
+      paidOn,
+      method: "Bank transfer",
+      reference,
+      recordedBy: admin?.platformAdminId || null,
+      status: "Active",
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    const [[row]] = await conn.execute(`SELECT * FROM payout_statements WHERE payoutStatementId = ?`, [
+      made.payoutStatementId,
+    ]);
+    await settlePaid(conn, row, now);
+  };
+  const paidOn = lastMonth.clone().add(1, "month").date(5).format("YYYY-MM-DD");
+
+  // Third Shot: owed for two months ago (paid), then that payment refunded last month
+  const refundedLater = await onlinePayment("thirdshot", twoMonthsAgo, 9, 800);
+  const thirdshotBefore = await statement("thirdshot", twoMonthsAgo);
+  await payout(thirdshotBefore, thirdshotBefore.amounts.netDueCents / 100, lastMonth.clone().date(5).format("YYYY-MM-DD"), "BPI-20418");
+  await conn.execute(`UPDATE payments SET status = 'Refunded', refundedAt = ? WHERE paymentId = ?`, [
+    fmt(lastMonth.clone().add(11, "days").hour(15)),
+    refundedLater,
+  ]);
+  await statement("thirdshot", lastMonth);
+
+  for (const [day, amount] of [[2, 1200], [8, 800], [15, 1600], [22, 400]]) await onlinePayment("first", lastMonth, day, amount);
+  const first = await statement("first", lastMonth);
+  await payout(first, first.amounts.netDueCents / 100, paidOn, "BPI-20511");
+
+  await onlinePayment("second", lastMonth, 4, 900);
+  await onlinePayment("second", lastMonth, 12, 1500);
+  await onlinePayment("second", lastMonth, 19, 600, fmt(lastMonth.clone().add(20, "days").hour(9)));
+  const second = await statement("second", lastMonth);
+  await payout(second, Math.floor(second.amounts.netDueCents / 200), paidOn, "GCash 0917-555-0142");
+
+  await onlinePayment("rally", lastMonth, 6, 2000);
+  await onlinePayment("rally", lastMonth, 17, 1000);
+  await statement("rally", lastMonth);
+}
+
 async function seedAuditTrail(conn, staff, companyId) {
   const entries = [
     [staff.manager, "UPDATE", "venues", 13, "/api/v1/admin/venues"],
@@ -1508,6 +1611,8 @@ async function main() {
     const companies = await seedCompanies(conn, password);
     const staff = await seedRolesAndStaff(conn, password, companies.defaultId);
     await seedVenues(conn, companies);
+    // PLAN-015: before any other payment, so last month's statements hold only their own
+    await seedPayouts(conn, companies);
     await seedClosures(conn, staff);
     await seedBookings(conn, staff); // before walk-ins: bookings get the good slots
     await seedPastGames(conn, staff);
@@ -1516,6 +1621,8 @@ async function main() {
     await seedClubs(conn, staff);
     await seedAuditTrail(conn, staff, companies.defaultId);
     await attributeOtherCompanies(conn, companies);
+    // CR-066: the demo is after the switch — every online payment went into DGSports' account
+    await conn.execute(`UPDATE payments SET paidTo = 'Platform' WHERE method = 'ONLINE'`);
 
     await conn.commit();
 

@@ -1,8 +1,10 @@
 import { z } from "zod";
 import {
+  atMostTwoDecimals,
   emptyToUndefined,
   optionalEmail,
   optionalPhone,
+  optionalString,
   queryEnum,
   queryInt,
 } from "./_helpers.js";
@@ -43,12 +45,22 @@ export const companyIdParamsSchema = z.object({
   companyId: z.string().trim().min(1).max(50),
 });
 
+// PLAN-015: DGSports' share of the online payments it collects for the company, 0–100
+const commissionPercent = () =>
+  z
+    .number({ error: "Enter a percentage" })
+    .min(0, "At least 0%")
+    .max(100, "At most 100%")
+    .refine(atMostTwoDecimals, "Use at most 2 decimals")
+    .optional();
+
 // POST /companies — the company and its Owner (who gets a temporary password)
 export const createCompanySchema = z.object({
   name: companyName(),
   slug: companySlug(),
   contactEmail: optionalEmail(100),
   contactPhone: optionalPhone(),
+  commissionPercent: commissionPercent(),
   owner: z.object({
     firstName: z.string().trim().min(1, "Owner's first name is required").max(50),
     lastName: z.string().trim().min(1, "Owner's last name is required").max(50),
@@ -59,11 +71,13 @@ export const createCompanySchema = z.object({
 // PATCH /companies/:companyId — the edit form's details (status has its own routes).
 // The contact fields are sent as the form holds them: ""/null/omitted clears one; a
 // missing slug keeps the current one.
+// PLAN-015: `commissionPercent` (DGSports' share, 0–100) — omitted keeps the current one
 export const updateCompanySchema = z.object({
   name: companyName(),
   slug: companySlug(),
   contactEmail: optionalEmail(100),
   contactPhone: optionalPhone(),
+  commissionPercent: commissionPercent(),
 });
 
 // ── Phase E: super admins and the back office's activity ────────────────────
@@ -137,3 +151,48 @@ export const watermarkSettingsSchema = z
     opacity: z.number().int().min(30, "At least 30%").max(100, "At most 100%").optional(),
   })
   .strict();
+
+// ── PLAN-015 phase B: payouts to companies ─────────────────────────────────
+
+const YM = /^\d{4}-(0[1-9]|1[0-2])$/;
+const monthField = () => z.string().trim().regex(YM, "Use a YYYY-MM month");
+
+// GET /payouts — `month` YYYY-MM (none: every month), company and status filters
+export const payoutListQuerySchema = z.object({
+  month: emptyToUndefined(monthField().optional()),
+  companyId: emptyToUndefined(z.string().trim().max(50).optional()),
+  status: queryEnum(["Unpaid", "PartlyPaid", "Paid", "NothingDue"]),
+  page: queryInt(1),
+  pageSize: queryInt(20, { max: 100 }),
+});
+
+// :payoutStatementId (and :payoutPaymentId)
+export const payoutStatementParamsSchema = z.object({
+  payoutStatementId: z.string().trim().min(1).max(50),
+});
+export const payoutPaymentParamsSchema = payoutStatementParamsSchema.extend({
+  payoutPaymentId: z.string().trim().min(1).max(50),
+});
+
+// POST /payouts/:id/payments — Paid: a transfer, which may be less than the balance
+export const recordPayoutSchema = z.object({
+  amount: z
+    .number({ error: "Enter the amount paid" })
+    .positive("Enter more than ₱0")
+    .max(9999999999.99)
+    .refine(atMostTwoDecimals, "Use at most 2 decimals"),
+  paidOn: z.string().trim().regex(YMD, "Use a YYYY-MM-DD date"),
+  method: z.string().trim().min(1, "Say how it was paid").max(40),
+  reference: optionalString(100),
+  note: optionalString(255),
+});
+
+// DELETE /payouts/:id/payments/:paymentId — why it's removed
+export const removePayoutSchema = z.object({
+  reason: z.string().trim().min(1, "Say why it's removed").max(255),
+});
+
+// POST /payouts/make — last month's statements now (or an ended month's)
+export const makePayoutsSchema = z.object({
+  month: emptyToUndefined(monthField().optional()),
+});

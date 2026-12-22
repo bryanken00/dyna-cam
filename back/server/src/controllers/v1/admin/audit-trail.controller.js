@@ -4,29 +4,13 @@ import { checkPermission } from "../../../middlewares/checkPermission.middleware
 import { listAuditQuerySchema } from "../../../validators/audit-trail.validator.js";
 import { getCurrentTimestampLocal } from "../../../utils/dateUtils.js";
 import { callerCompany } from "../../../utils/companyScope.js";
+import { csvCell } from "../../../utils/csv.js";
 
 const router = express.Router();
 
 // PLAN-008 phase E: what DGSports did to the company in the back office is recorded
 // with the actor "dgsports" (utils/platformAudit.js) — no users row, so show its name
 const ACTOR_FIRST_NAME = "COALESCE(u.firstName, IF(a.accountId = 'dgsports', 'DGSports', NULL)) AS firstName";
-
-// Spreadsheet apps evaluate a cell starting with =, +, -, @, TAB or CR as a
-// formula. RFC4180 quoting does NOT prevent this — Excel strips the quotes and
-// still evaluates the leading character. Audit rows carry user-controlled text
-// (firstName/lastName, description, metadata), so a crafted value could run a
-// formula on whoever opens the export. Neutralise it with a leading apostrophe,
-// which spreadsheets consume as a "treat as text" marker.
-const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
-
-// RFC4180-ish CSV escaping: neutralise formulas, wrap in quotes, double any
-// embedded quotes.
-const csvCell = (value) => {
-  if (value === null || value === undefined) return "";
-  const str = typeof value === "object" ? JSON.stringify(value) : String(value);
-  const safe = FORMULA_TRIGGER.test(str) ? `'${str}` : str;
-  return `"${safe.replace(/"/g, '""')}"`;
-};
 
 /**
  * Build the WHERE clause + params shared by list and export.
