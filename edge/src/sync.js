@@ -2,7 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { DEVICE_CAPABILITIES } from "./config.js";
 import { probeVideo } from "./ffmpeg.js";
-import { watermarkStatus } from "./game.js";
+import { MAX_WATERMARK_LOGOS, watermarkStatus } from "./game.js";
 import { clockOffset } from "./health.js";
 import { courtCameras } from "./recorder.js";
 import { backoffMs, readJson, sleep, writeJsonAtomic } from "./util.js";
@@ -78,8 +78,15 @@ export class DeviceSync {
   /** CR-065: what makeGameFile gets: null (off) or { path, corner, widthPercent, opacity }. */
   get gameWatermark() {
     if (!this.watermark) return null;
-    const { path: logoPath, corner, widthPercent, opacity } = this.watermark;
-    return { path: logoPath, corner, widthPercent, opacity };
+    // CR-066: one or two logos, each in its own corner
+    return {
+      logos: this.watermark.logos.map(({ path: logoPath, corner, widthPercent, opacity }) => ({
+        path: logoPath,
+        corner,
+        widthPercent,
+        opacity,
+      })),
+    };
   }
 
   /** CR-065: the heartbeat's `system.watermark` ("on", "off", "no-logo", "no-encoder"). */
@@ -146,10 +153,12 @@ export class DeviceSync {
       // CR-065: the options and which logo file, never the (signed, expiring) link
       watermark: this.watermark
         ? {
-            key: this.watermark.key,
-            corner: this.watermark.corner,
-            widthPercent: this.watermark.widthPercent,
-            opacity: this.watermark.opacity,
+            logos: this.watermark.logos.map(({ key, corner, widthPercent, opacity }) => ({
+              key,
+              corner,
+              widthPercent,
+              opacity,
+            })),
           }
         : null,
       courts: config.courts,
@@ -219,9 +228,11 @@ export class DeviceSync {
 
   /**
    * CR-065: DGSports' watermark from /config (`{ logoUrl, corner, widthPercent,
-   * opacity }` or null). The logo is re-downloaded only when its path changes; a
-   * file ffmpeg can't read leaves the watermark out ("no-logo") rather than
-   * breaking every game. From the cache (no link): the logo already on disk.
+   * opacity }` or null; CR-066: + `logos`, up to two of those, each in its own
+   * corner — an API from before sends only the one). Each logo is re-downloaded
+   * only when its path changes; a file ffmpeg can't read leaves that logo out
+   * (none usable: "no-logo") rather than breaking every game. From the cache (no
+   * link): the logos already on disk.
    */
   async updateWatermark(watermark, { fromCache = false } = {}) {
     const before = this.watermarkState;
@@ -231,45 +242,63 @@ export class DeviceSync {
         this.watermark = null;
         return;
       }
-      const options = {
-        corner: watermark.corner,
-        widthPercent: watermark.widthPercent,
-        opacity: watermark.opacity,
-      };
-      const dest = path.join(this.watermarkDir, "logo.png");
-      if (fromCache) {
-        const usable = await fsp
-          .access(dest)
-          .then(() => true)
-          .catch(() => false);
-        this.watermark = { ...options, key: watermark.key ?? null, path: usable ? dest : null };
-        return;
+      const wanted = (
+        Array.isArray(watermark.logos) && watermark.logos.length ? watermark.logos : [watermark]
+      ).slice(0, MAX_WATERMARK_LOGOS);
+      const logos = [];
+      for (const [i, logo] of wanted.entries()) {
+        logos.push(await this.watermarkLogo(i, logo, { fromCache }));
       }
-      const key = new URL(watermark.logoUrl, "http://x").pathname;
-      if (this.watermark?.key === key && this.watermark.path) {
-        this.watermark = { ...this.watermark, ...options };
-        return;
+      // A second logo taken away: its file goes too
+      for (let i = logos.length; i < MAX_WATERMARK_LOGOS; i += 1) {
+        await fsp.rm(this.watermarkFile(i), { force: true });
       }
-      const temp = path.join(this.watermarkDir, "logo.download");
-      try {
-        await fsp.mkdir(this.watermarkDir, { recursive: true });
-        await this.api.downloadFile(watermark.logoUrl, temp);
-        await probeVideo(this.settings.ffprobePath, temp);
-        await fsp.rename(temp, dest);
-        this.watermark = { ...options, key, path: dest };
-        this.log.info("DGSports watermark logo downloaded for game videos");
-      } catch (err) {
-        await fsp.rm(temp, { force: true });
-        this.watermark = { ...options, key: null, path: null };
-        this.log.warn(
-          "could not use the watermark logo — game videos go out without it for now",
-          err
-        );
-      }
+      this.watermark = { logos };
     } finally {
       const after = this.watermarkState;
       if (after !== before)
         this.log.info(`game video watermark: ${WATERMARK_TEXT[after] || after}`);
+    }
+  }
+
+  /** CR-066: where logo `i` is kept (the first keeps CR-065's logo.png). */
+  watermarkFile(i) {
+    return path.join(this.watermarkDir, i === 0 ? "logo.png" : `logo-${i + 1}.png`);
+  }
+
+  /** One logo of the watermark: its options, and its file once usable (else `path` null). */
+  async watermarkLogo(i, logo, { fromCache }) {
+    const options = {
+      corner: logo.corner,
+      widthPercent: logo.widthPercent,
+      opacity: logo.opacity,
+    };
+    const dest = this.watermarkFile(i);
+    if (fromCache) {
+      const usable = await fsp
+        .access(dest)
+        .then(() => true)
+        .catch(() => false);
+      return { ...options, key: logo.key ?? null, path: usable ? dest : null };
+    }
+    const key = new URL(logo.logoUrl, "http://x").pathname;
+    const current = this.watermark?.logos?.[i];
+    if (current?.key === key && current.path) return { ...current, ...options };
+    const temp = path.join(this.watermarkDir, `logo-${i + 1}.download`);
+    try {
+      await fsp.mkdir(this.watermarkDir, { recursive: true });
+      await this.api.downloadFile(logo.logoUrl, temp);
+      await probeVideo(this.settings.ffprobePath, temp);
+      await fsp.rename(temp, dest);
+      this.log.info(`watermark logo ${i + 1} downloaded for game videos`);
+      return { ...options, key, path: dest };
+    } catch (err) {
+      await fsp.rm(temp, { force: true });
+      this.log.warn(
+        `could not use watermark logo ${i + 1} — game videos go out without it for now`,
+        err
+      );
+      return { ...options, key: null, path: null };
     }
   }
 

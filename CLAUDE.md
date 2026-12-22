@@ -21,7 +21,7 @@
 > court QR being gone, this edition differs.
 > **Watermark (CR-066):** main's CR-065 video watermark (`platform_settings`, `utils/watermark.js`, the
 > box encodes game videos with the logo when it has a hardware encoder) is set in **Admin → Watermark**
-> (`/api/v1/admin/watermark`, Venues permission), not the back office; `db:setup` starts it once with the
+> (`/api/v1/admin/watermark`, Venues permission; up to two logos, each in its own corner), not the back office; `db:setup` starts it once with the
 > DiGiSports Cam logo (`back/scripts/assets/watermark-logo.png`), on. A box with only `libx264` needs
 > `WATERMARK_SOFTWARE=true` in `edge/.env.standalone`.
 > **Name (CR-063):** this edition is **DiGiSports Cam** (navy + red logo, `front/scripts/brand-icons.mjs`);

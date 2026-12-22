@@ -22,7 +22,8 @@ const useWatermarkMutation = (mutationFn, { success, failure }) => {
   return useMutation({
     mutationFn,
     onSuccess: (response) => {
-      if (success) toast.success(success);
+      // The API's own message says what happened (e.g. "Logo removed — the watermark is off")
+      if (success) toast.success(response?.message || success);
       queryClient.setQueryData(KEY, response);
       queryClient.invalidateQueries({ queryKey: ["audit-trail"] });
     },
@@ -44,6 +45,6 @@ export const useUploadWatermarkLogo = () =>
 
 export const useRemoveWatermarkLogo = () =>
   useWatermarkMutation(removeWatermarkLogoApi, {
-    success: "Logo removed — the watermark is off",
+    success: "Logo removed",
     failure: "Failed to remove the logo",
   });

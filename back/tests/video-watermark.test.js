@@ -1,7 +1,8 @@
 // CR-065 / PLAN-014 — the watermark on game videos and saves. CR-066 (standalone): set in
 // Admin → Watermark (Venues permission) instead of the back office; recorder boxes read it
 // in /device/config and report in drive-session whether they burned it in, and in their
-// heartbeat whether they can; Admin → Sessions shows it per video.
+// heartbeat whether they can; Admin → Sessions shows it per video. CR-066 revision: up to
+// two logos (e.g. left and right), each with its own corner, size and opacity.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -31,8 +32,10 @@ describe("video watermark in Admin (CR-065, CR-066)", () => {
   const box = (method, url, body) =>
     ctx.api(method, url, { headers: { Authorization: `Device ${boxToken}` }, body });
   const config = async () => (await box("GET", "/device/config")).data;
-  const uploadLogo = (bytes, name = "logo.png", type = "image/png") =>
-    bo("POST", "/logo", { form: [["logo", bytes, type, name]] });
+  const uploadLogo = (bytes, name = "logo.png", type = "image/png", url = "/logo") =>
+    bo("POST", url, { form: [["logo", bytes, type, name]] });
+  const logo1 = (res) => res.data.watermark.logos[0];
+  const logo2 = (res) => res.data.watermark.logos[1];
   const settingRows = async () =>
     (await ctx.sql.query(`SELECT settingKey, value FROM platform_settings ORDER BY settingKey`))[0];
 
@@ -60,10 +63,10 @@ describe("video watermark in Admin (CR-065, CR-066)", () => {
     assert.equal(res.status, 200);
     assert.deepEqual(res.data.watermark, {
       enabled: false,
-      logoUrl: null,
-      corner: "BR",
-      widthPercent: 12,
-      opacity: 85,
+      logos: [
+        { slot: 1, logoUrl: null, corner: "BR", widthPercent: 12, opacity: 85 },
+        { slot: 2, logoUrl: null, corner: "BL", widthPercent: 12, opacity: 85 },
+      ],
     });
     assert.equal((await config()).watermark, null);
   });
@@ -115,16 +118,28 @@ describe("video watermark in Admin (CR-065, CR-066)", () => {
   });
 
   it("validates the options", async () => {
-    for (const body of [{ corner: "MID" }, { widthPercent: 40 }, { opacity: 10 }, { other: 1 }]) {
+    for (const body of [
+      { corner: "MID" },
+      { widthPercent: 40 },
+      { opacity: 10 },
+      { other: 1 },
+      { corner2: "MID" },
+      { widthPercent2: 4 },
+      { opacity2: 101 },
+    ]) {
       const res = await bo("PUT", "", { body });
       assert.equal(res.status, 400, JSON.stringify(body));
     }
+    // Only logo 1 or 2
+    const third = await uploadLogo(PNG, "logo.png", "image/png", "/logo/3");
+    assert.equal(third.status, 400);
+    assert.equal((await bo("DELETE", "/logo/0")).status, 400);
   });
 
   it("uploads the logo, turns it on, and boxes get it signed in /device/config", async () => {
     const up = await uploadLogo(await logoPng(400));
     assert.equal(up.status, 200, JSON.stringify(up.body));
-    assert.match(up.data.watermark.logoUrl, /\/public\/uploads\/admin\/platform\/watermark\/[0-9a-f]{64}\.png\?expires=/);
+    assert.match(logo1(up).logoUrl, /\/public\/uploads\/admin\/platform\/watermark\/[0-9a-f]{64}\.png\?expires=/);
     // Uploading alone doesn't turn it on
     assert.equal((await config()).watermark, null);
 
@@ -139,6 +154,10 @@ describe("video watermark in Admin (CR-065, CR-066)", () => {
     assert.equal(watermark.widthPercent, 10);
     assert.equal(watermark.opacity, 70);
     assert.match(watermark.logoUrl, /^\/public\/uploads\/admin\/platform\/watermark\/[0-9a-f]{64}\.png\?expires=\d+&signature=/);
+    // CR-066: the list of logos, for boxes that add two
+    assert.deepEqual(watermark.logos, [
+      { logoUrl: watermark.logoUrl, corner: "TL", widthPercent: 10, opacity: 70 },
+    ]);
     const file = await ctx.get(watermark.logoUrl);
     assert.equal(file.status, 200);
 
@@ -158,10 +177,10 @@ describe("video watermark in Admin (CR-065, CR-066)", () => {
   });
 
   it("a new logo replaces the old file", async () => {
-    const before = (await bo("GET", "")).data.watermark.logoUrl.split("?")[0];
+    const before = logo1(await bo("GET", "")).logoUrl.split("?")[0];
     const up = await uploadLogo(await logoPng(500));
     assert.equal(up.status, 200);
-    const after = up.data.watermark.logoUrl.split("?")[0];
+    const after = logo1(up).logoUrl.split("?")[0];
     assert.notEqual(after, before);
     assert.equal((await ctx.get(after)).status, 403, "never served unsigned");
     // The old file is deleted (the test app runs in its own working directory)
@@ -221,11 +240,81 @@ describe("video watermark in Admin (CR-065, CR-066)", () => {
     assert.equal("watermarked" in publicPage.data.session.videos[0], false);
   });
 
-  it("removing the logo turns the watermark off", async () => {
-    const res = await bo("DELETE", "/logo");
+  it("CR-066: a second logo goes in its own corner, and boxes get both", async () => {
+    // Logo 1 is in TL; logo 2 defaults to BL
+    const up = await uploadLogo(await logoPng(300), "venue.png", "image/png", "/logo/2");
+    assert.equal(up.status, 200, JSON.stringify(up.body));
+    assert.equal(logo2(up).corner, "BL");
+    assert.match(logo2(up).logoUrl, /\/public\/uploads\/admin\/platform\/watermark\/[0-9a-f]{64}\.png\?expires=/);
+    assert.notEqual(logo2(up).logoUrl.split("?")[0], logo1(up).logoUrl.split("?")[0]);
+
+    const set = await bo("PUT", "", { body: { corner: "BR", corner2: "BL", widthPercent2: 16, opacity2: 60 } });
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    const { watermark } = await config();
+    assert.equal(watermark.logos.length, 2);
+    assert.deepEqual(
+      watermark.logos.map(({ corner, widthPercent, opacity }) => ({ corner, widthPercent, opacity })),
+      [
+        { corner: "BR", widthPercent: 10, opacity: 70 },
+        { corner: "BL", widthPercent: 16, opacity: 60 },
+      ]
+    );
+    // An older box reads only the top-level fields: logo 1
+    assert.equal(watermark.corner, "BR");
+    assert.equal(watermark.logoUrl, watermark.logos[0].logoUrl);
+    assert.equal((await ctx.get(watermark.logos[1].logoUrl)).status, 200);
+  });
+
+  it("CR-066: two logos never share a corner", async () => {
+    for (const body of [{ corner2: "BR" }, { corner: "BL" }, { corner: "TR", corner2: "TR" }]) {
+      const res = await bo("PUT", "", { body });
+      assert.equal(res.status, 409, JSON.stringify(body));
+      assert.equal(res.body.code, "WATERMARK_SAME_CORNER");
+    }
+    // Swapping both at once is fine
+    const swap = await bo("PUT", "", { body: { corner: "BL", corner2: "BR" } });
+    assert.equal(swap.status, 200);
+    assert.deepEqual([logo1(swap).corner, logo2(swap).corner], ["BL", "BR"]);
+    await bo("PUT", "", { body: { corner: "BR", corner2: "BL" } });
+  });
+
+  it("CR-066: removing one logo keeps the other on", async () => {
+    const before = logo2(await bo("GET", "")).logoUrl.split("?")[0];
+    const res = await bo("DELETE", "/logo/2");
     assert.equal(res.status, 200);
+    assert.equal(res.data.watermark.enabled, true);
+    assert.equal(logo2(res).logoUrl, null);
+    assert.ok(logo1(res).logoUrl);
+    const { watermark } = await config();
+    assert.equal(watermark.logos.length, 1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(fs.existsSync(path.join(process.cwd(), before)), false);
+  });
+
+  it("CR-066: a logo added where the other sits moves to a free corner", async () => {
+    // Logo 2 was left at BL; put logo 1 there, then upload logo 2 again
+    await bo("PUT", "", { body: { corner: "BL" } });
+    const up = await uploadLogo(await logoPng(300), "venue.png", "image/png", "/logo/2");
+    assert.equal(up.status, 200);
+    assert.equal(logo1(up).corner, "BL");
+    assert.notEqual(logo2(up).corner, "BL");
+  });
+
+  it("CR-066: only logo 2 left still watermarks; the last one removed turns it off", async () => {
+    let res = await bo("DELETE", "/logo");
+    assert.equal(res.status, 200);
+    assert.equal(res.data.watermark.enabled, true);
+    const { watermark } = await config();
+    assert.equal(watermark.logos.length, 1);
+    assert.equal(watermark.logoUrl, watermark.logos[0].logoUrl, "logo 2 is what an older box gets");
+    assert.equal(watermark.corner, logo2(res).corner);
+
+    res = await bo("DELETE", "/logo/2");
     assert.equal(res.data.watermark.enabled, false);
-    assert.equal(res.data.watermark.logoUrl, null);
+    assert.deepEqual(
+      res.data.watermark.logos.map((l) => l.logoUrl),
+      [null, null]
+    );
     assert.equal((await config()).watermark, null);
   });
 

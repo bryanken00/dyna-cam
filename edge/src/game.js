@@ -197,17 +197,31 @@ export function buildGameCopyArgs({ listPath, cutMs, outPath }) {
 /** CR-065: the encoders that run on the CPU (a whole game takes about as long as it lasts). */
 export const SOFTWARE_ENCODERS = Object.freeze(["libx264"]);
 
+/** CR-066: at most this many logos on a game video (e.g. one left, one right). */
+export const MAX_WATERMARK_LOGOS = 2;
+
+/**
+ * CR-066: the logos of a watermark that can be laid over the video: those whose
+ * file is downloaded and readable. `watermark` is `{ logos: [...] }`, or (CR-065)
+ * one logo `{ path, corner, widthPercent, opacity }`.
+ */
+export function usableLogos(watermark) {
+  if (!watermark) return [];
+  const logos = Array.isArray(watermark.logos) ? watermark.logos : [watermark];
+  return logos.filter((logo) => logo && logo.path).slice(0, MAX_WATERMARK_LOGOS);
+}
+
 /**
  * CR-065: copy the game (as before) or encode it with the watermark.
- * `watermark` = what /config asked for: null when off, else
- * `{ path, corner, widthPercent, opacity }` where `path` is null while the logo
- * isn't downloaded (or ffmpeg couldn't read it).
+ * `watermark` = what /config asked for: null when off, else (CR-066)
+ * `{ logos: [{ path, corner, widthPercent, opacity }] }` where a logo's `path` is
+ * null while it isn't downloaded (or ffmpeg couldn't read it).
  *   → { mode: "encode" } | { mode: "copy", reason: "off" | "no-logo" | "no-encoder" }
  * A software encoder only with WATERMARK_SOFTWARE=1 (`allowSoftware`).
  */
 export function planGameOutput({ watermark, encoder, allowSoftware = false }) {
   if (!watermark) return { mode: "copy", reason: "off" };
-  if (!watermark.path) return { mode: "copy", reason: "no-logo" };
+  if (usableLogos(watermark).length === 0) return { mode: "copy", reason: "no-logo" };
   if (!encoder || (SOFTWARE_ENCODERS.includes(encoder) && !allowSoftware)) {
     return { mode: "copy", reason: "no-encoder" };
   }
@@ -253,11 +267,15 @@ export function overlayPosition(corner, margin) {
  * CR-065: the same concat input and end as the copy, the video encoded with the
  * logo laid over it (the camera's own size — no scaling), the audio copied (the
  * recorder already made it AAC), faststart. Image overlay only: no drawtext.
+ * CR-066: `logos` = up to two `{ path, corner, widthPercent, opacity }`, each its own
+ * input and overlay (one after the other); without it, the one logo of CR-065
+ * (`logoPath`, `corner`, `widthPercent`, `opacity`).
  */
 export function buildGameEncodeArgs({
   listPath,
   cutMs,
   outPath,
+  logos,
   logoPath,
   videoWidth,
   corner = "BR",
@@ -267,12 +285,23 @@ export function buildGameEncodeArgs({
   vaapiDevice,
 }) {
   const enc = encoderSettings(encoder, { vaapiDevice, quality: "game" });
-  const { logoWidth, margin } = watermarkLayout(videoWidth, widthPercent);
-  const alpha = (Math.min(100, Math.max(0, Number(opacity) || 0)) / 100).toFixed(2);
-  const filter =
-    `[1:v]scale=${logoWidth}:-2,format=rgba,colorchannelmixer=aa=${alpha}[logo];` +
-    `[0:v:0]setsar=1[base];` +
-    `[base][logo]overlay=${overlayPosition(corner, margin)}:format=auto,${enc.tail}[v]`;
+  const list = (
+    Array.isArray(logos) && logos.length ? logos : [{ path: logoPath, corner, widthPercent, opacity }]
+  ).slice(0, MAX_WATERMARK_LOGOS);
+  const parts = [];
+  let base = "[0:v:0]setsar=1[base0]";
+  parts.push(base);
+  list.forEach((logo, i) => {
+    const { logoWidth, margin } = watermarkLayout(videoWidth, logo.widthPercent ?? 12);
+    const pct = Number(logo.opacity ?? 85) || 0;
+    const alpha = (Math.min(100, Math.max(0, pct)) / 100).toFixed(2);
+    const label = list.length === 1 ? "logo" : `logo${i + 1}`;
+    parts.push(`[${i + 1}:v]scale=${logoWidth}:-2,format=rgba,colorchannelmixer=aa=${alpha}[${label}]`);
+    const last = i === list.length - 1;
+    const out = last ? `,${enc.tail}[v]` : `[base${i + 1}]`;
+    base = `[base${i}][${label}]overlay=${overlayPosition(logo.corner, margin)}:format=auto${out}`;
+    parts.push(base);
+  });
   return [
     "-hide_banner",
     "-nostdin",
@@ -286,10 +315,9 @@ export function buildGameEncodeArgs({
     "0",
     "-i",
     listPath,
-    "-i",
-    logoPath,
+    ...list.flatMap((logo) => ["-i", logo.path]),
     "-filter_complex",
-    filter,
+    parts.join(";"),
     "-map",
     "[v]",
     "-map",
@@ -348,11 +376,9 @@ export async function writeGameFile({ ctx, entry, listPath, firstSegment, cutMs,
         listPath,
         cutMs,
         outPath: videoPath,
-        logoPath: watermark.path,
+        // CR-066: every logo that's ready (one or two)
+        logos: usableLogos(watermark),
         videoWidth: width,
-        corner: watermark.corner,
-        widthPercent: watermark.widthPercent,
-        opacity: watermark.opacity,
         encoder,
         vaapiDevice: settings.vaapiDevice,
       }),

@@ -40,6 +40,7 @@
  *    corner (and not in the top-left), `watermarked: true`. Then with an encoder
  *    this machine doesn't have (h264_qsv on a Mac): the encode fails and the
  *    game is copied instead (`watermarked: false`, codec parameters = the recording).
+ *    CR-066: two logos — bottom-right and bottom-left both carry the logo.
  * 6. Live view: 25 s in, the LAN live server serves the court's buffer as
  *    HLS; ffprobe plays the signed playlist URL and the video clock must run
  *    on across segments (each file restarts at 0 on disk), a bad signature
@@ -1019,6 +1020,29 @@ async function watermarkPhase({ dir, bufferDirs, startedAt, settings, encoder, l
   if (logoChange < 40) fail("no logo in the bottom-right corner");
   if (markedLogo[0] < markedLogo[2] + 40) fail("the bottom-right corner isn't the logo's orange");
   if (cornerChange > 25) fail("the top-left corner changed — the logo is in the wrong place");
+
+  // CR-066: two logos, left and right
+  const two = await makeGameFile(entry("smoke-watermark-two"), {
+    segmentsDirs: bufferDirs,
+    courtCameras: [1, 2],
+    workDir: path.join(dir, "jobs", "smoke-watermark-two"),
+    settings: { ...settings, watermarkSoftware: true },
+    watermark: { logos: [watermark, { ...watermark, corner: "BL" }] },
+    encoder,
+    log: createLogger("game"),
+  });
+  if (two.status !== "done" || two.watermarked !== true)
+    fail(`the two-logo game was not watermarked: ${JSON.stringify(two)}`);
+  const leftBox = { x: 26 + 20, y: logoBox.y, w: 110, h: 30 };
+  const [twoRight, twoLeft, plainLeft] = await Promise.all([
+    regionColor(two.videoPath, logoBox),
+    regionColor(two.videoPath, leftBox),
+    regionColor(copied, leftBox),
+  ]);
+  const leftChange = colorDistance(twoLeft, plainLeft);
+  console.log(`two logos: bottom-right Δ ${colorDistance(twoRight, plainLogo)}, bottom-left Δ ${leftChange}`);
+  if (colorDistance(twoRight, plainLogo) < 40) fail("two logos: none in the bottom-right corner");
+  if (leftChange < 40) fail("two logos: none in the bottom-left corner");
 
   // An encoder this machine can't use: the encode fails and the game is copied instead
   const broken = process.platform === "darwin" ? "h264_qsv" : "h264_videotoolbox";

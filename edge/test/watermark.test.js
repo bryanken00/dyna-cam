@@ -1,6 +1,7 @@
 // CR-065 / PLAN-014 — DGSports' watermark on game videos and saves: when the box
 // encodes (and when it copies as before), the ffmpeg arguments, the fallback to a
 // copy when the encode fails, the logo download, and what reaches the API.
+// CR-066: up to two logos, each in its own corner.
 
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -14,6 +15,7 @@ import {
   encodeTimeoutMs,
   overlayPosition,
   planGameOutput,
+  usableLogos,
   watermarkLayout,
   watermarkStatus,
   writeGameFile,
@@ -122,6 +124,32 @@ describe("buildGameEncodeArgs", () => {
     assert.equal(args.includes("-vf"), false);
   });
 
+  it("CR-066: lays two logos over the video, each in its corner, size and opacity", () => {
+    const args = buildGameEncodeArgs({
+      ...common,
+      encoder: "h264_qsv",
+      logos: [
+        { path: "/w/logo.png", corner: "BR", widthPercent: 12, opacity: 85 },
+        { path: "/w/logo-2.png", corner: "BL", widthPercent: 16, opacity: 60 },
+      ],
+    });
+    // Both logo files are inputs 1 and 2, after the concat list
+    const inputs = args.flatMap((a, i) => (a === "-i" ? [args[i + 1]] : []));
+    assert.deepEqual(inputs, ["/j/list.ffconcat", "/w/logo.png", "/w/logo-2.png"]);
+    const filter = after(args, "-filter_complex");
+    assert.match(filter, /\[1:v\]scale=230:-2,format=rgba,colorchannelmixer=aa=0\.85\[logo1\]/);
+    assert.match(filter, /\[2:v\]scale=308:-2,format=rgba,colorchannelmixer=aa=0\.60\[logo2\]/);
+    assert.match(filter, /\[base0\]\[logo1\]overlay=x=W-w-38:y=H-h-38:format=auto\[base1\]/);
+    assert.match(filter, /\[base1\]\[logo2\]overlay=x=38:y=H-h-38:format=auto,format=nv12\[v\]$/);
+    assert.equal(after(args, "-c:a"), "copy");
+  });
+
+  it("CR-066: never more than two logos", () => {
+    const logo = { path: "/w/l.png", corner: "BR", widthPercent: 12, opacity: 85 };
+    const args = buildGameEncodeArgs({ ...common, encoder: "h264_qsv", logos: [logo, logo, logo] });
+    assert.equal(args.filter((a) => a === "-i").length, 3);
+  });
+
   it("uses each encoder's own options", () => {
     const vaapi = buildGameEncodeArgs({
       ...common,
@@ -184,6 +212,31 @@ describe("writeGameFile", () => {
     });
     assert.equal(marked, true);
     assert.deepEqual(calls, [{ encode: true, timeoutMs: 2 * 3600_000 + 10 * 60_000 }]);
+  });
+
+  it("CR-066: encodes with both logos; a logo not downloaded yet is left out", async () => {
+    let seen;
+    const run = async (_bin, args) => {
+      if (args.includes("-filter_complex")) seen = args;
+    };
+    const marked = await writeGameFile({
+      ...base,
+      entry,
+      ctx: {
+        settings,
+        watermark: { logos: [WM, { ...WM, path: null, corner: "BL" }] },
+        encoder: "h264_qsv",
+        runFfmpeg: run,
+        probeVideo: async () => ({ width: 1920 }),
+        log: silent,
+      },
+    });
+    assert.equal(marked, true);
+    assert.equal(seen.filter((a) => a === "-i").length, 2, "the list and the one usable logo");
+    assert.equal(
+      planGameOutput({ watermark: { logos: [{ ...WM, path: null }] }, encoder: "h264_qsv" }).reason,
+      "no-logo"
+    );
   });
 
   it("copies as before when it's off or there's no hardware encoder", async () => {
@@ -308,15 +361,12 @@ describe("DeviceSync watermark", () => {
     assert.equal(sync.watermarkState, "on");
     const logo = path.join(dir, "watermark", "logo.png");
     assert.deepEqual(sync.gameWatermark, {
-      path: logo,
-      corner: "TR",
-      widthPercent: 10,
-      opacity: 70,
+      logos: [{ path: logo, corner: "TR", widthPercent: 10, opacity: 70 }],
     });
     // A new signature on the same file: no download, new options kept
     await sync.updateWatermark({ ...wm(), logoUrl: `${wm().logoUrl}2`, corner: "BL" });
     assert.equal(downloads.length, 1);
-    assert.equal(sync.gameWatermark.corner, "BL");
+    assert.equal(sync.gameWatermark.logos[0].corner, "BL");
     // A new logo: downloaded again
     await sync.updateWatermark(wm("/public/uploads/admin/platform/watermark/b.png"));
     assert.equal(downloads.length, 2);
@@ -339,10 +389,7 @@ describe("DeviceSync watermark", () => {
     await sync.updateWatermark(wm());
     assert.equal(sync.watermarkState, "no-logo");
     assert.deepEqual(sync.gameWatermark, {
-      path: null,
-      corner: "TR",
-      widthPercent: 10,
-      opacity: 70,
+      logos: [{ path: null, corner: "TR", widthPercent: 10, opacity: 70 }],
     });
     await sync.updateWatermark(wm());
     assert.equal(downloads.length, 2);
@@ -358,11 +405,67 @@ describe("DeviceSync watermark", () => {
     );
     assert.equal(sync.watermarkState, "on");
     assert.deepEqual(sync.gameWatermark, {
-      path: path.join(dir, "watermark", "logo.png"),
-      corner: "BL",
-      widthPercent: 8,
-      opacity: 90,
+      logos: [
+        { path: path.join(dir, "watermark", "logo.png"), corner: "BL", widthPercent: 8, opacity: 90 },
+      ],
     });
+  });
+
+  it("CR-066: downloads two logos, keeps both offline, and drops the second when it goes", async () => {
+    const probe = path.join(dir, "ffprobe");
+    await fs.writeFile(
+      probe,
+      `#!/bin/sh\necho '{"streams":[{"width":400,"height":80,"codec_name":"png"}]}'\n`,
+      { mode: 0o755 }
+    );
+    const { sync, downloads } = make();
+    sync.settings = { dataDir: dir, ffprobePath: probe };
+    const two = {
+      ...wm(),
+      logos: [
+        { ...wm(), corner: "BR" },
+        { ...wm("/public/uploads/admin/platform/watermark/venue.png"), corner: "BL", widthPercent: 16, opacity: 60 },
+      ],
+    };
+    await sync.updateWatermark(two);
+    assert.equal(downloads.length, 2);
+    assert.equal(sync.watermarkState, "on");
+    const second = path.join(dir, "watermark", "logo-2.png");
+    assert.deepEqual(sync.gameWatermark.logos, [
+      { path: path.join(dir, "watermark", "logo.png"), corner: "BR", widthPercent: 10, opacity: 70 },
+      { path: second, corner: "BL", widthPercent: 16, opacity: 60 },
+    ]);
+    // Offline after a restart: the cache's options and the files on disk
+    const cached = JSON.parse(JSON.stringify(sync.watermark));
+    const again = make().sync;
+    await again.updateWatermark({ logos: cached.logos }, { fromCache: true });
+    assert.deepEqual(again.gameWatermark, sync.gameWatermark);
+    // Logo 2 removed in Admin: only the first, and its file is gone
+    await sync.updateWatermark({ ...wm(), logos: [{ ...wm(), corner: "BR" }] });
+    assert.equal(sync.gameWatermark.logos.length, 1);
+    await assert.rejects(fs.access(second));
+    assert.equal(downloads.length, 2, "logo 1 isn't downloaded again");
+  });
+
+  it("CR-066: one logo that fails still lets the other through", async () => {
+    const probe = path.join(dir, "ffprobe");
+    await fs.writeFile(
+      probe,
+      `#!/bin/sh\necho '{"streams":[{"width":400,"height":80,"codec_name":"png"}]}'\n`,
+      { mode: 0o755 }
+    );
+    const { sync } = make();
+    sync.settings = { dataDir: dir, ffprobePath: probe };
+    sync.api.downloadFile = async (url, dest) => {
+      if (url.includes("venue")) throw new Error("404");
+      await fs.writeFile(dest, "png");
+    };
+    await sync.updateWatermark({
+      ...wm(),
+      logos: [wm(), { ...wm("/public/uploads/admin/platform/watermark/venue.png"), corner: "BL" }],
+    });
+    assert.equal(sync.watermarkState, "on");
+    assert.equal(usableLogos(sync.gameWatermark).length, 1);
   });
 
   it("without a hardware encoder says no-encoder", async () => {

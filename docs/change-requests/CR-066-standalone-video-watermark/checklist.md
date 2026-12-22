@@ -18,6 +18,15 @@
 - [x] front: Admin → Watermark page (sidebar, route), services, "No watermark" in Sessions
 - [x] docs: edge README, edge-conventions skill, CLAUDE.md standalone note
 
+### Revision 2026-12-22 — two logos
+
+- [x] back: `watermark2*` settings (`utils/watermark.js` `second`, `watermarkSlots`); `/device/config` `watermark.logos` (top-level fields = the first logo, for older boxes)
+- [x] back: `POST|DELETE /admin/watermark/logo/:slot` (1 or 2; `/logo` = 1), PUT `corner2` / `widthPercent2` / `opacity2`, 409 `WATERMARK_SAME_CORNER`; a removed logo turns it off only when none is left; a new logo on the other's corner moves to a free one
+- [x] back: tests (two logos to the box, same corner refused, remove one / the last)
+- [x] edge: up to two overlays in one encode (`usableLogos`, `buildGameEncodeArgs` `logos`), each logo downloaded and cached (`logo.png`, `logo-2.png`)
+- [x] edge: unit tests + smoke step (both bottom corners carry the logo)
+- [x] front: Admin → Watermark with a card per logo (upload / replace / remove, corner, size, opacity), both in the preview
+
 ## Acceptance
 
 - [ ] Admin → Watermark shows the DiGiSports Cam logo on the court preview
@@ -26,6 +35,8 @@
 - [ ] The page shows whether the recorder box adds the watermark
 - [x] A game's video has the logo in the chosen corner (smoke run)
 - [x] Off → games are copied exactly as before
+- [ ] Two logos: both in the preview, each in its corner; same corner refused; removing one keeps the other
+- [x] Two logos on a game's video, left and right (smoke run)
 
 ## Wrap-up
 
