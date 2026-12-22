@@ -153,7 +153,7 @@ router.post(
         }
         // PLAN-009: a player-hosted session's fee is paid to the host at the court — not here
         const price = session.hostPlayerId ? 0 : Number(session.pricePerHead);
-        // CR-046: pay first to take a spot — the company's own Xendit (PLAN-008)
+        // CR-046: pay first to take a spot — into DGSports' account (CR-066)
         if (price > 0 && !(await venuePaysOnline(conn, session.venueId))) {
           await req.db.rollback(conn);
           return res.sendError("Online payment isn't available here — please ask the venue", 409);

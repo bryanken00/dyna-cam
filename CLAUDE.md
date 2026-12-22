@@ -17,7 +17,7 @@ staff app. The roadmap is [PLAN-001](docs/plans/PLAN-001-court-replay-cameras/pl
 
 The platform is **multi-company SaaS** (PLAN-008). DGSports onboards client **companies** in the
 **back office** (`/backoffice/*` in the client, `/api/v1/backoffice/*` in the API; super admins in
-`platform_admins`, their own token audience; Super admins, Activity and Settings pages — CR-065: Settings holds DGSports' video watermark in `platform_settings` (`utils/watermark.js`), which recorder boxes burn into game videos and saves with a hardware encoder (else they copy without it); every back-office
+`platform_admins`, their own token audience; Super admins, Activity and Settings pages — CR-065: Settings holds DGSports' video watermark in `platform_settings` (`utils/watermark.js`), which recorder boxes burn into game videos and saves with a hardware encoder (else they copy without it); CR-066: and DGSports' online payment account, which every company's players pay into (see Court booking); PLAN-015: Payouts — what DGSports owes each company for it, month by month; every back-office
 action goes to `platform_audit_trail` via `utils/platformAudit.js`, and company actions also into
 that company's `audit_trail` as actor `dgsports`, shown "DGSports"). Each company's staff use the **Admin** portal
 (`/admin/*`, `/api/v1/admin/*`) to manage users, roles, permissions, settings and resources —
@@ -220,15 +220,33 @@ reports `drive-direct`. The app keeps its tokens
   `"25:00"`… (`nextDay`), `toStartLocal()` turns them into real times, `withinHours()` also checks
   the previous day's late window, and `firstBookableDate()` is last night's date while they run; there's no cash anywhere (no Record payment for bookings or games, no Payments → Take
   payment, no Online settlement report; migration 042 made old unpaid games and clips Free).
-  **Online payment** goes into **each company's own Xendit account** (PLAN-008 phase C): keys saved
-  encrypted, write-only, in Admin → Payments → Online payment (`/admin/company-payments`); every
-  Xendit call (`lib/payments/xendit.js`, which takes the account per call) uses the booking's
-  venue → company account (`utils/companyPayments.js`; the default company falls back to
-  `XENDIT_SECRET_KEY` / `XENDIT_CALLBACK_TOKEN`, others never; a company without Xendit takes no
-  online bookings or pay links and drops out of `/book`). Webhooks: `/api/v1/webhooks/xendit/:webhookKey`
-  per company (`/webhooks/xendit` = the default company) — its own route family; the
-  `x-callback-token` must be that company's, the invoice is read back with its key, and only its
-  venues' bookings settle (else `WRONG_COMPANY`); a payment is believed only after reading the invoice back from Xendit, never
+  **Online payment** goes into **DGSports' own account** (CR-066 / PLAN-015 phase A; Xendit or
+  TLPE, PLAN-012): a super admin saves its keys encrypted, write-only, in Back office → Settings →
+  Online payment (`/api/v1/backoffice/payments`, stored in `platform_settings` `payment…` keys,
+  `utils/platformPayments.js`; `XENDIT_SECRET_KEY` / `XENDIT_CALLBACK_TOKEN` and `BILLEROO_TOKEN`
+  stand in until then). Every company's players pay into it and DGSports pays each company its
+  share outside the system; companies set nothing up (Admin only reads `/admin/online-payment`).
+  PLAN-015 tracks those payouts in Back office → Payouts (`/api/v1/backoffice/payouts`,
+  `utils/payouts.js`): one statement per company per calendar month, made from the 2nd at 02:00 by
+  `jobs/payoutStatements.js` (or Make statements now). A statement **claims** its lines —
+  unclaimed `'Platform'` ONLINE payments of the company's venues dated before the month ends
+  (`payments.payoutStatementId`) and refunds done by then (`payoutRefundStatementId`) — so a refund
+  counts in the month it happens and a late payment lands on the next statement; net due = collected
+  − refunds − `companies.commissionPercent` (copied onto the statement) + a negative balance carried
+  from the last one. **Paid** records each transfer (`payout_payments`, less than the balance is
+  allowed, never more — the statement row is locked); a mistake is removed with a reason, never
+  deleted. Recalculate only while nothing is paid and no later statement exists.
+  Every provider call takes the account per call (`utils/companyPayments.js`): new checkouts use
+  DGSports' (`paymentAccountForVenue`), and `payments.paidTo` / `payment_checkouts.paidTo`
+  (`'Platform'` / `'Company'`) make refunds, read-backs and late webhooks use the account the money
+  went into — `'Company'` is money a company took into its own account before CR-066 (PLAN-008
+  phase C), whose saved keys stay on `companies` for that alone. With no account at all, no venue
+  takes online bookings or pay links, and none is listed in `/book`. Webhooks: `/api/v1/webhooks/xendit`
+  (and `/webhooks/tlpe/:key` with DGSports' key) — its own route family; the token / signature must
+  be DGSports', the invoice is read back with its key, and any venue's booking settles (codes are
+  unique across companies). A company's own pre-CR-066 URL (`/webhooks/xendit|tlpe/:webhookKey`)
+  still settles only its venues' `'Company'` money (else `WRONG_COMPANY`). A payment is believed only
+  after reading the invoice back from the provider, never
   from the webhook body or the checkout redirect (`utils/bookingPayments.js`). Refunds are queued
   in the cancel's transaction and sent after commit; a refused one shows **Refund failed**.
   Booking emails (`utils/bookingEmails.js`) are sent after the commit of the request that causes

@@ -2,9 +2,11 @@ import { z } from "zod";
 import { atMostTwoDecimals, emptyToUndefined, optionalString } from "./_helpers.js";
 
 /**
- * PLAN-008 phase C: a company connects its own online-payment account (Admin →
- * Online payment). PLAN-012: Xendit or TLPE (AltPayNet), plus TLPE's Billeroo
- * posting. Every key is a secret: stored encrypted and never returned.
+ * CR-066: a super admin connects DGSports' own online-payment account (Back office →
+ * Settings → Online payment), which every company's players pay into. Moved from
+ * Admin, where each company connected its own (PLAN-008 phase C). PLAN-012: Xendit or
+ * TLPE (AltPayNet), plus TLPE's Billeroo posting. Every key is a secret: stored
+ * encrypted and never returned.
  */
 
 const xenditFields = z.object({
@@ -28,7 +30,7 @@ const tlpeFields = z.object({
   authorization: z.string().trim().min(10, "Paste the whole Authorization token").max(4000),
   secret: z.string().trim().min(8, "Paste the whole Secret key").max(1000),
   mode: z.enum(["test", "live"], { message: "Choose Test or Live" }),
-  // Sent as each checkout's billing address (players don't type one)
+  // Sent as each checkout's billing address (DGSports'; players don't type one)
   billing: z.object({
     line1: required("street address", 100),
     line2: optionalString(100),
@@ -50,8 +52,5 @@ const tlpeFields = z.object({
   ),
 });
 
-// PUT /admin/company-payments — no `provider` (an older page) means Xendit
-export const saveCompanyPaymentsSchema = z.preprocess(
-  (body) => (body && typeof body === "object" && !body.provider ? { ...body, provider: "xendit" } : body),
-  z.discriminatedUnion("provider", [xenditFields, tlpeFields])
-);
+// PUT /backoffice/payments
+export const savePlatformPaymentsSchema = z.discriminatedUnion("provider", [xenditFields, tlpeFields]);

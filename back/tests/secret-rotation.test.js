@@ -215,6 +215,36 @@ describe("re-encrypt script (CR-054)", () => {
     assert.equal(kept.xenditSecretKeyEnc, foreign);
   });
 
+  it("CR-066: moves DGSports' payment keys in platform_settings, and leaves its plain settings alone", async () => {
+    const oldBox = createSecretBox({ current: OLD });
+    const now = "2026-12-22 10:00:00";
+    for (const [settingKey, value] of [
+      ["paymentXenditSecretKeyEnc", oldBox.encrypt("xnd_development_dgsports")],
+      ["paymentTlpeSecretEnc", oldBox.encrypt("tlpe-dgsports-secret")],
+      ["paymentXenditMode", "test"],
+      ["watermarkCorner", "BR"],
+    ]) {
+      await ctx.sql.query(
+        `INSERT INTO platform_settings (settingKey, value, dateCreated, dateUpdated) VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE value = VALUES(value)`,
+        [settingKey, value, now, now]
+      );
+    }
+    const rotated = createSecretBox({ current: NEW, previous: OLD });
+    const report = await reencryptSecrets(ctx.sql, { box: rotated });
+    const row = report.find((entry) => entry.table === "platform_settings");
+    assert.equal(row.reencrypted, 2);
+    assert.equal(row.unreadable, 0, "plain settings aren't read as secrets");
+
+    const [settings] = await ctx.sql.query(`SELECT settingKey, value FROM platform_settings`);
+    const value = Object.fromEntries(settings.map((s) => [s.settingKey, s.value]));
+    const newOnly = createSecretBox({ current: NEW });
+    assert.equal(newOnly.decrypt(value.paymentXenditSecretKeyEnc), "xnd_development_dgsports");
+    assert.equal(newOnly.decrypt(value.paymentTlpeSecretEnc), "tlpe-dgsports-secret");
+    assert.equal(value.paymentXenditMode, "test");
+    assert.equal(value.watermarkCorner, "BR");
+  });
+
   it("lists a real column for every table it re-encrypts", async () => {
     const { ENCRYPTED_COLUMNS } = await import("../server/src/utils/crypto/reencrypt.js");
     for (const { table, id, columns } of ENCRYPTED_COLUMNS) {

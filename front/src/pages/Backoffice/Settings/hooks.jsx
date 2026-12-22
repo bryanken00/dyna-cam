@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -10,7 +10,13 @@ import {
   useUpdateWatermark,
   useUploadWatermarkLogo,
 } from "../../../services/requests/backoffice/settings";
+import {
+  useDisconnectPlatformPayments,
+  useGetPlatformPayments,
+  useRetryBillerooPosts,
+} from "../../../services/requests/backoffice/payments";
 import { confirm } from "../../../store/confirmStore";
+import { copyText } from "../../../utils/clipboard";
 
 export const CORNERS = [
   { value: "BR", label: "Bottom right" },
@@ -105,5 +111,54 @@ export const useBackofficeSettings = () => {
     fileInputId,
     handlePickFile,
     handleRemoveLogo,
+  };
+};
+
+/**
+ * CR-066: DGSports' own online-payment account (Xendit or TLPE, with Billeroo), which
+ * every company's players pay into — moved here from Admin → Payments. Super admins
+ * connect it, change its keys, disconnect it, and post failed Billeroo payments again.
+ */
+export const useOnlinePaymentSettings = () => {
+  const { data, isLoading, error, refetch } = useGetPlatformPayments();
+  const payment = data?.data?.payment || null;
+  const disconnectMutation = useDisconnectPlatformPayments();
+  const retryBillerooMutation = useRetryBillerooPosts();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const providerName = payment?.provider === "tlpe" ? "TLPE" : "Xendit";
+
+  const handleConnect = useCallback(() => setDrawerOpen(true), []);
+  const handleDrawerClose = useCallback(() => setDrawerOpen(false), []);
+  const handleCopyUrl = useCallback(async (url, copiedMessage) => {
+    if (!url) return;
+    const ok = await copyText(url);
+    if (ok) toast.success(copiedMessage);
+    else toast.error("Couldn't copy the URL");
+  }, []);
+  const handleRetryBilleroo = useCallback(() => retryBillerooMutation.mutate(), [retryBillerooMutation]);
+  const handleDisconnect = useCallback(async () => {
+    const ok = await confirm({
+      title: `Disconnect ${providerName}`,
+      description: `No venue of any company can take online bookings or pay links until online payment is connected again. Payments already made stay, and refunds of them need ${providerName} connected.`,
+      confirmText: "Disconnect",
+      cancelText: "Cancel",
+      danger: true,
+    });
+    if (ok) disconnectMutation.mutate();
+  }, [disconnectMutation, providerName]);
+
+  return {
+    payment,
+    isLoading,
+    error,
+    refetch,
+    drawerOpen,
+    handleConnect,
+    handleDrawerClose,
+    handleCopyUrl,
+    handleRetryBilleroo,
+    handleDisconnect,
+    isDisconnecting: disconnectMutation.isPending,
+    isRetryingBilleroo: retryBillerooMutation.isPending,
   };
 };

@@ -18,7 +18,7 @@ import bookingSettingsController from "../../../controllers/v1/admin/booking-set
 import addressController from "../../../controllers/v1/admin/address.controller.js";
 import closuresController from "../../../controllers/v1/admin/closures.controller.js";
 import bookingsController from "../../../controllers/v1/admin/bookings.controller.js";
-import companyPaymentsController from "../../../controllers/v1/admin/company-payments.controller.js";
+import onlinePaymentController from "../../../controllers/v1/admin/online-payment.controller.js";
 import openPlayController from "../../../controllers/v1/admin/open-play.controller.js";
 import tournamentsController from "../../../controllers/v1/admin/tournaments.controller.js";
 import clubsController from "../../../controllers/v1/admin/clubs.controller.js";
@@ -68,8 +68,8 @@ router.use(
 );
 router.use("/closures", requireAuth, auditTrail("closures"), closuresController);
 router.use("/bookings", requireAuth, auditTrail("bookings"), bookingsController);
-// PLAN-008 phase C: the company's own Xendit account (write-only keys)
-router.use("/company-payments", requireAuth, auditTrail("company-payments"), companyPaymentsController);
+// CR-066: online payment is DGSports' (set up in the back office) — Admin only reads whether it's on
+router.use("/online-payment", requireAuth, onlinePaymentController);
 // PLAN-009 phase C: Open Play sessions, their spots and weekly series
 router.use("/open-play", requireAuth, auditTrail("open_play"), openPlayController);
 // PLAN-009 phase E: tournaments — divisions, teams, the draw, matches

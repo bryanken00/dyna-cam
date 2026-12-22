@@ -3,23 +3,28 @@ import { envAccount, isPaymentSandbox } from "../lib/payments/xendit.js";
 import { isOnlinePaymentOn, paymentMethods, providerOf } from "../lib/payments/index.js";
 import { decryptSecret } from "./crypto/secretBox.js";
 import { selectRows } from "./dbRows.js";
+import { loadPlatformPaymentRow } from "./platformPayments.js";
 
 /**
- * PLAN-008 phase C: each company takes online payments into its **own** account.
- * The keys live encrypted on `companies` (never returned by any API) and every
- * payment call for a booking uses its venue's company's account:
+ * Which payment account a payment uses.
  *
- *   venue → company → { provider, …its keys }
+ * CR-066: **DGSports' own account** (`scope: "platform"`) takes every company's online
+ * payments — every new checkout, and the refunds of what it collected. A super admin
+ * sets it up in the back office (utils/platformPayments.js); until then the server's
+ * XENDIT_SECRET_KEY / XENDIT_CALLBACK_TOKEN (and BILLEROO_TOKEN) stand in for it.
+ * DGSports pays each company its share outside the system (PLAN-015 tracks it).
  *
- * PLAN-012: a company's `paymentProvider` is Xendit (the default) or TLPE:
- *   Xendit  { provider: "xendit", secretKey, callbackToken, mode }
- *   TLPE    { provider: "tlpe", authorization, secret, mode, billing, webhookKey }
- * A TLPE company without its credentials falls back to the Xendit rules below.
+ * Before CR-066, each company took payments into its **own** account (PLAN-008
+ * phase C; `scope: "company"`). Those keys stay on `companies`, with no screen to
+ * change them, and are used only for what was paid or opened with them: refunds of
+ * those payments, late webhooks on the company's own URLs, and reading back their
+ * checkouts. `payments.paidTo` / `payment_checkouts.paidTo` ('Platform' / 'Company')
+ * say which.
  *
- * The default company (slug "default") falls back to XENDIT_SECRET_KEY /
- * XENDIT_CALLBACK_TOKEN in back/.env until it saves its own keys — so today's
- * deployment keeps working. Other companies never use the .env keys. The same holds
- * for Billeroo's BILLEROO_TOKEN.
+ * An account is one of:
+ *   Xendit  { provider: "xendit", scope, companyId, secretKey, callbackToken, mode, source }
+ *   TLPE    { provider: "tlpe", scope, companyId, authorization, secret, mode, billing, webhookKey, source }
+ * `source`: "platform" / "company" (saved keys), "env" (the server's), "none".
  */
 
 const DEFAULT_SLUG = "default";
@@ -35,74 +40,124 @@ const parseJson = (value) => {
   }
 };
 
-/** A company's TLPE account, or null when its credentials aren't saved. */
-const tlpeAccountOf = (company) => {
-  const authorization = decryptSecret(company.tlpeAuthorizationEnc) || "";
-  const secret = decryptSecret(company.tlpeSecretEnc) || "";
+/** Saved TLPE credentials (company columns or the platform row) → an account, or null. */
+const tlpeAccountOf = (row, scope, companyId) => {
+  const authorization = decryptSecret(row.tlpeAuthorizationEnc) || "";
+  const secret = decryptSecret(row.tlpeSecretEnc) || "";
   if (!authorization || !secret) return null;
   return {
     provider: "tlpe",
-    companyId: company.companyId,
+    scope,
+    companyId,
     authorization,
     secret,
-    mode: company.tlpeMode || "test",
-    billing: parseJson(company.tlpeBilling) || {},
-    webhookKey: company.tlpeWebhookKey || null,
-    source: "company",
+    mode: row.tlpeMode || "test",
+    billing: parseJson(row.tlpeBilling) || {},
+    webhookKey: row.tlpeWebhookKey || null,
+    source: scope,
   };
 };
 
-/** A company row (with its encrypted keys) → the account to use, or one with no keys. */
-const accountOf = (company) => {
-  if (!company) return { provider: "xendit", companyId: null, secretKey: "", callbackToken: "", source: "none" };
-  if (company.paymentProvider === "tlpe") {
-    const tlpe = tlpeAccountOf(company);
+/** Saved Xendit keys → an account, or null. */
+const xenditAccountOf = (row, scope, companyId) => {
+  const secretKey = decryptSecret(row.xenditSecretKeyEnc) || "";
+  const callbackToken = decryptSecret(row.xenditCallbackTokenEnc) || "";
+  if (!secretKey || !callbackToken) return null;
+  return { provider: "xendit", scope, companyId, secretKey, callbackToken, mode: row.xenditMode, source: scope };
+};
+
+const noAccount = (scope, companyId) => ({
+  provider: "xendit",
+  scope,
+  companyId,
+  secretKey: "",
+  callbackToken: "",
+  source: "none",
+});
+
+/** The server's Xendit keys as an account of `scope`, or null when they aren't set. */
+const envXendit = (scope, companyId) => {
+  const env = envAccount();
+  return env.secretKey && env.callbackToken ? { provider: "xendit", scope, companyId, ...env, source: "env" } : null;
+};
+
+// ---------------------------------------------------------------------------
+// DGSports' account (CR-066)
+// ---------------------------------------------------------------------------
+
+/** The platform row → DGSports' account (its TLPE or Xendit, else the server's keys, else none). */
+const platformAccountOf = (row) => {
+  if (row.paymentProvider === "tlpe") {
+    const tlpe = tlpeAccountOf(row, "platform", null);
     if (tlpe) return tlpe;
   }
-  const secretKey = decryptSecret(company.xenditSecretKeyEnc) || "";
-  const callbackToken = decryptSecret(company.xenditCallbackTokenEnc) || "";
-  if (secretKey && callbackToken) {
-    return {
-      provider: "xendit",
-      companyId: company.companyId,
-      secretKey,
-      callbackToken,
-      mode: company.xenditMode,
-      source: "company",
-    };
+  return xenditAccountOf(row, "platform", null) || envXendit("platform", null) || noAccount("platform", null);
+};
+
+/** DGSports' account: every new checkout of every company's venues is paid into it. */
+export const platformPaymentAccount = async (db) => platformAccountOf(await loadPlatformPaymentRow(db));
+
+/**
+ * The account a venue's **new** checkouts are paid into: DGSports' (CR-066), whatever
+ * the venue's company. Callers still pass the venue (`paymentAccountForVenue(db,
+ * venueId)`), so the call reads the same as before; it doesn't change the answer.
+ */
+export const paymentAccountForVenue = (db) => platformPaymentAccount(db);
+
+/** CR-066: the platform's TLPE notification URL key → DGSports' TLPE account, or null. */
+const platformTlpeForWebhookKey = async (db, webhookKey) => {
+  const row = await loadPlatformPaymentRow(db);
+  if (!row.tlpeWebhookKey || row.tlpeWebhookKey !== webhookKey) return null;
+  return tlpeAccountOf(row, "platform", null);
+};
+
+// ---------------------------------------------------------------------------
+// A company's own account (before CR-066)
+// ---------------------------------------------------------------------------
+
+/** A company row (with its encrypted keys) → its own account, or one with no keys. */
+const companyAccountOf = (company) => {
+  if (!company) return noAccount("company", null);
+  if (company.paymentProvider === "tlpe") {
+    const tlpe = tlpeAccountOf(company, "company", company.companyId);
+    if (tlpe) return tlpe;
   }
+  const own = xenditAccountOf(company, "company", company.companyId);
+  if (own) return own;
+  // The default company paid into the server's keys until it saved its own
   if (company.slug === DEFAULT_SLUG) {
-    const env = envAccount();
-    if (env.secretKey && env.callbackToken) {
-      return { provider: "xendit", companyId: company.companyId, ...env, source: "env" };
-    }
+    const env = envXendit("company", company.companyId);
+    if (env) return env;
   }
-  return { provider: "xendit", companyId: company.companyId, secretKey: "", callbackToken: "", source: "none" };
+  return noAccount("company", company.companyId);
 };
 
 const COMPANY_COLUMNS = `co.companyId, co.slug, co.xenditSecretKeyEnc, co.xenditCallbackTokenEnc, co.xenditMode,
   co.paymentProvider, co.tlpeAuthorizationEnc, co.tlpeSecretEnc, co.tlpeMode, co.tlpeBilling, co.tlpeWebhookKey`;
 
-/** The payment account of a company. `db` = req.db or a transaction connection. */
-export const paymentAccountForCompany = async (db, companyId) => {
-  const rows = await selectRows(db, `SELECT ${COMPANY_COLUMNS} FROM companies co WHERE co.companyId = ? LIMIT 1`, [
-    companyId,
-  ]);
-  return accountOf(rows[0]);
-};
-
-/** The payment account of a venue's company. */
-export const paymentAccountForVenue = async (db, venueId) => {
+/** A venue's company's own account — only for what was paid or opened with it before CR-066. */
+const companyAccountForVenue = async (db, venueId) => {
   const rows = await selectRows(
     db,
     `SELECT ${COMPANY_COLUMNS} FROM venues v INNER JOIN companies co ON co.companyId = v.companyId
      WHERE v.venueId = ? LIMIT 1`,
     [venueId]
   );
-  return accountOf(rows[0]);
+  return companyAccountOf(rows[0]);
 };
 
-/** The company (and its Xendit account) a per-company Xendit webhook URL belongs to, or null. */
+/**
+ * The account a payment or checkout was made with: `paidTo` 'Platform' → DGSports';
+ * anything else ('Company', or a checkout we have no record of — all of those predate
+ * CR-066) → the venue's company's own.
+ */
+export const accountForPaidTo = (db, paidTo, venueId) =>
+  paidTo === "Platform" ? platformPaymentAccount(db) : companyAccountForVenue(db, venueId);
+
+/** What a payment row should record for money read with this account. */
+export const paidToOf = (account) => (account?.scope === "platform" ? "Platform" : "Company");
+
+/** A company's own Xendit webhook URL (/webhooks/xendit/:webhookKey) → its own account, or null. */
 export const paymentAccountForWebhookKey = async (db, webhookKey) => {
   if (!webhookKey) return null;
   const rows = await selectRows(
@@ -111,30 +166,31 @@ export const paymentAccountForWebhookKey = async (db, webhookKey) => {
      WHERE co.xenditWebhookKey = ? AND co.status != 'Deleted' LIMIT 1`,
     [webhookKey]
   );
-  return rows[0] ? accountOf(rows[0]) : null;
+  return rows[0] ? companyAccountOf(rows[0]) : null;
 };
 
-/** PLAN-012: the company (and its TLPE account) a TLPE notification URL belongs to, or null. */
+/**
+ * A TLPE notification URL (/webhooks/tlpe/:webhookKey) → its TLPE account, or null:
+ * DGSports' (CR-066), or a company's own from before.
+ */
 export const tlpeAccountForWebhookKey = async (db, webhookKey) => {
   if (!webhookKey) return null;
+  const platform = await platformTlpeForWebhookKey(db, webhookKey);
+  if (platform) return platform;
   const rows = await selectRows(
     db,
     `SELECT ${COMPANY_COLUMNS} FROM companies co
      WHERE co.tlpeWebhookKey = ? AND co.status != 'Deleted' LIMIT 1`,
     [webhookKey]
   );
-  return rows[0] ? tlpeAccountOf(rows[0]) : null;
+  return rows[0] ? tlpeAccountOf(rows[0], "company", rows[0].companyId) : null;
 };
 
-/** The default company's account (the legacy /webhooks/xendit URL, before it moved to its own). */
-export const defaultPaymentAccount = async (db) => {
-  const rows = await selectRows(db, `SELECT ${COMPANY_COLUMNS} FROM companies co WHERE co.slug = ? LIMIT 1`, [
-    DEFAULT_SLUG,
-  ]);
-  return accountOf(rows[0]);
-};
+// ---------------------------------------------------------------------------
+// What players are offered
+// ---------------------------------------------------------------------------
 
-/** Can this venue take online payment (its company's account, or the sandbox)? */
+/** Can this venue take online payment (DGSports' account, or the sandbox)? */
 export const venuePaysOnline = async (db, venueId) =>
   isPaymentSandbox() || (await paymentAccountForVenue(db, venueId)).source !== "none";
 
@@ -173,11 +229,25 @@ export const paymentMethodProblem = async (account, method) => {
   return null;
 };
 
-/**
- * PLAN-012: a company's Billeroo account — `{ token, sku, serviceFee, source }`.
- * The default company falls back to BILLEROO_TOKEN in back/.env.
- */
-export const billerooAccountForCompany = async (db, companyId) => {
+// ---------------------------------------------------------------------------
+// Billeroo (PLAN-012)
+// ---------------------------------------------------------------------------
+
+/** CR-066: DGSports' Billeroo account — `{ token, sku, serviceFee, source }` (BILLEROO_TOKEN stands in). */
+export const platformBillerooAccount = async (db) => {
+  const row = await loadPlatformPaymentRow(db);
+  const own = decryptSecret(row.billerooTokenEnc) || "";
+  const env = process.env.BILLEROO_TOKEN || "";
+  return {
+    token: own || env,
+    sku: row.billerooSku || "",
+    serviceFee: Number(row.billerooServiceFee || 0),
+    source: own ? "platform" : env ? "env" : "none",
+  };
+};
+
+/** A company's own Billeroo account, for its TLPE payments from before CR-066. */
+const companyBillerooAccount = async (db, companyId) => {
   const rows = await selectRows(
     db,
     `SELECT companyId, slug, billerooTokenEnc, billerooSku, billerooServiceFee FROM companies WHERE companyId = ? LIMIT 1`,
@@ -193,4 +263,17 @@ export const billerooAccountForCompany = async (db, companyId) => {
     serviceFee: Number(company.billerooServiceFee || 0),
     source: own ? "company" : env ? "env" : "none",
   };
+};
+
+/**
+ * The Billeroo account a TLPE transaction is posted with: DGSports' for money it
+ * collected, else the company's own (the TLPE merchant the money went to).
+ */
+export const billerooAccountForCheckout = async (db, gatewayReference, companyId) => {
+  const rows = await selectRows(
+    db,
+    `SELECT paidTo FROM payment_checkouts WHERE provider = 'tlpe' AND checkoutId = ? ORDER BY id DESC LIMIT 1`,
+    [gatewayReference]
+  );
+  return rows[0]?.paidTo === "Platform" ? platformBillerooAccount(db) : companyBillerooAccount(db, companyId);
 };

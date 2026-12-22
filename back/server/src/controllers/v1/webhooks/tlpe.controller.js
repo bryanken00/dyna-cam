@@ -9,14 +9,17 @@ import { tlpeWebhookParamsSchema, tlpeWebhookSchema } from "../../../validators/
 
 /**
  * PLAN-012 — TLPE's payment notifications, mounted at /api/v1/webhooks/tlpe with NO
- * login. Each company connected to TLPE has its own URL, /webhooks/tlpe/:webhookKey
- * (a random key stored on the company; AltPayNet registers it when they board us).
+ * login, at /webhooks/tlpe/:webhookKey (a random key; AltPayNet registers the URL).
+ * CR-066: the key is DGSports' account's (shown in Back office → Settings → Online
+ * payment), which every company's payments now go into; a company's own key from
+ * before CR-066 keeps working for the money it collected.
  *
- * TLPE sends `{ payload: <JWT> }` signed HS256 with the company's Secret (iss "TLPE",
- * aud "TLPE Notification"). A payload that doesn't verify with **that company's**
+ * TLPE sends `{ payload: <JWT> }` signed HS256 with that account's Secret (iss "TLPE",
+ * aud "TLPE Notification"). A payload that doesn't verify with **that account's**
  * Secret is a 401 and nothing changes. Even a verified one is only a hint: the
- * transaction is read back with TLPE's /sync, and only that company's venues'
- * bookings are settled (WRONG_COMPANY otherwise) — utils/bookingPayments.js.
+ * transaction is read back with TLPE's /sync. DGSports' URL settles any venue's
+ * booking; a company's own only that company's (WRONG_COMPANY otherwise) —
+ * utils/bookingPayments.js.
  * BUG-054: a verified **failed** result is taken as it says, with its reason — it
  * changes no money (the checkout is let go; Pay opens a new one), so no /sync call.
  *

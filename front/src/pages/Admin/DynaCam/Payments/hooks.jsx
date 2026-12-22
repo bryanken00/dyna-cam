@@ -1,5 +1,4 @@
 import { useState, useCallback, useMemo } from "react";
-import { toast } from "sonner";
 import { Undo2 } from "lucide-react";
 import RowActions from "../../../../components/RowActions";
 import StatusDot from "../../../../components/StatusDot";
@@ -13,13 +12,8 @@ import {
   formatPeso,
 } from "../../../../utils/dynaCam";
 import { confirm } from "../../../../store/confirmStore";
-import { copyText } from "../../../../utils/clipboard";
 import {
-  useDisconnectCompanyPayments,
-  useGetCompanyPayments,
-  useRetryBillerooPosts,
-} from "../../../../services/requests/admin/companyPayments";
-import {
+  useGetOnlinePaymentStatus,
   useGetPayments,
   useRefundPayment,
   useGetPaymentOptions,
@@ -352,44 +346,12 @@ export const usePaymentHooks = () => {
     [getActionItems, current, pageSize],
   );
 
-  // ─── PLAN-008 phase C / PLAN-012: the company's own Xendit or TLPE ─────────
-  const { data: paymentSetupData } = useGetCompanyPayments();
-  const onlinePayment = paymentSetupData?.data?.payment || null;
-  const disconnectMutation = useDisconnectCompanyPayments();
-  const retryBillerooMutation = useRetryBillerooPosts();
-  const [paymentDrawerOpen, setPaymentDrawerOpen] = useState(false);
-  const providerName = onlinePayment?.provider === "tlpe" ? "TLPE" : "Xendit";
-
-  const handleConnectPayment = useCallback(() => setPaymentDrawerOpen(true), []);
-  const handlePaymentDrawerClose = useCallback(() => setPaymentDrawerOpen(false), []);
-  const handleCopyUrl = useCallback(async (url, copiedMessage) => {
-    if (!url) return;
-    const ok = await copyText(url);
-    if (ok) toast.success(copiedMessage);
-    else toast.error("Couldn't copy the URL");
-  }, []);
-  const handleRetryBilleroo = useCallback(() => retryBillerooMutation.mutate(), [retryBillerooMutation]);
-  const handleDisconnectPayment = useCallback(async () => {
-    const ok = await confirm({
-      title: `Disconnect ${providerName}`,
-      description: `Players can't book online or pay links until you connect online payment again. Payments already made stay, and refunds of them need ${providerName} connected.`,
-      confirmText: "Disconnect",
-      cancelText: "Cancel",
-      danger: true,
-    });
-    if (ok) disconnectMutation.mutate();
-  }, [disconnectMutation, providerName]);
+  // ─── CR-066: online payment is DGSports' — this page only says whether it's on ───
+  const { data: onlinePaymentData } = useGetOnlinePaymentStatus();
+  const onlinePayment = onlinePaymentData?.data?.onlinePayment || null;
 
   return {
     onlinePayment,
-    paymentDrawerOpen,
-    handleConnectPayment,
-    handlePaymentDrawerClose,
-    handleCopyUrl,
-    handleRetryBilleroo,
-    handleDisconnectPayment,
-    isDisconnectingPayment: disconnectMutation.isPending,
-    isRetryingBilleroo: retryBillerooMutation.isPending,
     // apiData = { success, message, data: { payments, totals, pagination } }
     data: apiData?.data?.payments || [],
     totals: apiData?.data?.totals || { today: 0, thisMonth: 0, countToday: 0 },

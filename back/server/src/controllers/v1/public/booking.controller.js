@@ -202,7 +202,7 @@ router.get(
        ORDER BY v.name ASC`,
       [today]
     );
-    // PLAN-008: only venues whose company takes online payment (its own Xendit) — booking is pay-first
+    // Only venues that take online payment (CR-066: DGSports' account is connected) — booking is pay-first
     const paying = [];
     for (const v of rows) {
       if (await venuePaysOnline(req.db, v.venueId)) paying.push(v);
@@ -360,7 +360,7 @@ router.post(
     const { date } = req.body;
     const { playerId, name: playerName, email } = req.player;
     const phone = req.body.phone || req.player.phone;
-    // CR-046: pay first to reserve — no pay at the counter (PLAN-008: the company's own Xendit)
+    // CR-046: pay first to reserve — no pay at the counter (CR-066: into DGSports' account)
     if (!(await venuePaysOnline(req.db, venue.venueId))) {
       return res.sendError(
         "Online payment isn't available right now, so the court can't be booked online — please call the venue",
@@ -636,7 +636,7 @@ const BOOKING_PAGE_SELECT = `SELECT b.bookingId, b.bookingCode, b.startAt, b.end
        WHERE b.manageToken = ? AND b.status != 'Deleted'
        LIMIT 1`;
 
-/** Can the player pay this booking online now? (`payOnline`: its company's Xendit is connected) */
+/** Can the player pay this booking online now? (`payOnline`: DGSports' account is connected — CR-066) */
 const canPayOnline = (b, now, payOnline) =>
   payOnline &&
   b.status === "Pending" &&
@@ -1025,7 +1025,7 @@ router.post(
       return res.sendError("This booking link isn't valid", 404);
     }
     const booking = rows[0];
-    // PLAN-008: paid into the venue's company's own Xendit
+    // CR-066: paid into DGSports' account
     if (!(await venuePaysOnline(req.db, booking.venueId))) {
       return res.sendError("Online payment isn't available here — please call the venue", 409);
     }

@@ -1,6 +1,6 @@
 import { logger } from "../../config/logger.js";
 import { postTransaction } from "../lib/payments/billeroo.js";
-import { billerooAccountForCompany } from "./companyPayments.js";
+import { billerooAccountForCheckout } from "./companyPayments.js";
 import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
 
 /**
@@ -12,7 +12,11 @@ import { getCurrentTimestampLocal, moment } from "./dateUtils.js";
  *   postToBilleroo()    right after a TLPE payment is settled: queue it, send it once
  *   runBillerooPosts()  every minute (jobs/bookingMaintenance.js): queue any paid TLPE
  *                       transaction that has no post yet, then send the due ones
- *   retryBillerooPosts()  Admin's Retry: Failed posts back in the queue
+ *   retryBillerooPosts()  the back office's Post again: Failed posts back in the queue
+ *
+ * CR-066: a post goes out with the Billeroo account of whoever collected the money —
+ * DGSports' (set in the back office) for its TLPE payments, the company's own for TLPE
+ * payments it took before CR-066. Only the back office sees and retries them.
  *
  * A post never affects the booking or the payment: a Billeroo outage or a wrong token
  * leaves the post Queued (retried with backoff) or Failed (shown in Admin), nothing more.
@@ -82,7 +86,7 @@ export const sendBillerooPost = async (db, billerooPostId, { now = getCurrentTim
   );
   if (Number(claimed?.affectedRows || 0) === 0) return "SKIPPED";
   const [post] = await db.query(`SELECT * FROM billeroo_posts WHERE billerooPostId = ? LIMIT 1`, [billerooPostId]);
-  const account = await billerooAccountForCompany(db, post.companyId);
+  const account = await billerooAccountForCheckout(db, post.gatewayReference, post.companyId);
 
   if (!account.token) {
     // Not an attempt: it waits until the company connects Billeroo
@@ -90,7 +94,7 @@ export const sendBillerooPost = async (db, billerooPostId, { now = getCurrentTim
       `UPDATE billeroo_posts SET status = 'Queued', attempts = attempts - 1, nextAttemptAt = ?, lastError = ?,
               dateUpdated = ?
        WHERE billerooPostId = ?`,
-      [minutesAfter(now, NOT_CONNECTED_WAIT_MINUTES), "Billeroo isn't connected for this company", now, billerooPostId]
+      [minutesAfter(now, NOT_CONNECTED_WAIT_MINUTES), "Billeroo isn't connected", now, billerooPostId]
     );
     return "NOT_CONNECTED";
   }
@@ -178,28 +182,24 @@ export const runBillerooPosts = async (db, { now = getCurrentTimestampLocal(), l
   return tally;
 };
 
-/** Admin's Retry: a company's Failed posts back in the queue, with fresh attempts. */
-export const retryBillerooPosts = async (db, companyId) => {
+/** The back office's Post again: every Failed post back in the queue, with fresh attempts. */
+export const retryBillerooPosts = async (db) => {
   const now = getCurrentTimestampLocal();
   const result = await db.query(
     `UPDATE billeroo_posts SET status = 'Queued', attempts = 0, nextAttemptAt = ?, dateUpdated = ?
-     WHERE companyId = ? AND status = 'Failed'`,
-    [now, now, companyId]
+     WHERE status = 'Failed'`,
+    [now, now]
   );
   return Number(result?.affectedRows || 0);
 };
 
-/** What Admin shows: how many of a company's posts are waiting or failed, and the last error. */
-export const billerooSummary = async (db, companyId) => {
-  const rows = await db.query(
-    `SELECT status, COUNT(*) AS n FROM billeroo_posts WHERE companyId = ? GROUP BY status`,
-    [companyId]
-  );
+/** What the back office shows: how many posts are waiting or failed, and the last error. */
+export const billerooSummary = async (db) => {
+  const rows = await db.query(`SELECT status, COUNT(*) AS n FROM billeroo_posts GROUP BY status`);
   const count = (status) => Number(rows.find((r) => r.status === status)?.n || 0);
   const [last] = await db.query(
-    `SELECT lastError FROM billeroo_posts WHERE companyId = ? AND status IN ('Failed', 'Queued') AND lastError IS NOT NULL
-     ORDER BY dateUpdated DESC LIMIT 1`,
-    [companyId]
+    `SELECT lastError FROM billeroo_posts WHERE status IN ('Failed', 'Queued') AND lastError IS NOT NULL
+     ORDER BY dateUpdated DESC LIMIT 1`
   );
   return {
     posted: count("Posted"),

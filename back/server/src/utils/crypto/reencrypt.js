@@ -4,6 +4,8 @@ import { secretBox } from "./secretBox.js";
  * CR-054: every stored encrypted column, by table and business ID. A new
  * `encryptSecret()` column must be added here, or a key rotation leaves it on
  * the old key (and it becomes unreadable once DEVICE_SECRET_KEY_PREVIOUS goes).
+ * `filter` (a fixed SQL condition, never user input) limits a table to the rows
+ * whose column holds a secret.
  */
 export const ENCRYPTED_COLUMNS = [
   {
@@ -28,6 +30,14 @@ export const ENCRYPTED_COLUMNS = [
   },
   // CR-056: super admins' authenticator secrets
   { table: "platform_admins", id: "platformAdminId", columns: ["totpSecret"] },
+  // CR-066: DGSports' own payment account (Xendit / TLPE / Billeroo keys) — only the
+  // `payment…Enc` rows of platform_settings are encrypted (the rest are plain settings)
+  {
+    table: "platform_settings",
+    id: "settingKey",
+    columns: ["value"],
+    filter: "settingKey LIKE 'payment%Enc'",
+  },
 ];
 
 /**
@@ -44,14 +54,15 @@ export const ENCRYPTED_COLUMNS = [
  */
 export const reencryptSecrets = async (sql, { box = secretBox, dryRun = false } = {}) => {
   const report = [];
-  for (const { table, id, columns } of ENCRYPTED_COLUMNS) {
+  for (const { table, id, columns, filter } of ENCRYPTED_COLUMNS) {
     const conn = typeof sql.getConnection === "function" ? await sql.getConnection() : sql;
     try {
       await conn.beginTransaction();
       const counts = Object.fromEntries(
         columns.map((column) => [column, { reencrypted: 0, unreadable: 0, current: 0 }])
       );
-      const where = columns.map((column) => `${column} IS NOT NULL`).join(" OR ");
+      const notNull = columns.map((column) => `${column} IS NOT NULL`).join(" OR ");
+      const where = filter ? `(${notNull}) AND ${filter}` : notNull;
       const [rows] = await conn.query(
         `SELECT ${id} AS rowId, ${columns.join(", ")} FROM ${table} WHERE ${where} FOR UPDATE`
       );

@@ -395,7 +395,7 @@ export const recordBookingPayment = async (conn, { bookingId, accountId, note })
     ok: true,
     paymentId,
     amount: Number(booking.price),
-    // PLAN-008: venueId → the company's Xendit account that opened the checkout
+    // venueId: a fallback when the checkout's own account can't be found (CR-066)
     followUp: { closeCheckoutId: booking.checkoutId || null, venueId: booking.venueId },
   };
 };

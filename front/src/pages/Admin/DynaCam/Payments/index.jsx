@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   CalendarRange,
   Filter,
+  PlugZap,
   Receipt,
   Wallet,
 } from "lucide-react";
@@ -24,11 +25,31 @@ import DatePicker from "../../../../components/DatePicker";
 import DataTable from "../../../../components/DataTable";
 import FilterField from "../../../../components/FilterField";
 import { formatPeso } from "../../../../utils/dynaCam";
-import OnlinePaymentCard from "./components/OnlinePaymentCard";
-import OnlinePaymentFormDrawer from "./components/OnlinePaymentFormDrawer";
 import QueryErrorAlert from "../../../../components/QueryErrorAlert";
 
 const ALL = "all";
+
+/** CR-066: whether players can pay online — DGSports runs it; read-only here. */
+const OnlinePaymentLine = ({ onlinePayment }) => {
+  if (!onlinePayment) return null;
+  const { on, provider } = onlinePayment;
+  return (
+    <div
+      className="px-4 py-3 flex items-center gap-2.5"
+      style={{ borderRadius: 14, border: "1px solid var(--color-line)", background: "var(--color-surface-raised)" }}
+    >
+      <PlugZap
+        className="size-4.5 shrink-0"
+        style={{ color: on ? "var(--color-success)" : "var(--color-warning)" }}
+      />
+      <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+        {on
+          ? `Online payment is on${provider ? ` (${provider})` : ""}, run by DGSports. Players pay into DGSports' account, and DGSports pays your company its share.`
+          : "Online payment isn't on yet — players can't book online or pay links. Ask DGSports to turn it on."}
+      </span>
+    </div>
+  );
+};
 
 const PaymentsPage = () => {
   const {
@@ -46,16 +67,7 @@ const PaymentsPage = () => {
     handleTableChange,
     handleFilterChange,
     handleClearFilters,
-    canWrite,
     onlinePayment,
-    paymentDrawerOpen,
-    handleConnectPayment,
-    handlePaymentDrawerClose,
-    handleCopyUrl,
-    handleRetryBilleroo,
-    handleDisconnectPayment,
-    isDisconnectingPayment,
-    isRetryingBilleroo,
   } = usePaymentHooks();
 
   const [isFilterVisible, setIsFilterVisible] = useState(false);
@@ -85,23 +97,8 @@ const PaymentsPage = () => {
         subtitle="Court bookings paid online, and cash taken before payments went online-only (CR-046)."
       />
 
-      {/* PLAN-008 / PLAN-012: the company's own Xendit or TLPE account */}
-      <OnlinePaymentCard
-        payment={onlinePayment}
-        canWrite={canWrite}
-        onConnect={handleConnectPayment}
-        onDisconnect={handleDisconnectPayment}
-        onCopy={handleCopyUrl}
-        onRetryBilleroo={handleRetryBilleroo}
-        isDisconnecting={isDisconnectingPayment}
-        isRetryingBilleroo={isRetryingBilleroo}
-      />
-      <OnlinePaymentFormDrawer
-        open={paymentDrawerOpen}
-        onClose={handlePaymentDrawerClose}
-        onSuccess={handlePaymentDrawerClose}
-        entity={onlinePayment}
-      />
+      {/* CR-066: online payment is run by DGSports — nothing to set up here */}
+      <OnlinePaymentLine onlinePayment={onlinePayment} />
 
       {/* 2. STAT CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">

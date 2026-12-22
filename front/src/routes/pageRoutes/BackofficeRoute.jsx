@@ -22,6 +22,9 @@ const Admins = lazy(() => import("../../pages/Backoffice/Admins"));
 const Activity = lazy(() => import("../../pages/Backoffice/Activity"));
 // CR-065: DGSports-wide settings (the video watermark)
 const Settings = lazy(() => import("../../pages/Backoffice/Settings"));
+// PLAN-015: what DGSports owes each company, month by month
+const Payouts = lazy(() => import("../../pages/Backoffice/Payouts"));
+const PayoutDetail = lazy(() => import("../../pages/Backoffice/PayoutDetail"));
 
 const page = (Component) => (
   <Suspense fallback={<ComponentLoader />}>
@@ -39,6 +42,8 @@ const BackofficeRoute = () => (
       <Route element={<BackofficeLayout />}>
         <Route path="companies" element={page(Companies)} />
         <Route path="companies/:companyId" element={page(CompanyDetail)} />
+        <Route path="payouts" element={page(Payouts)} />
+        <Route path="payouts/:payoutStatementId" element={page(PayoutDetail)} />
         <Route path="admins" element={page(Admins)} />
         <Route path="activity" element={page(Activity)} />
         <Route path="settings" element={page(Settings)} />

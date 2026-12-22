@@ -1,4 +1,5 @@
 import * as payments from "../lib/payments/index.js";
+import { paidToOf } from "./companyPayments.js";
 import { getCurrentTimestampLocal } from "./dateUtils.js";
 
 /**
@@ -7,7 +8,8 @@ import { getCurrentTimestampLocal } from "./dateUtils.js";
  * paid — not which booking it's for or how much — so a TLPE checkout is read back
  * through readCheckout(), which adds our reference, amount, method and link from
  * here. The amount is the one we signed into the checkout ourselves, never a
- * client-sent value.
+ * client-sent value. CR-066: `paidTo` says whose account it was opened with (DGSports'
+ * from now on), so a later read-back or refund uses the same one.
  */
 
 /** Open a hosted checkout with the account's provider and remember it. */
@@ -17,13 +19,14 @@ export const openProviderCheckout = async (db, { account, venueId, ...checkout }
   const [uuid] = await db.query(`SELECT UUID() AS id`);
   await db.query(
     `INSERT INTO payment_checkouts
-       (paymentCheckoutId, provider, checkoutId, venueId, externalId, amount, method, checkoutUrl,
+       (paymentCheckoutId, provider, paidTo, checkoutId, venueId, externalId, amount, method, checkoutUrl,
         dateCreated, dateUpdated)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE dateUpdated = VALUES(dateUpdated)`,
     [
       uuid.id,
       invoice.provider,
+      paidToOf(account),
       invoice.id,
       venueId,
       checkout.externalId,
@@ -40,7 +43,7 @@ export const openProviderCheckout = async (db, { account, venueId, ...checkout }
 /** Our record of a checkout, or null. */
 export const checkoutRecord = async (db, checkoutId) => {
   const rows = await db.query(
-    `SELECT provider, checkoutId, venueId, externalId, amount, method, checkoutUrl, dateCreated
+    `SELECT provider, paidTo, checkoutId, venueId, externalId, amount, method, checkoutUrl, dateCreated
      FROM payment_checkouts WHERE checkoutId = ? ORDER BY id DESC LIMIT 1`,
     [checkoutId]
   );

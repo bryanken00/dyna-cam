@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  getOnlinePaymentStatusApi,
   getPaymentOptionsApi,
   getPaymentsApi,
   refundPaymentApi,
@@ -18,6 +19,15 @@ export const useGetPayments = (filters = {}) => {
     queryFn: () => getPaymentsApi(filters),
     staleTime: 60 * 1000,
     placeholderData: keepPreviousData,
+  });
+};
+
+// Query: CR-066 — is online payment on (run by DGSports)? → data.onlinePayment
+export const useGetOnlinePaymentStatus = () => {
+  return useQuery({
+    queryKey: ["payments", "onlinePayment"],
+    queryFn: getOnlinePaymentStatusApi,
+    staleTime: 5 * 60 * 1000,
   });
 };
 

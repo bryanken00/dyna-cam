@@ -9,7 +9,7 @@ import { checkInBooking } from "../../../utils/bookingCheckIn.js";
 import { advanceSessions } from "../../../utils/sessions.js";
 import { runPaymentFollowUps } from "../../../utils/bookingPayments.js";
 import { isOnlinePaymentOn } from "../../../lib/payments/index.js";
-import { paymentAccountForCompany } from "../../../utils/companyPayments.js";
+import { platformPaymentAccount } from "../../../utils/companyPayments.js";
 import { callerCompany, courtInCompany, inCompanyVenues } from "../../../utils/companyScope.js";
 import {
   describeSlot,
@@ -461,10 +461,10 @@ router.post(
     if (!(await courtInCompany(req.db, courtId, callerCompany(req)))) {
       return res.sendError("Court not found or not active", 404);
     }
-    // PLAN-008: the company's own Xendit pays the link
-    if (payment === "Hold" && !isOnlinePaymentOn(await paymentAccountForCompany(req.db, callerCompany(req)))) {
+    // CR-066: the link is paid into DGSports' account
+    if (payment === "Hold" && !isOnlinePaymentOn(await platformPaymentAccount(req.db))) {
       return res.sendError(
-        "Online payment isn't connected, so the player can't pay a link — make it Free, or connect online payment (Payments → Online payment)",
+        "Online payment isn't on yet, so the player can't pay a link — make it Free, or ask DGSports to turn online payment on",
         409
       );
     }

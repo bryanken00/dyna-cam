@@ -48,6 +48,16 @@ export const PLATFORM_ACTIONS = [
   "WATERMARK_UPDATE",
   "WATERMARK_LOGO_UPLOAD",
   "WATERMARK_LOGO_REMOVE",
+  // CR-066: DGSports' online payment account (never a key)
+  "PAYMENT_ACCOUNT_CONNECT",
+  "PAYMENT_ACCOUNT_DISCONNECT",
+  "BILLEROO_RETRY",
+  "BILLEROO_DISCONNECT",
+  // PLAN-015: payouts to companies
+  "PAYOUT_MAKE",
+  "PAYOUT_PAYMENT_RECORD",
+  "PAYOUT_PAYMENT_REMOVE",
+  "PAYOUT_RECALCULATE",
 ];
 
 const cleanMetadata = (metadata) => {

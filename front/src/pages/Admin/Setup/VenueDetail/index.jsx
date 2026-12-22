@@ -234,7 +234,6 @@ const VenueDetailPage = () => {
             <BookingRulesSection
               settings={booking.settings}
               canWrite={booking.canWriteBookings}
-              canOpenPayments={booking.canOpenPayments}
               onEdit={booking.handleEditSettings}
             />
             <ClosuresSection
