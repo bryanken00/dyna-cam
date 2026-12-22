@@ -1,6 +1,6 @@
 # PLAN-015 · DGSports collects payments and tracks payouts to companies
 
-> **Status:** In progress · **Created:** 2026-12-22 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
+> **Status:** Done · **Created:** 2026-12-22 · **Owner:** bryanken00 · **Checklist:** [checklist.md](checklist.md)
 > **Related:** [CR-066](../../change-requests/CR-066-dgsports-collects-payments/request.md) (phase A builds it), [PLAN-008](../PLAN-008-multi-company-saas/plan.md) (back office, company payments), [PLAN-012](../PLAN-012-tlpe-billeroo-payments/plan.md) (TLPE / Billeroo), [PLAN-013](../PLAN-013-subscription-billing/plan.md) (DGSports billing companies: the other direction)
 
 ## Goal
@@ -193,3 +193,4 @@ run **Make statements now** for last month.
   Recalculate is also refused once a later statement exists (it would take that one's lines). The
   commission can be set when onboarding a company, not only when editing it. Open questions 1–3 took
   their defaults. Not done yet: trying it in the browser, migrations 064–065 on each server.
+- 2026-12-22: Both phases tried in the browser on the dev server and signed off by bryanken00. Done; migrations 064–065 still to run on each other server at deploy.

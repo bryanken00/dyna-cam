@@ -4,7 +4,7 @@
 
 ## Phase A: DGSports' account (CR-066)
 
-- [ ] Every item in [CR-066's checklist](../../change-requests/CR-066-dgsports-collects-payments/checklist.md)
+- [x] Every item in [CR-066's checklist](../../change-requests/CR-066-dgsports-collects-payments/checklist.md)
       done, including migration 064 with `payments.paidTo`
 
 ## Phase B: payouts
@@ -88,11 +88,12 @@
       of 824 in the full run, the 2 others (a desk pay link, the Open Play game log) are
       time-of-day dependent and pass when re-run; `payouts.test.js` 13/13
 - [x] `cd front && npm run lint && npm run build` passes (the 9 warnings `main` has)
-- [ ] Migrations 064 and 065 applied, or noted as pending for deploy (pending: `npm run db:migrate`
-      on each server; not applied to any database yet)
-- [ ] Tried in the browser: set a company's commission → payments in a month → Make statements now
+- [x] Migrations 064 and 065 applied, or noted as pending for deploy (pending: `npm run db:migrate`
+      on each server; applied to the dev database 2026-12-22)
+- [x] Tried in the browser (bryanken00, 2026-12-22, passed): set a company's commission → payments in a month → Make statements now
       → Paid part of it (Partly paid) → Paid the rest (Paid) → Remove one payout (back to Partly
       paid); the Activity page shows each step
 - [x] `CLAUDE.md`: a line on payouts (back office, `utils/payouts.js`, monthly statements)
-- [ ] Changelog entry added in `docs/changelog/unpublished/` (`ref: PLAN-015`; CR-066 has its own)
-- [ ] `plan.md` status set to `Done`
+- [x] Changelog entry added in `docs/changelog/unpublished/` (`ref: PLAN-015`; CR-066 has its own):
+      `2026-12-22-company-payouts.md`
+- [x] `plan.md` status set to `Done`

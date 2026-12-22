@@ -101,20 +101,20 @@
 
 ## Acceptance
 
-The API tests cover each of these (`platform-payments.test.js`, `tlpe-payments.test.js`); they're
-ticked once tried in the running app.
+The API tests cover each of these (`platform-payments.test.js`, `tlpe-payments.test.js`). All
+tried in the running app on the dev server and reported passed by bryanken00, 2026-12-22.
 
-- [ ] Company staff, the Owner included, see no way to set up online payment anywhere in Admin
-- [ ] A super admin connects Xendit, or TLPE with Billeroo, in Back office → Settings. A wrong key
+- [x] Company staff, the Owner included, see no way to set up online payment anywhere in Admin
+- [x] A super admin connects Xendit, or TLPE with Billeroo, in Back office → Settings. A wrong key
       is refused, and a saved key is never shown again.
-- [ ] Once connected, a player books and pays online at a venue of any company, and that venue
+- [x] Once connected, a player books and pays online at a venue of any company, and that venue
       shows on Discover
-- [ ] The payment lands in DGSports' account and shows only in that company's Admin → Payments
-- [ ] A cancelled booking, Open Play spot or tournament entry is refunded from DGSports' account
-- [ ] A payment made before the switch into a company's own account still refunds, or shows
+- [x] The payment lands in DGSports' account and shows only in that company's Admin → Payments
+- [x] A cancelled booking, Open Play spot or tournament entry is refunded from DGSports' account
+- [x] A payment made before the switch into a company's own account still refunds, or shows
       Refund failed with a reason
-- [ ] Disconnecting stops new online payments everywhere. Paid bookings stay paid.
-- [ ] Back office → Activity shows who changed the online payment setup, and when
+- [x] Disconnecting stops new online payments everywhere. Paid bookings stay paid.
+- [x] Back office → Activity shows who changed the online payment setup, and when
 
 ## Wrap-up
 
@@ -122,9 +122,10 @@ ticked once tried in the running app.
 - [x] `cd front && npm run lint && npm run build` passes (only the 9 warnings `main` has)
 - [x] `cd web-app && npm run lint && npm run build` passes (no change expected; it reads
       `paymentMethods` as before)
-- [ ] Migration 064 applied, or noted as pending for deploy, and the platform account connected
-      right after the deploy (pending: `npm run db:migrate` on each server; not applied to any
-      database yet)
-- [ ] Changelog entry added (`ref: CR-066`, impact `major`)
-- [ ] Requester shown the result and signed off
-- [ ] `request.md` status set to `Done`
+- [x] Migration 064 applied, or noted as pending for deploy, and the platform account connected
+      right after the deploy (applied to the dev database 2026-12-22; pending: `npm run db:migrate`
+      on each other server, then connect DGSports' account in Back office → Settings)
+- [x] Changelog entry added (`ref: CR-066`, impact `major`):
+      `docs/changelog/unpublished/2026-12-22-dgsports-collects-payments.md`
+- [x] Requester shown the result and signed off (bryanken00, 2026-12-22)
+- [x] `request.md` status set to `Done`

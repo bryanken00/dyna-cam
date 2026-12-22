@@ -1,6 +1,6 @@
 # CR-066 · DGSports collects every online payment
 
-> **Status:** In progress · **Requested:** 2026-12-22 · **Requested by:** bryanken00, DGSI · **Size:** L
+> **Status:** Done · **Requested:** 2026-12-22 · **Requested by:** bryanken00, DGSI · **Size:** L
 > **Checklist:** [checklist.md](checklist.md) · **Plan:** [PLAN-015](../../plans/PLAN-015-company-payouts/plan.md) (phase A) · **Related:** [PLAN-008](../../plans/PLAN-008-multi-company-saas/plan.md) phase C (each company's own account, which this replaces), [PLAN-012](../../plans/PLAN-012-tlpe-billeroo-payments/plan.md) (TLPE and Billeroo, in progress), [PLAN-013](../../plans/PLAN-013-subscription-billing/plan.md) (DGSports' own billing account), [CR-060](../CR-060-online-booking-readiness/request.md) (booking readiness)
 
 ## Requested change
@@ -111,3 +111,4 @@ or deal with whitelisting and notification URLs.
 | Decision | By | Date | Notes |
 | --- | --- | --- | --- |
 | Approved | bryanken00 | 2026-12-22 | Asked directly. Chose one DGSports account for every company over each company's own account set up by super admins. Open questions answered the same day. |
+| Signed off | bryanken00 | 2026-12-22 | Every acceptance check tried on the dev server and passed. Left for the deploy: migration 064 on each server, then connect DGSports' account. |
