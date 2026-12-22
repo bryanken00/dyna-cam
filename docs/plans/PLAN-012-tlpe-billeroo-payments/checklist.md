@@ -6,8 +6,34 @@
 
 - [ ] Answers from AltPayNet on Open questions 1–5 (checkout API vs EPL, Billeroo timing / SKU /
       fee / token scope / idempotency). Questions 6–12 can be answered during testing.
-- [ ] Server's public IP sent to AltPayNet for whitelisting; each company's TLPE notification URL
-      (shown in Admin → Payments) registered with AltPayNet.
+      2026-12-16: the UAT sheet sends AltPayNet our side of Q1 (checkout API; EPL, reversal and
+      chargeback marked out of scope) and shows Billeroo has a test host
+      (`test-fs-api.billeroo.com`, part of Q4); their answers are still to come.
+- [x] Server's public IP sent to AltPayNet and whitelisted — every UAT call to `test-api.tlpe.io`
+      on 2026-12-16 got HTTP 200 (TLPE answers 401 to an IP it hasn't whitelisted).
+- [ ] Each company's TLPE notification URL (shown in Admin → Payments) registered with AltPayNet —
+      UAT postbacks TC_PN_14 / TC_PN_15 were **blocked** on this: waiting for AltPayNet to confirm
+      `https://office.dynamicglobalsoft.com:1349/api/v1/webhooks/tlpe/<company key>`, then a
+      `POST /api/v1/webhooks/tlpe/…` for transactions `261216013713TZH7935` (paid) and
+      `261216013817DWV2263` (failed) to be seen in the API server's log.
+
+## AltPayNet UAT — 2026-12-16 (API level)
+
+Run through `lib/payments/tlpe.js` and `lib/payments/billeroo.js` against AltPayNet's test hosts,
+not through the app. Results sheet, Postman collection and execution logs:
+[docs/uat/altpaynet/](../../uat/altpaynet/).
+
+- [x] TC_PO_01 payment options (`GET /options`)
+- [x] TC_CP_02–05 checkouts (`/checkout`) — paid, pending, processing and rejected
+- [x] TC_ST_06–09 sync (`/sync`) of each status
+- [x] TC_R_10 / TC_R_11 full and partial refund (`/refund`) — found BUG-056 (refund ID not saved),
+      fixed
+- [x] TC_TDR_22 / TC_TDR_23 transaction report, found and unknown
+- [x] TC_FS_24 Billeroo post (`/transaction/post`, `OK.00.05`)
+- [ ] TC_PN_14 / TC_PN_15 postback notifications — blocked, see the notification URL item above
+- Not run, out of scope: TC_TR_12–13 reversal, TC_EPL_16–19 Easy Payment Link, TC_CB_20–21
+  chargeback.
+- [ ] UAT results sheet sent to AltPayNet and their sign-off received
 
 ## Phase 1 — TLPE
 
@@ -138,6 +164,9 @@
 - [x] `OnlinePaymentCard` shows Billeroo's status, waiting / failed counts and **Post again**.
 
 ## Phase 3 — Together, on AltPayNet's test hosts (by hand)
+
+Through the app, end to end. The UAT run above proved the TLPE and Billeroo calls themselves;
+these check the app's flows around them.
 
 - [ ] Admin: connect TLPE with the test Authorization token and Secret. The methods list loads.
 - [ ] Book → pick a method → pay with a sandbox card:

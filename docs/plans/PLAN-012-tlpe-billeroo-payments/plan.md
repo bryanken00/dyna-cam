@@ -458,3 +458,9 @@ These are for AltPayNet unless noted.
   - **Checked, unchanged:** CR-060's readiness (`venuePaysOnline` counts a TLPE account) and BUG-042's one-unpaid-order rule (it reads booking holds, whatever the provider). Also BUG-046's log scrubbing (`/webhooks/tlpe/:token`), and the TLPE re-check and Billeroo posts, which now run inside CR-055's job runner.
   - **Migration:** `059_tlpe_billeroo.sql` keeps its name beside `main`'s `059_clear_old_game_codes.sql`. The runner tracks files by name and applies any it hasn't run. It touches `companies` and two new tables, none of which 060 or 061 change.
   - **Numbering:** the subscription-billing plan written the same day as PLAN-012 became PLAN-013.
+- 2026-12-16: AltPayNet UAT run (sheet v1.4.4, results in `docs/uat/altpaynet/`): 16 of 16 run
+  cases passed — options, checkout and sync for paid / pending / processing / rejected, full and
+  partial refund, report, Billeroo post. The server IP is whitelisted (every call answered 200).
+  Postbacks (TC_PN_14/15) are blocked until AltPayNet confirms the notification URL is registered;
+  reversal, EPL and chargeback are out of scope. The run found BUG-056 (refund ID not saved),
+  fixed. Checklist updated 2026-12-22.
